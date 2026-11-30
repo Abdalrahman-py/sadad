@@ -6,19 +6,31 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.collapse
+import androidx.compose.ui.semantics.expand
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -123,30 +135,68 @@ fun ContactFormScreen(
         modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-      // The device's contacts, add mode only: edit mode never replaces another editor's data.
-      if (!state.edit) {
-        SadadButton(
-            text = stringResource(R.string.contactform_pick_contacts),
-            style = SadadButtonStyle.SURFACE,
-            onClick = onOpenPicker,
-            enabled = !state.busy,
-            modifier = Modifier.fillMaxWidth(),
-        )
-      }
+      // «من جهات الاتصال» on add only: edit mode never replaces another editor's data.
       PersonFields(
           state,
           viewModel::onNameChange,
           viewModel::onPrefixChange,
           viewModel::onPhoneChange,
-      ) { kind ->
-        viewModel.onKindChange(kind)
-        // The old default belongs to the other kind: swap it, keep anything the user chose.
-        if (state.category.isBlank() || state.category in generalCategories(state.kind, context)) {
-          viewModel.onCategoryChange(generalCategories(kind, context).first())
-        }
+          onPickContact = onOpenPicker.takeIf { !state.edit },
+      )
+      // Name and phone are what a new person needs; the rest waits behind «تفاصيل أكثر».
+      var details by rememberSaveable { mutableStateOf(false) }
+      val hasDetails =
+          state.note.isNotBlank() ||
+              state.kind == ContactKind.SUPPLIER ||
+              state.category.isNotBlank() &&
+                  state.category != generalCategories(state.kind, context).first()
+      // A loaded person with details opens them; nothing ever folds them away again.
+      LaunchedEffect(hasDetails) { if (hasDetails) details = true }
+      val detailsState =
+          stringResource(
+              if (details) R.string.contactform_details_expanded
+              else R.string.contactform_details_collapsed
+          )
+      TextButton(
+          onClick = { details = !details },
+          modifier =
+              Modifier.semantics {
+                stateDescription = detailsState
+                if (details) {
+                  collapse {
+                    details = false
+                    true
+                  }
+                } else {
+                  expand {
+                    details = true
+                    true
+                  }
+                }
+              },
+      ) {
+        Text(stringResource(R.string.contactform_more_details))
+        Icon(
+            painterResource(R.drawable.ic_chevron_down_wide),
+            contentDescription = null,
+            modifier = Modifier.size(ButtonDefaults.IconSize).rotate(if (details) 180f else 0f),
+        )
       }
-      // Edit mode keeps the full form; add mode is a person and a kind and nothing else.
-      if (state.edit) {
+      if (details) {
+        KindField(
+            state.kind,
+            { kind ->
+              viewModel.onKindChange(kind)
+              // The old default belongs to the other kind: swap it, keep anything the user chose.
+              if (
+                  state.category.isBlank() ||
+                      state.category in generalCategories(state.kind, context)
+              ) {
+                viewModel.onCategoryChange(generalCategories(kind, context).first())
+              }
+            },
+            enabled = !state.busy,
+        )
         Text(
             stringResource(R.string.contactform_category),
             style = MaterialTheme.typography.labelMedium,
@@ -193,7 +243,7 @@ fun ContactFormScreen(
       )
       SadadButton(
           text = stringResource(R.string.contactform_save_only),
-          style = SadadButtonStyle.SURFACE,
+          style = SadadButtonStyle.TEXT,
           onClick = viewModel::saveOnly,
           enabled = !state.busy,
           modifier = Modifier.fillMaxWidth(),

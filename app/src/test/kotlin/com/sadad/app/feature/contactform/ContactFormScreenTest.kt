@@ -21,6 +21,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.lifecycle.SavedStateHandle
 import androidx.test.core.app.ApplicationProvider
 import com.sadad.app.R
+import com.sadad.app.data.ledger.LedgerRepository
 import com.sadad.app.feature.auth.MainDispatcherRule
 import com.sadad.app.feature.contactpicker.PickedContact
 import com.sadad.app.feature.lock.AppLock
@@ -28,6 +29,9 @@ import com.sadad.app.testing.STORE_A
 import com.sadad.app.testing.TestGraph
 import com.sadad.app.ui.UiTestApplication
 import com.sadad.app.ui.theme.SadadTheme
+import com.sadad.ledger.CommandType
+import com.sadad.ledger.ContactCreate
+import com.sadad.ledger.ContactKind
 import java.time.Duration
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -143,19 +147,14 @@ class ContactFormScreenTest {
   }
 
   @Test
-  fun addModeShowsTheThreePersonFieldsAndBothButtonsAndNothingElse() {
+  fun addModeShowsNameAndPhoneAndBothSavesWithTheRestBehindMoreDetails() {
     val fixture = runBlocking { TestGraph.signedIn() }
     fixture.use {
       val model = fixture.model()
       compose.setContent { SadadTheme { ContactFormScreen(model) } }
       compose.waitForIdle()
-      // The name, the phone with its code chip, and the two kind segments.
       compose
           .onNodeWithText(context.getString(R.string.contactform_name))
-          .performScrollTo()
-          .assertIsDisplayed()
-      compose
-          .onNodeWithText(context.getString(R.string.contactform_prefix))
           .performScrollTo()
           .assertIsDisplayed()
       compose
@@ -163,39 +162,60 @@ class ContactFormScreenTest {
           .performScrollTo()
           .assertIsDisplayed()
       compose
-          .onNodeWithText(context.getString(R.string.contactform_kind_customer))
-          .performScrollTo()
-          .assertIsDisplayed()
-      compose
-          .onNodeWithText(context.getString(R.string.contactform_kind_supplier))
-          .performScrollTo()
-          .assertIsDisplayed()
-      // The contacts button above the fields and the two buttons pinned at their end.
-      compose
-          .onNodeWithText(context.getString(R.string.contactform_pick_contacts))
-          .performScrollTo()
-          .assertIsDisplayed()
-      compose
           .onNodeWithText(context.getString(R.string.contactform_save_record))
           .assertIsDisplayed()
       compose.onNodeWithText(context.getString(R.string.contactform_save_only)).assertIsDisplayed()
-      // Nothing else from the busy form stays in add mode.
-      compose.onNodeWithText(context.getString(R.string.contactform_category)).assertDoesNotExist()
-      compose.onNodeWithText(context.getString(R.string.contactform_note)).assertDoesNotExist()
-      compose.onNodeWithText("تسجيل دين عند إضافة الشخص").assertDoesNotExist()
-      compose.onNodeWithText("مبلغ الدين").assertDoesNotExist()
-      assertEquals(
-          0,
-          compose
-              .onAllNodesWithContentDescription(context.getString(R.string.voice_draft))
-              .fetchSemanticsNodes()
-              .size,
-      )
+      assertDetailsShown(false)
+      compose
+          .onNodeWithText(context.getString(R.string.contactform_more_details))
+          .performScrollTo()
+          .performClick()
+      compose.waitForIdle()
+      assertDetailsShown(true)
+    }
+  }
+
+  private fun assertDetailsShown(shown: Boolean) {
+    listOf(
+            R.string.contactform_kind_customer,
+            R.string.contactform_kind_supplier,
+            R.string.contactform_category,
+            R.string.contactform_note,
+        )
+        .forEach {
+          val node = compose.onNodeWithText(context.getString(it))
+          if (shown) node.performScrollTo().assertIsDisplayed() else node.assertDoesNotExist()
+        }
+  }
+
+  @Test
+  fun editingAPersonWithANoteOpensWithTheDetailsExpanded() {
+    val fixture = runBlocking { TestGraph.signedIn() }
+    fixture.use {
+      var existing: String? = null
+      runBlocking {
+        fixture.seed {
+          existing = addContact("نمر", null, null, "يدفع آخر الشهر", null).getOrThrow()
+        }
+        fixture.settleAll()
+      }
+
+      val model = fixture.model(contactId = existing)
+      compose.setContent { SadadTheme { ContactFormScreen(model) } }
+      compose.waitUntil(timeoutMillis = 10_000) { model.state.value.note.isNotBlank() }
+      compose.waitForIdle()
+      assertDetailsShown(true)
+      compose.onNodeWithText("يدفع آخر الشهر").performScrollTo().assertIsDisplayed()
+      compose.onNodeWithText(context.getString(R.string.contactform_save_edit)).assertIsDisplayed()
+      compose.onNodeWithText(context.getString(R.string.contactform_save_only)).assertDoesNotExist()
+      compose
+          .onNodeWithText(context.getString(R.string.contactform_save_record))
+          .assertDoesNotExist()
     }
   }
 
   @Test
-  fun editModeKeepsTheCategoryNoteAndVoiceAndHasOneSaveButton() {
+  fun editingAPersonWithoutDetailsOpensCollapsed() {
     val fixture = runBlocking { TestGraph.signedIn() }
     fixture.use {
       var existing: String? = null
@@ -206,23 +226,84 @@ class ContactFormScreenTest {
 
       val model = fixture.model(contactId = existing)
       compose.setContent { SadadTheme { ContactFormScreen(model) } }
-      compose.waitUntil(timeoutMillis = 10_000) {
-        model.state.value.name == "نمر"
+      compose.waitUntil(timeoutMillis = 10_000) { model.state.value.name == "نمر" }
+      compose.waitForIdle()
+      assertDetailsShown(false)
+    }
+  }
+
+  @Test
+  fun savingWithOnlyANameStillSaves() {
+    val fixture = runBlocking { TestGraph.signedIn() }
+    fixture.use {
+      var opened: String? = null
+      val model = fixture.model()
+      model.onNameChange("سامي")
+      compose.setContent {
+        SadadTheme { ContactFormScreen(model, onOpenContact = { opened = it }) }
       }
-      compose
-          .onNodeWithText(context.getString(R.string.contactform_category))
-          .performScrollTo()
-          .assertIsDisplayed()
+      compose.waitForIdle()
+      compose.onNodeWithText(context.getString(R.string.contactform_save_only)).performClick()
+      compose.waitUntil(timeoutMillis = 10_000) { opened != null }
+      val create = runBlocking {
+        checkNotNull(fixture.graph.current.value)
+            .outbox
+            .snapshot()
+            .single { it.type == CommandType.CONTACT_CREATE }
+            .command
+            .payload() as ContactCreate
+      }
+      assertTrue(create.phone.isNullOrBlank())
+      assertEquals(ContactKind.CUSTOMER, create.kind)
+      assertEquals(generalCategories(ContactKind.CUSTOMER, context).first(), create.category)
+    }
+  }
+
+  @Test
+  fun editingASupplierOpensWithTheDetailsExpanded() {
+    assertEditOpensExpanded { addContact("نمر", null, null, null, null, ContactKind.SUPPLIER) }
+  }
+
+  @Test
+  fun editingAPersonWithAChosenCategoryOpensWithTheDetailsExpanded() {
+    assertEditOpensExpanded {
+      addContact("نمر", null, generalCategories(ContactKind.CUSTOMER, context)[2], null, null)
+    }
+  }
+
+  private fun assertEditOpensExpanded(add: suspend LedgerRepository.() -> Result<String>) {
+    val fixture = runBlocking { TestGraph.signedIn() }
+    fixture.use {
+      var existing: String? = null
+      runBlocking {
+        fixture.seed { existing = add().getOrThrow() }
+        fixture.settleAll()
+      }
+      val model = fixture.model(contactId = existing)
+      compose.setContent { SadadTheme { ContactFormScreen(model) } }
+      compose.waitUntil(timeoutMillis = 10_000) { model.state.value.name == "نمر" }
+      compose.waitForIdle()
+      // «مورد» is both a kind segment and a supplier chip, so the note label stands in.
       compose
           .onNodeWithText(context.getString(R.string.contactform_note))
           .performScrollTo()
           .assertIsDisplayed()
-      // The voice button needs a speech recognizer; withVoiceForm covers it in edit mode.
-      compose.onNodeWithText(context.getString(R.string.contactform_save_edit)).assertIsDisplayed()
-      compose.onNodeWithText(context.getString(R.string.contactform_save_only)).assertDoesNotExist()
+    }
+  }
+
+  @Test
+  fun theChosenPrefixComesFromTheMenuInsideThePhoneField() {
+    val fixture = runBlocking { TestGraph.signedIn() }
+    fixture.use {
+      val model = fixture.model()
+      compose.setContent { SadadTheme { ContactFormScreen(model) } }
       compose
-          .onNodeWithText(context.getString(R.string.contactform_save_record))
-          .assertDoesNotExist()
+          .onNodeWithContentDescription("${context.getString(R.string.contactform_prefix)} +970")
+          .performScrollTo()
+          .performClick()
+      compose.onNodeWithText(context.getString(R.string.contactform_prefix_972)).performClick()
+      compose.waitForIdle()
+      assertEquals("972", model.state.value.prefix)
     }
   }
 
@@ -308,7 +389,7 @@ class ContactFormScreenTest {
     }
   }
 
-  /** Voice stays on the edit form: add mode has no notes field to narrate into. */
+  /** The voice button lives under «تفاصيل أكثر», next to the note it fills. */
   private fun withVoiceForm(check: (AppLock) -> Unit) {
     val recognizer =
         ResolveInfo().apply {
@@ -335,6 +416,11 @@ class ContactFormScreenTest {
       }
       val model = fixture.model(contactId = existing)
       compose.setContent { SadadTheme { ContactFormScreen(model) } }
+      compose.waitUntil(timeoutMillis = 10_000) { model.state.value.name == "سامي" }
+      compose
+          .onNodeWithText(context.getString(R.string.contactform_more_details))
+          .performScrollTo()
+          .performClick()
       compose.waitUntil(timeoutMillis = 10_000) {
         compose
             .onAllNodesWithContentDescription(context.getString(R.string.voice_draft))

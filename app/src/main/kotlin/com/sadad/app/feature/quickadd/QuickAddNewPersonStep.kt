@@ -23,6 +23,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.sadad.app.R
+import com.sadad.app.feature.contactform.KindField
 import com.sadad.app.feature.contactform.PersonFields
 import com.sadad.app.feature.contactpicker.rememberPhoneContactPicker
 import com.sadad.app.ui.components.SadadButton
@@ -63,8 +64,8 @@ internal fun NewPersonStep(state: QuickAddState, model: QuickAddViewModel) {
           model::onNewPersonName,
           model::onNewPersonPrefix,
           model::onNewPersonPhone,
-          model::onNewPersonKind,
       )
+      KindField(fields.kind, model::onNewPersonKind, enabled = !fields.busy)
       if (fields.duplicate != null) {
         SadadButton(
             text = stringResource(R.string.quickadd_open_record),
