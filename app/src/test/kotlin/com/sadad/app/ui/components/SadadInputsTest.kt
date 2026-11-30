@@ -86,7 +86,7 @@ class SadadInputsTest {
     compose.waitForIdle()
     assertEquals("972", chosen)
     assertEquals(0, compose.onAllNodes(hasText("+970")).fetchSemanticsNodes().size)
-    compose.onNode(hasText("+972") and hasSetTextAction()).fetchSemanticsNode()
+    compose.onNodeWithTag("choice").assert(hasText("+972"))
   }
 
   @Test
