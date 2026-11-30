@@ -36,6 +36,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.text
 import androidx.compose.ui.text.AnnotatedString
@@ -151,6 +152,12 @@ private fun PrefixMenu(prefix: String, enabled: Boolean, onSelect: (String) -> U
           .forEach { (value, text) ->
             DropdownMenuItem(
                 text = { Text(stringResource(text)) },
+                trailingIcon = {
+                  if (value == prefix) {
+                    Icon(painterResource(R.drawable.ic_check), contentDescription = null)
+                  }
+                },
+                modifier = Modifier.semantics { selected = value == prefix },
                 onClick = {
                   open = false
                   onSelect(value)

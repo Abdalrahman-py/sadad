@@ -39,6 +39,8 @@
     </string-array>
     <string name="contactform_default_category">عميل</string>
     <string name="contactform_more_details">تفاصيل أكثر</string>
+    <string name="contactform_details_expanded">مفتوحة</string>
+    <string name="contactform_details_collapsed">مطوية</string>
     <string name="contactform_note">ملاحظات</string>
     <string name="contactform_note_hint">ملاحظات اختيارية</string>
     <string name="contactform_save_record">حفظ وتسجيل دين</string>

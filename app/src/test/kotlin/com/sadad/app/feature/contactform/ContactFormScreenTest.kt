@@ -21,6 +21,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.lifecycle.SavedStateHandle
 import androidx.test.core.app.ApplicationProvider
 import com.sadad.app.R
+import com.sadad.app.data.ledger.LedgerRepository
 import com.sadad.app.feature.auth.MainDispatcherRule
 import com.sadad.app.feature.contactpicker.PickedContact
 import com.sadad.app.feature.lock.AppLock
@@ -28,6 +29,9 @@ import com.sadad.app.testing.STORE_A
 import com.sadad.app.testing.TestGraph
 import com.sadad.app.ui.UiTestApplication
 import com.sadad.app.ui.theme.SadadTheme
+import com.sadad.ledger.CommandType
+import com.sadad.ledger.ContactCreate
+import com.sadad.ledger.ContactKind
 import java.time.Duration
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -241,6 +245,64 @@ class ContactFormScreenTest {
       compose.waitForIdle()
       compose.onNodeWithText(context.getString(R.string.contactform_save_only)).performClick()
       compose.waitUntil(timeoutMillis = 10_000) { opened != null }
+      val create = runBlocking {
+        checkNotNull(fixture.graph.current.value)
+            .outbox
+            .snapshot()
+            .single { it.type == CommandType.CONTACT_CREATE }
+            .command
+            .payload() as ContactCreate
+      }
+      assertTrue(create.phone.isNullOrBlank())
+      assertEquals(ContactKind.CUSTOMER, create.kind)
+      assertEquals(generalCategories(ContactKind.CUSTOMER, context).first(), create.category)
+    }
+  }
+
+  @Test
+  fun editingASupplierOpensWithTheDetailsExpanded() {
+    assertEditOpensExpanded { addContact("نمر", null, null, null, null, ContactKind.SUPPLIER) }
+  }
+
+  @Test
+  fun editingAPersonWithAChosenCategoryOpensWithTheDetailsExpanded() {
+    assertEditOpensExpanded {
+      addContact("نمر", null, generalCategories(ContactKind.CUSTOMER, context)[2], null, null)
+    }
+  }
+
+  private fun assertEditOpensExpanded(add: suspend LedgerRepository.() -> Result<String>) {
+    val fixture = runBlocking { TestGraph.signedIn() }
+    fixture.use {
+      var existing: String? = null
+      runBlocking {
+        fixture.seed { existing = add().getOrThrow() }
+        fixture.settleAll()
+      }
+      val model = fixture.model(contactId = existing)
+      compose.setContent { SadadTheme { ContactFormScreen(model) } }
+      compose.waitUntil(timeoutMillis = 10_000) { model.state.value.name == "نمر" }
+      compose.waitForIdle()
+      // «مورد» is both a kind segment and a supplier chip, so the note label stands in.
+      compose
+          .onNodeWithText(context.getString(R.string.contactform_note))
+          .performScrollTo()
+          .assertIsDisplayed()
+    }
+  }
+
+  @Test
+  fun theChosenPrefixComesFromTheMenuInsideThePhoneField() {
+    val fixture = runBlocking { TestGraph.signedIn() }
+    fixture.use {
+      val model = fixture.model()
+      compose.setContent { SadadTheme { ContactFormScreen(model) } }
+      compose
+          .onNodeWithContentDescription("${context.getString(R.string.contactform_prefix)} +970")
+          .performClick()
+      compose.onNodeWithText(context.getString(R.string.contactform_prefix_972)).performClick()
+      compose.waitForIdle()
+      assertEquals("972", model.state.value.prefix)
     }
   }
 

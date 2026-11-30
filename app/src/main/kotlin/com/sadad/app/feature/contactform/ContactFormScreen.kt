@@ -30,6 +30,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.collapse
 import androidx.compose.ui.semantics.expand
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -151,10 +152,16 @@ fun ContactFormScreen(
                   state.category != generalCategories(state.kind, context).first()
       // A loaded person with details opens them; nothing ever folds them away again.
       LaunchedEffect(hasDetails) { if (hasDetails) details = true }
+      val detailsState =
+          stringResource(
+              if (details) R.string.contactform_details_expanded
+              else R.string.contactform_details_collapsed
+          )
       TextButton(
           onClick = { details = !details },
           modifier =
               Modifier.semantics {
+                stateDescription = detailsState
                 if (details) {
                   collapse {
                     details = false
