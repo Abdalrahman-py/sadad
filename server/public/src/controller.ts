@@ -1,8 +1,7 @@
-// Owns the Model, talks to Auth and the api, and re-renders after every change. The screens follow
+// Owns the Model, talks to Auth and the api, and publishes a new snapshot after every change. The screens follow
 // the hash (#/tasks, #/stores, #/stores/12/devices), so the back button and a copied link work.
 // Lists that the views filter (stores, pending devices) are loaded whole up to STORE_PAGE_CAP; the
 // audit and ledger lists stay server-paged.
-import { render } from "lit-html";
 import type {
   Api,
   AuditSource,
@@ -31,7 +30,6 @@ import {
 } from "./model";
 import { inspectManifest, MAX_MANIFEST_BYTES } from "./recovery-manifest";
 import { checkCaller, type SessionPort } from "./session";
-import { app as view } from "./views/app";
 import { readPermissions } from "./views/common";
 import { LEDGER_COLUMNS, LEDGER_KINDS } from "./views/ledger";
 import { recoveryChoices } from "./views/recovery";
@@ -121,31 +119,28 @@ export class Controller implements Actions {
   model: Model = initialModel();
   private channels = new Map<string, AbortController>();
   private heartbeat: number | null = null;
-  /** Set while a dialog is being opened, so focus lands in its first field. */
-  private focusDialog = false;
+  private listeners = new Set<() => void>();
 
   constructor(
-    private readonly root: HTMLElement,
     private readonly session: SessionPort,
     private readonly api: Api,
   ) {}
 
-  // ---- rendering and plumbing ----
+  // ---- the store React reads (useSyncExternalStore) ----
 
-  private render() {
-    render(view(this.model, this), this.root);
-    const dialog = this.root.querySelector("dialog");
-    if (dialog && !dialog.open) dialog.showModal();
-    if (dialog && this.focusDialog) {
-      this.focusDialog = false;
-      dialog.querySelector<HTMLElement>("textarea, input")?.focus();
-    }
-  }
+  subscribe = (listener: () => void) => {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  };
 
-  /** The only place the model changes: every write renders, so no handler has to remember to. */
+  getSnapshot = () => this.model;
+
+  /** The only place the model changes: every write is a new snapshot, and every listener hears it. */
   private set(patch: Partial<Model>) {
-    Object.assign(this.model, patch);
-    this.render();
+    this.model = { ...this.model, ...patch };
+    for (const listener of this.listeners) listener();
   }
 
   /** Back to the signed-out screen, dropping everything the signed-in board held. */
@@ -937,7 +932,6 @@ export class Controller implements Actions {
   // ---- dialogs ----
 
   private openDialog(dialog: Dialog) {
-    this.focusDialog = true;
     this.set({ dialog });
   }
 

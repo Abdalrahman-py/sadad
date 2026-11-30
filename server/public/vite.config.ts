@@ -1,4 +1,6 @@
 import { fileURLToPath } from "node:url";
+import tailwindcss from "@tailwindcss/vite";
+import react from "@vitejs/plugin-react";
 import type { Plugin } from "vite";
 import { defineConfig } from "vitest/config";
 
@@ -40,7 +42,8 @@ const contentSecurityPolicy = (): Plugin => ({
 export default defineConfig({
   // Pages serves the site under /sadad/, so every asset URL stays relative.
   base: "./",
-  plugins: [contentSecurityPolicy()],
+  plugins: [react(), tailwindcss(), contentSecurityPolicy()],
+  resolve: { alias: { "@": fileURLToPath(new URL("src", import.meta.url)) } },
   build: {
     outDir: "../../_site",
     emptyOutDir: true,
@@ -56,6 +59,6 @@ export default defineConfig({
   },
   test: {
     environment: "happy-dom",
-    include: ["tests/unit/**/*.test.ts"],
+    include: ["tests/unit/**/*.test.{ts,tsx}"],
   },
 });
