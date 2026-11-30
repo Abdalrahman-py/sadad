@@ -122,7 +122,9 @@ async function mockBackend(page: Page) {
 }
 
 // Restored by ticket 195, when the store screens are React.
-test.fixme("sign in, create a store, open it and approve its device (ticket 195)", async ({ page }) => {
+test.fixme("sign in, create a store, open it and approve its device (ticket 195)", async ({
+  page,
+}) => {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   page.on("console", (message) => {
@@ -207,7 +209,9 @@ test.fixme("refuses a store account at sign-in (ticket 190)", async ({ page }) =
 });
 
 // Restored by ticket 190, with the React sign-in.
-test.fixme("refuses a second sign-in while the account is open elsewhere (ticket 190)", async ({ page }) => {
+test.fixme("refuses a second sign-in while the account is open elsewhere (ticket 190)", async ({
+  page,
+}) => {
   // Auth accepts the password; the api's lease refuses the seat, and no board is shown.
   await page.route(`${SUPABASE_URL}/auth/v1/**`, (route) =>
     route.fulfill({
