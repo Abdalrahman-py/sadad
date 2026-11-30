@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -171,7 +172,7 @@ fun ContactFormScreen(
         Icon(
             painterResource(R.drawable.ic_chevron_down_wide),
             contentDescription = null,
-            modifier = Modifier.size(18.dp).rotate(if (details) 180f else 0f),
+            modifier = Modifier.size(ButtonDefaults.IconSize).rotate(if (details) 180f else 0f),
         )
       }
       if (details) {

@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -139,7 +140,7 @@ private fun PrefixMenu(prefix: String, enabled: Boolean, onSelect: (String) -> U
       Icon(
           painterResource(R.drawable.ic_chevron_down_wide),
           contentDescription = null,
-          modifier = Modifier.size(18.dp),
+          modifier = Modifier.size(ButtonDefaults.IconSize),
       )
     }
     DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
