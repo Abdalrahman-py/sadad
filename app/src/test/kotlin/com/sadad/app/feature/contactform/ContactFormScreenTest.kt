@@ -299,8 +299,10 @@ class ContactFormScreenTest {
       compose.setContent { SadadTheme { ContactFormScreen(model) } }
       compose
           .onNodeWithContentDescription("${context.getString(R.string.contactform_prefix)} +970")
-          .performClick()
-      compose.onNodeWithText(context.getString(R.string.contactform_prefix_972)).performClick()
+          .performSemanticsAction(SemanticsActions.OnClick) { it() }
+      compose
+          .onNodeWithText(context.getString(R.string.contactform_prefix_972))
+          .performSemanticsAction(SemanticsActions.OnClick) { it() }
       compose.waitForIdle()
       assertEquals("972", model.state.value.prefix)
     }
