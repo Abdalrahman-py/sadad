@@ -35,7 +35,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TextFieldLabelPosition
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -52,11 +51,14 @@ import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -257,8 +259,7 @@ fun <T> SadadChoiceField(
 
 /**
  * An M3 outlined field with its `labelMedium` label above it, as `addField(title, input(hint))`.
- * The label and the helper or error text sit in the field's own slots, so TalkBack reads them with
- * the value as one field.
+ * TalkBack reads the label, the value and the helper or error text (`supportingText`) as one field.
  */
 @Composable
 fun SadadField(
@@ -294,13 +295,15 @@ fun SadadField(
       readOnly = readOnly,
       label = label.ifEmpty { null },
       supportingText = supportingText,
-      modifier = modifier.then(fieldModifier).fillMaxWidth(),
+      modifier = fieldModifier.fillMaxWidth(),
+      labelModifier = modifier,
   )
 }
 
 /**
  * The M3 outlined field alone (search boxes, inline fields), coloured only by the theme's roles:
- * `outline` border, `primary` focus. A [label] sits above the field, never floating.
+ * `outline` border, `primary` focus. A [label] sits above the field, never floating;
+ * [labelModifier] goes on the label and field together.
  */
 @Composable
 fun SadadTextField(
@@ -319,21 +322,93 @@ fun SadadTextField(
     readOnly: Boolean = false,
     label: String? = null,
     supportingText: String? = null,
+    labelModifier: Modifier = Modifier,
+) {
+  if (label == null) {
+    OutlinedField(
+        value,
+        onValueChange,
+        modifier,
+        placeholder,
+        enabled,
+        singleLine,
+        minLines,
+        isError,
+        keyboardOptions,
+        visualTransformation,
+        leadingIcon,
+        trailingIcon,
+        readOnly,
+        null,
+        supportingText,
+    )
+    return
+  }
+  Column(labelModifier) {
+    // Seen above the field; TalkBack hears it once, as the field's own text below.
+    Text(
+        label,
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.onSurface,
+        modifier = Modifier.padding(top = 4.dp, bottom = 8.dp).clearAndSetSemantics {},
+    )
+    OutlinedField(
+        value,
+        onValueChange,
+        modifier,
+        placeholder,
+        enabled,
+        singleLine,
+        minLines,
+        isError,
+        keyboardOptions,
+        visualTransformation,
+        leadingIcon,
+        trailingIcon,
+        readOnly,
+        label,
+        supportingText,
+    )
+  }
+}
+
+/**
+ * material3 1.4 puts a label above the field only on the `TextFieldState` overload, so the label is
+ * drawn outside and handed to the field as its semantics text, which TalkBack reads as the field's
+ * label alongside the typed value, as the label slot would.
+ */
+@Composable
+private fun OutlinedField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    modifier: Modifier,
+    placeholder: String?,
+    enabled: Boolean,
+    singleLine: Boolean,
+    minLines: Int,
+    isError: Boolean,
+    keyboardOptions: KeyboardOptions,
+    visualTransformation: VisualTransformation,
+    leadingIcon: (@Composable () -> Unit)?,
+    trailingIcon: (@Composable () -> Unit)?,
+    readOnly: Boolean,
+    label: String?,
+    supportingText: String?,
 ) {
   OutlinedTextField(
       value = value,
       onValueChange = onValueChange,
       modifier =
-          if (isError && supportingText != null) modifier.semantics { error(supportingText) }
-          else modifier,
+          modifier.semantics {
+            if (label != null) text = AnnotatedString(label)
+            if (isError && supportingText != null) error(supportingText)
+          },
       enabled = enabled,
       readOnly = readOnly,
       singleLine = singleLine,
       minLines = if (singleLine) 1 else minLines,
       isError = isError,
       textStyle = MaterialTheme.typography.bodyLarge,
-      label = label?.let { { Text(it, style = MaterialTheme.typography.labelMedium) } },
-      labelPosition = TextFieldLabelPosition.Above(),
       placeholder = placeholder?.let { { Text(it, style = MaterialTheme.typography.bodyLarge) } },
       leadingIcon = leadingIcon,
       trailingIcon = trailingIcon,
