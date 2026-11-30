@@ -8,6 +8,8 @@ import android.speech.RecognizerIntent
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -62,7 +64,7 @@ class ContactFormScreenTest {
         compose.onNodeWithText(checkNotNull(model.state.value.phoneError)).assertIsDisplayed()
         compose.onNodeWithText("123").assertIsDisplayed()
         compose
-            .onNodeWithContentDescription(context.getString(R.string.contactform_phone))
+            .onNode(hasText(context.getString(R.string.contactform_phone)) and hasSetTextAction())
             .assertIsFocused()
       }
     }
@@ -91,7 +93,9 @@ class ContactFormScreenTest {
       compose.onNodeWithText(context.getString(R.string.contactform_save_only)).performClick()
       compose.waitForIdle()
       compose.onNodeWithText(checkNotNull(error(model.state.value))).assertIsDisplayed()
-      compose.onNodeWithContentDescription(context.getString(fieldLabel)).assertIsFocused()
+      compose
+          .onNode(hasText(context.getString(fieldLabel)) and hasSetTextAction())
+          .assertIsFocused()
       runBlocking {
         assertTrue(checkNotNull(fixture.graph.current.value).outbox.snapshot().isEmpty())
       }
@@ -121,7 +125,7 @@ class ContactFormScreenTest {
       compose.waitForIdle()
       compose.onNodeWithText(checkNotNull(model.state.value.phoneError)).assertIsDisplayed()
       compose
-          .onNodeWithContentDescription(context.getString(R.string.contactform_phone))
+          .onNode(hasText(context.getString(R.string.contactform_phone)) and hasSetTextAction())
           .assertIsFocused()
     }
   }
