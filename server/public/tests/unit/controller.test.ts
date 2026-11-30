@@ -13,13 +13,11 @@ const session: SessionPort = {
   signOut: async () => undefined,
 };
 
-/** A controller over the loaded admin model, drawing into a real (happy-dom) root. */
+/** A controller over the loaded admin model. */
 function setup(api: Partial<Api>) {
-  const root = document.createElement("div");
-  document.body.append(root);
-  const controller = new Controller(root, session, api as Api);
+  const controller = new Controller(session, api as Api);
   controller.model = loadedModel("admin");
-  return { controller, root };
+  return { controller };
 }
 
 type AuditQuery = Parameters<Api["audit"]>[0];
@@ -57,18 +55,50 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe("controller: one action mutates and renders", () => {
-  it("filters the store list and repaints the chip", () => {
-    const { controller, root } = setup({});
-    controller.model.screen = "stores";
+describe("controller: one action mutates and publishes", () => {
+  it("filters the store list and tells each listener once", () => {
+    const { controller } = setup({});
+    const listener = vi.fn();
+    controller.subscribe(listener);
 
     controller.setStoreFilter("suspended");
 
-    expect(controller.model.stores.filter).toBe("suspended");
-    const pressed = [...root.querySelectorAll<HTMLElement>(".chip[aria-pressed=true]")];
-    expect(pressed.map((chip) => chip.textContent?.trim())).toEqual([
-      expect.stringContaining("مجمّدة"),
-    ]);
+    expect(controller.getSnapshot().stores.filter).toBe("suspended");
+    expect(listener).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("controller: subscribe and getSnapshot", () => {
+  it("calls every listener once per set, and never after unsubscribe", () => {
+    const { controller } = setup({});
+    const first = vi.fn();
+    const second = vi.fn();
+    const unsubscribe = controller.subscribe(first);
+    controller.subscribe(second);
+
+    controller.dismissNotice();
+    expect(first).toHaveBeenCalledTimes(1);
+    expect(second).toHaveBeenCalledTimes(1);
+
+    expect(typeof unsubscribe).toBe("function");
+    unsubscribe();
+    controller.dismissNotice();
+    expect(first).toHaveBeenCalledTimes(1);
+    expect(second).toHaveBeenCalledTimes(2);
+  });
+
+  it("hands out a new snapshot after each set and the same one when nothing changed", () => {
+    const { controller } = setup({});
+    const before = controller.getSnapshot();
+    expect(controller.getSnapshot()).toBe(before);
+
+    controller.setStoreFilter("suspended");
+    const after = controller.getSnapshot();
+    expect(after).not.toBe(before);
+    expect(controller.getSnapshot()).toBe(after);
+
+    controller.setStoreFilter("all");
+    expect(controller.getSnapshot()).not.toBe(after);
   });
 });
 
