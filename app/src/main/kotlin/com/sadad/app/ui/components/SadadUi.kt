@@ -22,17 +22,20 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuAnchorType
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextFieldLabelPosition
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -50,6 +53,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -208,7 +212,8 @@ enum class SadadButtonStyle {
   TEXT,
 }
 
-/** The old app's filled selection field, with a native accessible menu and unchanged values. */
+/** A read-only outlined field that opens its options in an M3 exposed dropdown menu. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun <T> SadadChoiceField(
     label: String,
@@ -219,40 +224,42 @@ fun <T> SadadChoiceField(
     enabled: Boolean = true,
 ) {
   var expanded by remember { mutableStateOf(false) }
-  Column(Modifier.fillMaxWidth()) {
-    if (label.isNotEmpty()) {
-      Text(
-          label,
-          style = MaterialTheme.typography.labelMedium,
-          color = sadadPalette.text,
-          modifier = Modifier.padding(top = 4.dp, bottom = 8.dp),
-      )
-    }
-    Box(Modifier.fillMaxWidth()) {
-      SadadButton(
-          text = options.firstOrNull { it.first == selected }?.second.orEmpty(),
-          onClick = { expanded = true },
-          style = SadadButtonStyle.SURFACE,
-          enabled = enabled,
-          modifier = modifier.fillMaxWidth(),
-          trailing = painterResource(R.drawable.ic_chevron_down_wide),
-      )
-      DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-        options.forEach { (value, text) ->
-          DropdownMenuItem(
-              text = { Text(text) },
-              onClick = {
-                expanded = false
-                onSelect(value)
-              },
-          )
-        }
+  ExposedDropdownMenuBox(
+      expanded = expanded && enabled,
+      onExpandedChange = { if (enabled) expanded = it },
+  ) {
+    SadadTextField(
+        value = options.firstOrNull { it.first == selected }?.second.orEmpty(),
+        onValueChange = {},
+        readOnly = true,
+        enabled = enabled,
+        label = label,
+        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
+        modifier =
+            modifier
+                .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable, enabled)
+                .fillMaxWidth(),
+    )
+    ExposedDropdownMenu(expanded = expanded && enabled, onDismissRequest = { expanded = false }) {
+      options.forEach { (value, text) ->
+        DropdownMenuItem(
+            text = { Text(text) },
+            onClick = {
+              expanded = false
+              onSelect(value)
+            },
+            contentPadding = ExposedDropdownMenuDefaults.ItemContentPadding,
+        )
       }
     }
   }
 }
 
-/** A `labelMedium` label above a filled 12dp-corner field, as `addField(title, input(hint))`. */
+/**
+ * An M3 outlined field with its `labelMedium` label above it, as `addField(title, input(hint))`.
+ * The label and the helper or error text sit in the field's own slots, so TalkBack reads them with
+ * the value as one field.
+ */
 @Composable
 fun SadadField(
     label: String,
@@ -272,42 +279,29 @@ fun SadadField(
     readOnly: Boolean = false,
     fieldModifier: Modifier = Modifier,
 ) {
-  Column(modifier.fillMaxWidth()) {
-    if (label.isNotEmpty()) {
-      Text(
-          label,
-          style = MaterialTheme.typography.labelMedium,
-          color = sadadPalette.text,
-          modifier = Modifier.padding(top = 4.dp, bottom = 8.dp),
-      )
-    }
-    SadadTextField(
-        value = value,
-        onValueChange = onValueChange,
-        placeholder = placeholder,
-        enabled = enabled,
-        singleLine = singleLine,
-        minLines = minLines,
-        isError = isError,
-        keyboardOptions = keyboardOptions,
-        visualTransformation = visualTransformation,
-        leadingIcon = leadingIcon,
-        trailingIcon = trailingIcon,
-        readOnly = readOnly,
-        modifier = fieldModifier.fillMaxWidth().semantics { contentDescription = label },
-    )
-    supportingText?.let {
-      Text(
-          it,
-          style = MaterialTheme.typography.bodySmall,
-          color = if (isError) MaterialTheme.colorScheme.error else sadadPalette.muted,
-          modifier = Modifier.padding(top = 4.dp),
-      )
-    }
-  }
+  SadadTextField(
+      value = value,
+      onValueChange = onValueChange,
+      placeholder = placeholder,
+      enabled = enabled,
+      singleLine = singleLine,
+      minLines = minLines,
+      isError = isError,
+      keyboardOptions = keyboardOptions,
+      visualTransformation = visualTransformation,
+      leadingIcon = leadingIcon,
+      trailingIcon = trailingIcon,
+      readOnly = readOnly,
+      label = label.ifEmpty { null },
+      supportingText = supportingText,
+      modifier = modifier.then(fieldModifier).fillMaxWidth(),
+  )
 }
 
-/** The filled field alone (search boxes, inline fields): `surface` fill, `line` border. */
+/**
+ * The M3 outlined field alone (search boxes, inline fields), coloured only by the theme's roles:
+ * `outline` border, `primary` focus. A [label] sits above the field, never floating.
+ */
 @Composable
 fun SadadTextField(
     value: String,
@@ -323,39 +317,30 @@ fun SadadTextField(
     leadingIcon: (@Composable () -> Unit)? = null,
     trailingIcon: (@Composable () -> Unit)? = null,
     readOnly: Boolean = false,
+    label: String? = null,
+    supportingText: String? = null,
 ) {
-  val p = sadadPalette
   OutlinedTextField(
       value = value,
       onValueChange = onValueChange,
-      modifier = modifier,
+      modifier =
+          if (isError && supportingText != null) modifier.semantics { error(supportingText) }
+          else modifier,
       enabled = enabled,
       readOnly = readOnly,
       singleLine = singleLine,
       minLines = if (singleLine) 1 else minLines,
       isError = isError,
       textStyle = MaterialTheme.typography.bodyLarge,
+      label = label?.let { { Text(it, style = MaterialTheme.typography.labelMedium) } },
+      labelPosition = TextFieldLabelPosition.Above(),
       placeholder = placeholder?.let { { Text(it, style = MaterialTheme.typography.bodyLarge) } },
       leadingIcon = leadingIcon,
       trailingIcon = trailingIcon,
+      supportingText = supportingText?.let { { Text(it) } },
       keyboardOptions = keyboardOptions,
       visualTransformation = visualTransformation,
       shape = FieldShape,
-      colors =
-          OutlinedTextFieldDefaults.colors(
-              focusedContainerColor = p.surface,
-              unfocusedContainerColor = p.surface,
-              disabledContainerColor = p.surface,
-              errorContainerColor = p.surface,
-              focusedBorderColor = p.accent,
-              unfocusedBorderColor = p.line,
-              disabledBorderColor = p.line,
-              focusedTextColor = p.text,
-              unfocusedTextColor = p.text,
-              focusedPlaceholderColor = p.muted,
-              unfocusedPlaceholderColor = p.muted,
-              cursorColor = p.accent,
-          ),
   )
 }
 
