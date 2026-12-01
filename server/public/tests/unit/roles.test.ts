@@ -47,7 +47,18 @@ describe("role-aware screens", () => {
     expect(within(readOnly).queryByRole("button", { name: "اعتماد" })).toBeNull();
     expect(within(readOnly).queryByRole("button", { name: "رفض" })).toBeNull();
   });
-  it.todo("المتاجر: admin sees إنشاء حساب متجر, support does not (ticket 193)");
+  it("المتاجر: admin sees إنشاء متجر and each row's menu, support sees neither", () => {
+    renderShell("admin", "stores");
+    const head = screen.getByRole("heading", { level: 1, name: "المتاجر" }).closest("header");
+    if (!head) throw new Error("no sheet header");
+    expect(within(head).getByRole("link", { name: "إنشاء متجر" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "إجراءات بقالة الزاوية" })).toBeTruthy();
+    cleanup();
+
+    renderShell("support", "stores");
+    expect(screen.getByRole("link", { name: "بقالة الزاوية" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "إجراءات بقالة الزاوية" })).toBeNull();
+  });
   it.todo("الأجهزة: admin approves and rejects, support does not (ticket 194)");
   it.todo(
     "الإعدادات: admin edits, support reads a disabled form with no account actions (ticket 194)",
