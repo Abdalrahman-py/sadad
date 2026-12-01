@@ -1,6 +1,12 @@
+import { render } from "@testing-library/react";
+import { createElement } from "react";
+import { App } from "../../src/App";
+import type { Api } from "../../src/api";
+import { Controller } from "../../src/controller";
 import type { Actions, LedgerState, Model } from "../../src/model";
 import { initialModel } from "../../src/model";
-import { callerFromJwt } from "../../src/session";
+import { ControllerProvider } from "../../src/react/controller-context";
+import { callerFromJwt, type SessionPort } from "../../src/session";
 import { auditEvent, detail, jwtFor, overview, pending, STORE_ID, storeRow } from "../data";
 
 const noop = () => undefined;
@@ -124,4 +130,23 @@ export function loadedModel(role: "admin" | "support", text?: string): Model {
     },
   };
   return model;
+}
+
+const fakeSession: SessionPort = {
+  current: async () => null,
+  signIn: async () => {
+    throw new Error("not used");
+  },
+  signOut: async () => undefined,
+};
+
+/** Renders the React App on a controller holding `model`; the api is never called. */
+export function renderApp(model: Model) {
+  const controller = new Controller(fakeSession, {} as Api);
+  controller.model = model;
+  const view = render(
+    // biome-ignore lint/correctness/noChildrenProp: a .ts file has no JSX, and the provider's props type requires children.
+    createElement(ControllerProvider, { controller, children: createElement(App) }),
+  );
+  return { controller, ...view };
 }

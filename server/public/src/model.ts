@@ -14,6 +14,7 @@ import type {
   StoreRow,
 } from "./api";
 import type { Caller } from "./session";
+import { needsDecision } from "./subscription";
 
 export type Screen = "tasks" | "stores" | "store" | "create" | "audit";
 
@@ -205,6 +206,12 @@ export function initialModel(): Model {
 }
 
 export const canWrite = (model: Model): boolean => model.caller?.role === "admin";
+
+/** Pending devices plus subscriptions ending within a week: what the queue would show. */
+export function taskCount(model: Model): number {
+  if (!model.pending.complete || !model.stores.complete) return 0;
+  return model.pending.rows.length + model.stores.rows.filter(needsDecision).length;
+}
 
 export type PageStep = "next" | "prev";
 

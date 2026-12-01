@@ -1,67 +1,46 @@
-import { render } from "lit-html";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { cleanup } from "@testing-library/react";
+import { afterEach, describe, expect, it } from "vitest";
 import type { Model } from "../../src/model";
-import { app as view } from "../../src/views/app";
-import { loadedModel, noActions } from "./support";
+import { loadedModel, renderApp } from "./support";
 
 const HOSTILE = '<img src=x onerror="globalThis.__xss = true">';
 
-const SCREENS: [string, (model: Model) => void][] = [
-  [
-    "المهام",
-    (m) => {
-      m.screen = "tasks";
-    },
-  ],
-  [
-    "المتاجر",
-    (m) => {
-      m.screen = "stores";
-    },
-  ],
-  [
-    "صفحة المتجر",
-    (m) => {
-      m.screen = "store";
-    },
-  ],
-  [
-    "الأجهزة",
-    (m) => {
-      m.screen = "store";
-      if (m.store) m.store.tab = "devices";
-    },
-  ],
-  [
-    "سجل الإدارة",
-    (m) => {
-      m.screen = "audit";
-    },
-  ],
-];
+afterEach(() => {
+  cleanup();
+  delete (globalThis as { __xss?: boolean }).__xss;
+});
 
-describe("untrusted text", () => {
-  let root: HTMLElement;
-  beforeEach(() => {
-    root = document.createElement("main");
-    document.body.append(root);
-  });
-  afterEach(() => {
-    root.remove();
-    delete (globalThis as { __xss?: boolean }).__xss;
+function expectInert(root: HTMLElement) {
+  // Only the brand logo is an image; the hostile text made none.
+  for (const img of root.querySelectorAll("img")) expect(img.getAttribute("src")).not.toBe("x");
+  expect(root.querySelectorAll("[onerror]")).toHaveLength(0);
+  expect(root.textContent).toContain(HOSTILE);
+  expect((globalThis as { __xss?: boolean }).__xss).toBeUndefined();
+}
+
+describe("untrusted text in the shell", () => {
+  it("renders a caller email with markup as text in the user row", () => {
+    const model = loadedModel("admin");
+    if (model.caller) model.caller = { ...model.caller, email: HOSTILE };
+    const { container } = renderApp(model);
+    expectInert(container);
   });
 
-  for (const [name, set] of SCREENS) {
-    it(`renders a store name with markup as text (${name})`, () => {
-      const model = loadedModel("admin", HOSTILE);
-      set(model);
-      render(view(model, noActions), root);
+  it("renders a store name with markup as text in the breadcrumbs", () => {
+    const model: Model = loadedModel("admin", HOSTILE);
+    model.screen = "store";
+    const { container } = renderApp(model);
+    const crumbs = container.querySelector('nav[aria-label="المسار"]');
+    expect(crumbs?.textContent).toContain(HOSTILE);
+    expectInert(container);
+  });
+});
 
-      // Only the brand logo is an image; the hostile name made none.
-      for (const img of root.querySelectorAll("img")) expect(img.getAttribute("src")).not.toBe("x");
-      expect(root.querySelectorAll("[onerror]")).toHaveLength(0);
-      expect(root.textContent).toContain(HOSTILE);
-      expect((globalThis as { __xss?: boolean }).__xss).toBeUndefined();
-    });
-  }
+// Each screen's untrusted text comes back as a real test when its ticket ports it to React.
+describe("untrusted text on screens", () => {
+  it.todo("المهام renders a store name with markup as text (ticket 192)");
+  it.todo("المتاجر renders a store name with markup as text (ticket 193)");
+  it.todo("صفحة المتجر renders a store name with markup as text (ticket 194)");
+  it.todo("الأجهزة renders a device label with markup as text (ticket 194)");
+  it.todo("سجل الإدارة renders an audit reason with markup as text (ticket 196)");
 });

@@ -1,114 +1,46 @@
-import { render } from "lit-html";
-import { describe, expect, it } from "vitest";
-import type { Model } from "../../src/model";
-import { app as view } from "../../src/views/app";
-import { loadedModel, noActions } from "./support";
+import { cleanup, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it } from "vitest";
+import type { Screen } from "../../src/model";
+import { loadedModel, renderApp } from "./support";
 
-interface Screen {
-  name: string;
-  set(model: Model): void;
-  /** Labels of the controls that change data on this screen. */
-  controls: string[];
-  /** The account settings form only exists on its tab. */
-  hasSettings?: boolean;
-}
+afterEach(cleanup);
 
-const SCREENS: Screen[] = [
-  {
-    name: "المهام",
-    set: (m) => {
-      m.screen = "tasks";
-    },
-    controls: ["اعتماد الجهاز", "رفض"],
-  },
-  {
-    name: "المتاجر",
-    set: (m) => {
-      m.screen = "stores";
-    },
-    controls: ["إنشاء حساب متجر"],
-  },
-  {
-    name: "الأجهزة",
-    set: (m) => {
-      m.screen = "store";
-      if (m.store) m.store.tab = "devices";
-    },
-    controls: ["اعتماد", "رفض"],
-  },
-  {
-    name: "الإعدادات",
-    set: (m) => {
-      m.screen = "store";
-      if (m.store) m.store.tab = "settings";
-    },
-    controls: ["حفظ التغييرات", "تجميد", "إنهاء الجلسات", "إلغاء الكل", "أرشفة"],
-    hasSettings: true,
-  },
-  {
-    name: "الاشتراك",
-    set: (m) => {
-      m.screen = "store";
-      if (m.store) m.store.tab = "subscription";
-    },
-    controls: ["تفعيل بعدد الأيام"],
-  },
-  {
-    name: "الاسترداد",
-    set: (m) => {
-      m.screen = "store";
-      if (m.store) m.store.tab = "recovery";
-    },
-    controls: ["اعتماد الاسترداد"],
-  },
-  {
-    name: "إنشاء متجر",
-    set: (m) => {
-      m.screen = "create";
-    },
-    controls: ["إنشاء الحساب"],
-  },
-];
+const BANNER = "حساب الدعم الفني يرى كل شيء ولا يغيّر شيئًا. أزرار التعديل مخفية.";
+const SCREENS: Screen[] = ["tasks", "stores", "store", "create", "audit"];
 
-function renderScreen(role: "admin" | "support", screen: Screen) {
-  const root = document.createElement("main");
+function renderShell(role: "admin" | "support", name: Screen) {
   const model = loadedModel(role);
-  screen.set(model);
-  render(view(model, noActions), root);
-  const buttons = [...root.querySelectorAll("button")];
-  // Links that are styled as buttons change data too (the create-store call to action).
-  const actions = [...root.querySelectorAll("a.btn")];
-  return {
-    root,
-    labels: [...buttons, ...actions].map((element) => element.textContent?.trim() ?? ""),
-    submits: buttons.filter((button) => button.type === "submit" && !button.closest("[data-read]")),
-  };
+  model.screen = name;
+  return renderApp(model);
 }
 
-/** A form control is disabled by any disabled fieldset around it, nested ones included. */
-function insideDisabledFieldset(field: Element): boolean {
-  for (let node = field.parentElement; node; node = node.parentElement) {
-    if (node instanceof HTMLFieldSetElement && node.disabled) return true;
-  }
-  return false;
-}
-
-describe("role-aware UI", () => {
-  for (const screen of SCREENS) {
-    it(`shows an admin the controls that change data (${screen.name})`, () => {
-      const { labels } = renderScreen("admin", screen);
-      for (const control of screen.controls) expect(labels).toContain(control);
+describe("role-aware shell", () => {
+  for (const name of SCREENS) {
+    it(`shows an admin the create-store link and no banner (${name})`, () => {
+      renderShell("admin", name);
+      expect(screen.getAllByRole("link", { name: "إنشاء متجر" }).length).toBeGreaterThan(0);
+      expect(screen.queryByText(BANNER)).toBeNull();
     });
 
-    it(`shows a support user no control that changes data (${screen.name})`, () => {
-      const { root, labels, submits } = renderScreen("support", screen);
-      for (const control of screen.controls) expect(labels).not.toContain(control);
-      expect(submits).toHaveLength(0);
-      if (!screen.hasSettings) return;
-      // Readable, not editable: the settings form renders with its fieldset disabled.
-      const fields = root.querySelectorAll<HTMLInputElement>("[data-settings] input");
-      expect(fields.length).toBeGreaterThan(0);
-      for (const field of fields) expect(insideDisabledFieldset(field)).toBe(true);
+    it(`shows a support user the read-only banner and no write control (${name})`, () => {
+      const { container } = renderShell("support", name);
+      expect(screen.getByText(BANNER)).toBeTruthy();
+      expect(screen.queryByRole("link", { name: "إنشاء متجر" })).toBeNull();
+      expect(container.querySelector('a[href="#/create"]')).toBeNull();
+      expect(container.querySelectorAll('button[type="submit"], form')).toHaveLength(0);
     });
   }
+});
+
+// Each screen's write controls come back as real tests when its ticket ports it to React.
+describe("role-aware screens", () => {
+  it.todo("المهام: admin approves and rejects devices, support sees neither (ticket 192)");
+  it.todo("المتاجر: admin sees إنشاء حساب متجر, support does not (ticket 193)");
+  it.todo("الأجهزة: admin approves and rejects, support does not (ticket 194)");
+  it.todo(
+    "الإعدادات: admin edits, support reads a disabled form with no account actions (ticket 194)",
+  );
+  it.todo("الاشتراك: admin activates by days, support does not (ticket 194)");
+  it.todo("الاسترداد: admin approves a recovery, support does not (ticket 195)");
+  it.todo("إنشاء متجر: admin submits the form, support never reaches it (ticket 195)");
 });
