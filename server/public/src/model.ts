@@ -174,7 +174,13 @@ export interface Model {
   booting: boolean;
   caller: Caller | null;
   signIn: { error: string; busy: boolean };
-  notice: { text: string; error: boolean; id: number } | null;
+  notice: {
+    text: string;
+    error: boolean;
+    id: number;
+    /** One link the toast carries, for example to the store's devices. */
+    link?: { href: string; label: string };
+  } | null;
   screen: Screen;
   overview: Overview | null;
   stores: StoreList;

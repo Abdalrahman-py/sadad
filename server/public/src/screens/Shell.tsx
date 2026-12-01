@@ -6,6 +6,8 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { DialogHost } from "@/components/DialogHost";
+import { NoticeToaster } from "@/components/NoticeToaster";
 import { Drawer, DrawerContent, DrawerTitle } from "@/components/ui/drawer";
 import { cn } from "@/lib/utils";
 import logo from "../assets/logo.svg";
@@ -100,6 +102,8 @@ export function Shell(props: { children: ReactNode }) {
           </div>
         </main>
       </div>
+      <DialogHost />
+      <NoticeToaster />
     </PageHeadProvider>
   );
 }
