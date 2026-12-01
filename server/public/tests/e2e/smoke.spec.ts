@@ -134,8 +134,8 @@ test.fixme("sign in, create a store, open it and approve its device (ticket 195)
 
   await page.goto("/");
   await page.getByLabel("البريد الإلكتروني").fill("admin@sadad.test");
-  await page.getByLabel("كلمة المرور").fill("correct horse battery");
-  await page.getByRole("button", { name: "دخول آمن" }).click();
+  await page.getByLabel("كلمة المرور", { exact: true }).fill("correct horse battery");
+  await page.getByRole("button", { name: "دخول", exact: true }).click();
 
   // The landing screen is the queue, not a table of stores.
   await expect(page.getByRole("heading", { level: 1, name: "المهام" })).toBeVisible();
@@ -179,8 +179,7 @@ test.fixme("sign in, create a store, open it and approve its device (ticket 195)
   expect(errors).toEqual([]);
 });
 
-// Restored by ticket 190, with the React sign-in.
-test.fixme("refuses a store account at sign-in (ticket 190)", async ({ page }) => {
+test("refuses a store account at sign-in", async ({ page }) => {
   await page.route(`${SUPABASE_URL}/auth/v1/**`, (route) =>
     route.fulfill({
       json: {
@@ -201,57 +200,67 @@ test.fixme("refuses a store account at sign-in (ticket 190)", async ({ page }) =
   );
   await page.goto("/");
   await page.getByLabel("البريد الإلكتروني").fill("corner-shop@stores.sadad.invalid");
-  await page.getByLabel("كلمة المرور").fill("whatever-password");
-  await page.getByRole("button", { name: "دخول آمن" }).click();
+  await page.getByLabel("كلمة المرور", { exact: true }).fill("whatever-password");
+  await page.getByRole("button", { name: "دخول", exact: true }).click();
   await expect(page.getByRole("alert")).toHaveText(
     messages[refusals.notAdmin.code as keyof typeof messages],
   );
 });
 
-// Restored by ticket 190, with the React sign-in.
-test.fixme("refuses a second sign-in while the account is open elsewhere (ticket 190)", async ({
-  page,
-}) => {
-  // Auth accepts the password; the api's lease refuses the seat, and no board is shown.
-  await page.route(`${SUPABASE_URL}/auth/v1/**`, (route) =>
-    route.fulfill({
-      json: {
-        access_token: JWT,
-        token_type: "bearer",
-        expires_in: 3600,
-        expires_at: Math.floor(Date.now() / 1000) + 3600,
-        refresh_token: "refresh-token",
-        user: {
-          id: "6c1f0e4a-0000-4000-8000-000000000001",
-          aud: "authenticated",
-          app_metadata: { role: "admin" },
-          user_metadata: {},
-          created_at: "",
+test.describe("lease refusal", () => {
+  // Chromium logs the api's 409 as a failed resource load, so this test runs its own gate:
+  // no CSP violation, and no console error other than that response.
+  test.use({ cspGate: false });
+
+  test("refuses a second sign-in while the account is open elsewhere", async ({ page }) => {
+    // Auth accepts the password; the api's lease refuses the seat, and no board is shown.
+    await page.route(`${SUPABASE_URL}/auth/v1/**`, (route) =>
+      route.fulfill({
+        json: {
+          access_token: JWT,
+          token_type: "bearer",
+          expires_in: 3600,
+          expires_at: Math.floor(Date.now() / 1000) + 3600,
+          refresh_token: "refresh-token",
+          user: {
+            id: "6c1f0e4a-0000-4000-8000-000000000001",
+            aud: "authenticated",
+            app_metadata: { role: "admin" },
+            user_metadata: {},
+            created_at: "",
+          },
         },
-      },
-    }),
-  );
-  const calls: string[] = [];
-  await page.route(`${API_BASE}/**`, (route) => {
-    const request = route.request();
-    const path = new URL(request.url()).pathname.replace(/^\/functions\/v1\/api/, "");
-    calls.push(`${request.method()} ${path}`);
-    return route.fulfill({
-      status: 409,
-      json: {
-        ok: false,
-        code: "session_in_use",
-        message: messages.session_in_use,
-      },
+      }),
+    );
+    const calls: string[] = [];
+    await page.route(`${API_BASE}/**`, (route) => {
+      const request = route.request();
+      const path = new URL(request.url()).pathname.replace(/^\/functions\/v1\/api/, "");
+      calls.push(`${request.method()} ${path}`);
+      return route.fulfill({
+        status: 409,
+        json: {
+          ok: false,
+          code: "session_in_use",
+          message: messages.session_in_use,
+        },
+      });
     });
+
+    const errors: string[] = [];
+    page.on("console", (message) => {
+      if (message.type() === "error") errors.push(message.text());
+    });
+    page.on("pageerror", (error) => errors.push(String(error)));
+    await page.goto("/");
+    await page.getByLabel("البريد الإلكتروني").fill("admin@sadad.test");
+    await page.getByLabel("كلمة المرور", { exact: true }).fill("correct horse battery");
+    await page.getByRole("button", { name: "دخول", exact: true }).click();
+
+    await expect(page.getByRole("alert")).toHaveText(messages.session_in_use);
+    await expect(page.getByRole("heading", { level: 1, name: "المهام" })).toHaveCount(0);
+    expect(calls).toEqual(["POST /v1/admin/session"]);
+    expect(await page.evaluate(() => window.__cspViolations ?? [])).toEqual([]);
+    expect(errors.filter((text) => !/status of 409/.test(text))).toEqual([]);
   });
-
-  await page.goto("/");
-  await page.getByLabel("البريد الإلكتروني").fill("admin@sadad.test");
-  await page.getByLabel("كلمة المرور").fill("correct horse battery");
-  await page.getByRole("button", { name: "دخول آمن" }).click();
-
-  await expect(page.getByRole("alert")).toHaveText(messages.session_in_use);
-  await expect(page.getByRole("heading", { level: 1, name: "المهام" })).toHaveCount(0);
-  expect(calls).toEqual(["POST /v1/admin/session"]);
 });
