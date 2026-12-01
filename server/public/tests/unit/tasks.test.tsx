@@ -133,6 +133,20 @@ describe("data states", () => {
     expect(screen.getByText("لا شيء ينتظرك الآن.")).toBeTruthy();
   });
 
+  it("shows a dash, never a zero, for numbers whose load failed", () => {
+    const model = tasksModel();
+    model.pending = { ...model.pending, rows: [], error: "تعذّر الاتصال" };
+    model.stores = { ...model.stores, rows: [], error: "تعذّر الاتصال" };
+    renderApp(model);
+    const strip = screen.getByRole("region", { name: "أرقام اليوم" });
+    for (const link of within(strip).getAllByRole("link")) {
+      expect(link.textContent).toContain("—");
+      expect(link.textContent).not.toContain("0");
+    }
+    expect(region(PENDING).querySelector("h2 + span")?.textContent).toBe("");
+    expect(region(ENDING).querySelector("h2 + span")?.textContent).toBe("");
+  });
+
   it("shows an error with retry", () => {
     const model = tasksModel();
     model.pending = { ...model.pending, rows: [], error: "تعذّر الاتصال" };

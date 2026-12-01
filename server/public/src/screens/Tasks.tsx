@@ -268,6 +268,10 @@ export function Tasks() {
   // A reload after an action keeps the rows on screen; the skeleton is for the first load only.
   const pendingLoading = pending.loading && !pending.rows.length;
   const storesLoading = stores.loading && !stores.rows.length;
+  // A failed load shows a dash, never a zero that reads as "nothing waits".
+  const pendingKnown = !pendingLoading && !pending.error;
+  const storesKnown = !storesLoading && !stores.error;
+  const known = (ok: boolean, value: number) => (ok ? fmt(value) : "—");
   const ending = stores.rows.filter(needsDecision).sort(byUrgency);
   const count = (filter: "soon" | "over" | "active" | "all") =>
     stores.rows.filter((row) => matchesFilter(row, filter)).length;
@@ -291,37 +295,39 @@ export function Tasks() {
         items={[
           {
             label: "أجهزة تنتظر الاعتماد",
-            value: fmt(waiting),
+            value: known(pendingKnown, waiting),
             hint: "طلبات من هواتف جديدة",
             href: "#/tasks",
-            dot: waiting ? "amber" : undefined,
+            dot: pendingKnown && waiting ? "amber" : undefined,
             loading: pendingLoading,
           },
           {
             label: "تنتهي خلال 7 أيام",
-            value: fmt(count("soon")),
+            value: known(storesKnown, count("soon")),
             hint: "اشتراكات تحتاج تمديدًا",
             href: "#/stores",
-            dot: count("soon") ? "amber" : undefined,
+            dot: storesKnown && count("soon") ? "amber" : undefined,
             loading: storesLoading,
           },
           {
             label: "اشتراكات منتهية",
-            value: fmt(count("over")),
+            value: known(storesKnown, count("over")),
             hint: "التطبيق متوقف عندهم",
             href: "#/stores",
-            dot: count("over") ? "red" : undefined,
+            dot: storesKnown && count("over") ? "red" : undefined,
             loading: storesLoading,
           },
           {
             label: "متاجر نشطة",
-            value: (
+            value: storesKnown ? (
               <>
                 {fmt(count("active"))}
                 <small className="ms-1 font-normal text-faint text-sm">
                   من {fmt(count("all"))}
                 </small>
               </>
+            ) : (
+              "—"
             ),
             hint: "غير المؤرشفة",
             href: "#/stores",
@@ -334,7 +340,7 @@ export function Tasks() {
           <Panel
             id="pending-h"
             title="أجهزة تنتظر الاعتماد"
-            count={pendingLoading ? "" : fmt(waiting)}
+            count={pendingKnown ? fmt(waiting) : ""}
           >
             <StateBlock
               loading={pendingLoading}
@@ -350,7 +356,7 @@ export function Tasks() {
           <Panel
             id="ending-h"
             title="اشتراكات تنتهي أو انتهت"
-            count={storesLoading ? "" : fmt(ending.length)}
+            count={storesKnown ? fmt(ending.length) : ""}
             tail={
               <a
                 href="#/stores"
