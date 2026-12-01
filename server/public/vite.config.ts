@@ -4,7 +4,8 @@ import react from "@vitejs/plugin-react";
 import type { Plugin } from "vite";
 import { defineConfig } from "vitest/config";
 
-// The only network origin: Supabase Auth and the `api` function of the pinned project.
+// The network origins: Supabase Auth and the `api` function of the pinned project, and GitHub's
+// public releases api for the tasks page's app versions (owner decision 2026-11-14).
 // GitHub Pages cannot send headers, so the policy rides in a meta tag (docs/adr/003-dashboard-hosting.md).
 // Added at build time only: the dev server injects <style> tags that this policy would block.
 // The Sentry ingest origin joins connect-src at build time only when a DSN is set (scope-approved 2026-10-28).
@@ -18,7 +19,7 @@ const CSP = [
   "style-src 'self'",
   "img-src 'self'",
   "font-src 'self'",
-  `connect-src https://vhftjmiltqfwmrszdtgf.supabase.co${sentryIngest}`,
+  `connect-src https://vhftjmiltqfwmrszdtgf.supabase.co https://api.github.com${sentryIngest}`,
   "base-uri 'none'",
   "form-action 'none'",
 ].join("; ");

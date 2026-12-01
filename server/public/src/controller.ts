@@ -12,7 +12,7 @@ import type {
   StoreRow,
 } from "./api";
 import { ApiFailure, failure, messageOf } from "./errors";
-import { fmt, integer } from "./format";
+import { fmt, fullDay, integer } from "./format";
 import {
   type Actions,
   type Dialog,
@@ -457,11 +457,15 @@ export class Controller implements Actions {
 
   quickExtend = (store: Store, days: number) =>
     this.attempt(async () => {
-      await this.api.subscription(store.id, { mode: "timed", days, extend: true });
+      const result = await this.api.subscription(store.id, { mode: "timed", days, extend: true });
       this.loadOverview();
       void this.loadStores();
       if (this.model.store?.id === store.id) this.reloadStore();
-      this.notify(`تم تمديد اشتراك ${store.name} ${fmt(days)} يومًا.`);
+      this.notify(
+        `تم تمديد اشتراك ${store.name} ${fmt(days)} يومًا، حتى ${fullDay(result.store.subscriptionExpiresAt)}.`,
+        false,
+        { href: `#/stores/${store.id}/subscription`, label: "الاشتراك" },
+      );
     });
 
   // ---- one store ----

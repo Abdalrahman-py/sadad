@@ -16,6 +16,7 @@ import { useModel } from "../react/controller-context";
 import { PageHeadProvider } from "../react/page-head";
 import { SheetHeader } from "./SheetHeader";
 import { Sidebar } from "./Sidebar";
+import { Tasks } from "./Tasks";
 
 // The prototype's phone breakpoint: below 760px the sidebar becomes a slide-in drawer.
 const PHONE = "(max-width: 759px)";
@@ -97,7 +98,8 @@ export function Shell(props: { children: ReactNode }) {
                   حساب الدعم الفني يرى كل شيء ولا يغيّر شيئًا. أزرار التعديل مخفية.
                 </div>
               )}
-              {props.children}
+              {/* The landing route is ported; App still passes placeholders for the rest (193-196). */}
+              {model.screen === "tasks" ? <Tasks /> : props.children}
             </div>
           </div>
         </main>

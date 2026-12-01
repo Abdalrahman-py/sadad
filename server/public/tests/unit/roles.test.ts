@@ -1,4 +1,4 @@
-import { cleanup, screen } from "@testing-library/react";
+import { cleanup, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import type { Screen } from "../../src/model";
 import { loadedModel, renderApp } from "./support";
@@ -34,7 +34,19 @@ describe("role-aware shell", () => {
 
 // Each screen's write controls come back as real tests when its ticket ports it to React.
 describe("role-aware screens", () => {
-  it.todo("المهام: admin approves and rejects devices, support sees neither (ticket 192)");
+  it("المهام: admin approves and rejects devices, support sees neither", () => {
+    renderShell("admin", "tasks");
+    const pending = screen.getByRole("region", { name: "أجهزة تنتظر الاعتماد" });
+    expect(within(pending).getByRole("button", { name: "اعتماد" })).toBeTruthy();
+    expect(within(pending).getByRole("button", { name: "رفض" })).toBeTruthy();
+    cleanup();
+
+    renderShell("support", "tasks");
+    const readOnly = screen.getByRole("region", { name: "أجهزة تنتظر الاعتماد" });
+    expect(within(readOnly).getByText("بقالة الزاوية")).toBeTruthy();
+    expect(within(readOnly).queryByRole("button", { name: "اعتماد" })).toBeNull();
+    expect(within(readOnly).queryByRole("button", { name: "رفض" })).toBeNull();
+  });
   it.todo("المتاجر: admin sees إنشاء حساب متجر, support does not (ticket 193)");
   it.todo("الأجهزة: admin approves and rejects, support does not (ticket 194)");
   it.todo(
