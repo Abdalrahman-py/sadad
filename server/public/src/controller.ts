@@ -68,6 +68,8 @@ const ACTION_TEXT: Record<StoreAction, { title: string; description: string }> =
 };
 
 const NOTICE_MS = 6000;
+/** A toast with a link stays 6 s (the ticket's rule); NOTICE_MS matches it today. */
+const LINK_NOTICE_MS = 6000;
 
 /** How often an open board renews its seat; the api frees a silent one after ten minutes. */
 const HEARTBEAT_MS = 60_000;
@@ -160,12 +162,15 @@ export class Controller implements Actions {
     this.channels.clear();
   }
 
-  private notify(text: string, error = false) {
+  private notify(text: string, error = false, link?: { href: string; label: string }) {
     const id = (this.model.notice?.id ?? 0) + 1;
-    this.set({ notice: { text, error, id } });
-    setTimeout(() => {
-      if (this.model.notice?.id === id) this.set({ notice: null });
-    }, NOTICE_MS);
+    this.set({ notice: link ? { text, error, id, link } : { text, error, id } });
+    setTimeout(
+      () => {
+        if (this.model.notice?.id === id) this.set({ notice: null });
+      },
+      link ? LINK_NOTICE_MS : NOTICE_MS,
+    );
   }
 
   /** Runs a write; a refusal shows as a notice. */

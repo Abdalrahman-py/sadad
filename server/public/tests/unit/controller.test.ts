@@ -214,3 +214,38 @@ describe("controller: the notice timer", () => {
     expect(controller.model.notice).toBeNull();
   });
 });
+
+describe("controller: notify with a link", () => {
+  afterEach(() => vi.useRealTimers());
+
+  type Notify = (text: string, error?: boolean, link?: { href: string; label: string }) => void;
+  const notifyOf = (controller: Controller) =>
+    (controller as unknown as { notify: Notify }).notify.bind(controller);
+
+  it("stores the link and clears the notice after 6000 ms", () => {
+    vi.useFakeTimers();
+    const { controller } = setup({});
+    const link = { href: "#/stores/1/devices", label: "عرض الأجهزة" };
+
+    notifyOf(controller)("اعتُمد الجهاز.", false, link);
+    expect(controller.model.notice).toMatchObject({ text: "اعتُمد الجهاز.", error: false, link });
+
+    vi.advanceTimersByTime(5999);
+    expect(controller.model.notice).not.toBeNull();
+    vi.advanceTimersByTime(1);
+    expect(controller.model.notice).toBeNull();
+  });
+
+  it("without a link stores none and clears after NOTICE_MS", () => {
+    vi.useFakeTimers();
+    const { controller } = setup({});
+
+    notifyOf(controller)("حُفظ.");
+    expect(controller.model.notice?.link).toBeUndefined();
+
+    vi.advanceTimersByTime(5999); // NOTICE_MS is 6000 today
+    expect(controller.model.notice).not.toBeNull();
+    vi.advanceTimersByTime(1);
+    expect(controller.model.notice).toBeNull();
+  });
+});
