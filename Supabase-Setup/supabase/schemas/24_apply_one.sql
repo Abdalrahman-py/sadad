@@ -33,6 +33,8 @@ declare
   toggled boolean;
   -- Whether the command corrects a Debt, for the same reason.
   correcting boolean;
+  -- Whether the corrected Debt's Contact is in the trash: a correction there must leave no balance.
+  archived_contact boolean;
   reason text;
   seq bigint;
 begin
@@ -183,7 +185,7 @@ begin
       elsif kind in ('payment.create', 'debt.correct') then
         debt := (payload ->> 'debtId')::uuid;
         correcting := (kind = 'debt.correct');
-        select d.amount_cents into principal
+        select d.amount_cents, t.archived into principal, archived_contact
         from public.sadid_debts d
         join public.sadid_contacts t on t.store_id = d.store_id and t.id = d.contact_id
         where d.store_id = c.store_id and d.id = debt and (correcting or not t.archived) and not t.purged;
@@ -217,6 +219,8 @@ begin
           if length(reason) not between 1 and 2000 then raise exception 'reason_required'; end if;
           if coalesce((p_command ->> 'expectedVersion')::bigint, -1) <> ver then raise exception 'entity_version_changed'; end if;
           if amount < paid + offset_sum then raise exception 'below_paid_total'; end if;
+          -- The trash hides a Contact from every total, so it never holds an open balance.
+          if archived_contact and amount <> paid + offset_sum then raise exception 'contact_unavailable'; end if;
           insert into public.sadid_adjustments(store_id, id, debt_id, amount_cents, previous_amount_cents, version, reason, operation_id)
           values (c.store_id, entity, debt, amount, principal, ver + 1, reason, op);
         end if;
@@ -257,6 +261,10 @@ begin
         if length(reason) not between 1 and 2000 then raise exception 'reason_required'; end if;
         if not exists (select 1 from public.sadid_payments p join public.sadid_debts d on d.store_id=p.store_id and d.id=p.debt_id join public.sadid_contacts t on t.store_id=d.store_id and t.id=d.contact_id where p.store_id=c.store_id and p.id=payment and not t.purged) then
           raise exception 'payment_unavailable';
+        end if;
+        -- Reopening a balance in the trash would hide it; the owner restores the Contact first.
+        if exists (select 1 from public.sadid_payments p join public.sadid_debts d on d.store_id=p.store_id and d.id=p.debt_id join public.sadid_contacts t on t.store_id=d.store_id and t.id=d.contact_id where p.store_id=c.store_id and p.id=payment and t.archived) then
+          raise exception 'contact_unavailable';
         end if;
         if exists (select 1 from public.sadid_reversals where store_id = c.store_id and payment_id = payment) then
           raise exception 'already_reversed';
