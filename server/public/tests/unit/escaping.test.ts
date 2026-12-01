@@ -1,6 +1,7 @@
 import { cleanup } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import type { Model } from "../../src/model";
+import { storeRow } from "../data";
 import { loadedModel, renderApp } from "./support";
 
 const HOSTILE = '<img src=x onerror="globalThis.__xss = true">';
@@ -38,7 +39,15 @@ describe("untrusted text in the shell", () => {
 
 // Each screen's untrusted text comes back as a real test when its ticket ports it to React.
 describe("untrusted text on screens", () => {
-  it.todo("المهام renders a store name with markup as text (ticket 192)");
+  it("المهام renders a store name with markup as text", () => {
+    const model: Model = loadedModel("admin", HOSTILE);
+    model.screen = "tasks";
+    const ended = { ...storeRow(HOSTILE), id: 8, subscriptionRemainingMs: -86_400_000 };
+    model.stores = { ...model.stores, rows: [...model.stores.rows, ended] };
+    const { container } = renderApp(model);
+    expect(container.querySelector('a[href="#/stores/8/subscription"]')?.textContent).toBe(HOSTILE);
+    expectInert(container);
+  });
   it.todo("المتاجر renders a store name with markup as text (ticket 193)");
   it.todo("صفحة المتجر renders a store name with markup as text (ticket 194)");
   it.todo("الأجهزة renders a device label with markup as text (ticket 194)");

@@ -1,5 +1,6 @@
 import { render } from "@testing-library/react";
 import { createElement } from "react";
+import { vi } from "vitest";
 import { App } from "../../src/App";
 import type { Api } from "../../src/api";
 import { Controller } from "../../src/controller";
@@ -140,8 +141,10 @@ const fakeSession: SessionPort = {
   signOut: async () => undefined,
 };
 
-/** Renders the React App on a controller holding `model`; the api is never called. */
+/** Renders the React App on a controller holding `model`; neither the api nor GitHub is called. */
 export function renderApp(model: Model) {
+  // The tasks page asks GitHub for app versions; tests never reach the network.
+  vi.stubGlobal("fetch", () => new Promise(() => undefined));
   const controller = new Controller(fakeSession, {} as Api);
   controller.model = model;
   const view = render(
