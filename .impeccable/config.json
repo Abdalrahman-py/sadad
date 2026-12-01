@@ -44,6 +44,12 @@
         ],
         "createdAt": "2026-10-25T08:36:07.499Z",
         "reason": "Claude: grouped-list card; each row carries its own 12-14px inset or 52-56px centred height"
+      },
+      {
+        "rule": "design-system-font",
+        "value": "tahoma",
+        "createdAt": "2026-11-14T14:45:54.282Z",
+        "reason": "Claude: system fallback in the standalone privacy page's font stack (system-ui first), no webfont allowed by its CSP; not brand type"
       }
     ]
   }
