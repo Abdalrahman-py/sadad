@@ -48,7 +48,13 @@ describe("untrusted text on screens", () => {
     expect(container.querySelector('a[href="#/stores/8/subscription"]')?.textContent).toBe(HOSTILE);
     expectInert(container);
   });
-  it.todo("المتاجر renders a store name with markup as text (ticket 193)");
+  it("المتاجر renders a store name with markup as text", () => {
+    const model: Model = loadedModel("admin", HOSTILE);
+    model.screen = "stores";
+    const { container } = renderApp(model);
+    expect(container.querySelector('table a[href="#/stores/7"]')?.textContent).toBe(HOSTILE);
+    expectInert(container);
+  });
   it.todo("صفحة المتجر renders a store name with markup as text (ticket 194)");
   it.todo("الأجهزة renders a device label with markup as text (ticket 194)");
   it.todo("سجل الإدارة renders an audit reason with markup as text (ticket 196)");
