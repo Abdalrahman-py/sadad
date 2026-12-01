@@ -9,7 +9,13 @@ import com.sadad.ledger.OperationsRequest
 import com.sadad.ledger.ProofText
 import com.sadad.ledger.ReceiptStatus
 import java.security.Signature
+import java.time.Duration
+import java.time.Instant
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
 import java.util.UUID
+import kotlin.math.abs
 import kotlinx.coroutines.test.runTest
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
@@ -66,6 +72,63 @@ class SigningTest {
       verifyProof(request, signer, "/v1/mobile/changes?after=1&limit=200")
     }
   }
+
+  @Test
+  fun aWrongPhoneClockIsCorrectedFromTheRefusalsDateAndSignedOnceMore() = runTest {
+    MockWebServer().use { server ->
+      server.start()
+      val serverNow = Instant.now().plus(Duration.ofHours(3)).truncatedTo(ChronoUnit.SECONDS)
+      server.enqueue(refusedProof(serverNow))
+      server.enqueue(
+          MockResponse.Builder()
+              .addHeader("Date", httpDate(serverNow))
+              .body(envelope("changes", changes()))
+              .build()
+      )
+      val signer = SoftwareSigner(INSTALLATION_ID)
+
+      val page = api(server).changes(SESSION, signer, after = 1, limit = 200)
+
+      assertEquals(3L, page.nextCursor)
+      val first = server.takeRequest()
+      val second = server.takeRequest()
+      assertTrue(abs(signedTime(first) - System.currentTimeMillis()) < 60_000)
+      assertTrue(abs(signedTime(second) - serverNow.toEpochMilli()) < 60_000)
+      assertNotEquals(first.headers["x-sadad-nonce"], second.headers["x-sadad-nonce"])
+      verifyProof(second, signer, "/v1/mobile/changes?after=1&limit=200")
+    }
+  }
+
+  @Test
+  fun aRefusedProofOnARightClockIsNotRetried() = runTest {
+    MockWebServer().use { server ->
+      server.start()
+      server.enqueue(refusedProof(Instant.now()))
+
+      val refused = runCatching {
+        api(server).changes(SESSION, SoftwareSigner(INSTALLATION_ID), after = 1, limit = 200)
+      }
+
+      assertEquals("invalid_proof", (refused.exceptionOrNull() as ApiException).code)
+      assertEquals(1, server.requestCount)
+    }
+  }
+
+  private fun api(server: MockWebServer) =
+      LedgerApi(OkHttpClient(), server.url("/functions/v1/api").toString(), "publishable")
+
+  private fun httpDate(time: Instant): String =
+      DateTimeFormatter.RFC_1123_DATE_TIME.format(time.atOffset(ZoneOffset.UTC))
+
+  private fun refusedProof(serverNow: Instant): MockResponse =
+      MockResponse.Builder()
+          .code(401)
+          .addHeader("Date", httpDate(serverNow))
+          .body("""{"ok":false,"code":"invalid_proof","message":"x"}""")
+          .build()
+
+  private fun signedTime(request: RecordedRequest): Long =
+      request.headers["x-sadad-time"]!!.toLong()
 
   private fun verifyProof(request: RecordedRequest, signer: SoftwareSigner, route: String) {
     assertEquals("publishable", request.headers["apikey"])
