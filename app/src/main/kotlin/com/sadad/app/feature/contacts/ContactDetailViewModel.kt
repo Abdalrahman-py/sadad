@@ -473,6 +473,26 @@ class ContactDetailViewModel(
                   !(debt.origin == DebtOrigin.OVERPAYMENT && debt.createdAt in paymentTimes)
             }
             .map { debt ->
+              // A payment made on a zero balance is all credit: no payment parts, only its Debt.
+              if (debt.origin == DebtOrigin.OVERPAYMENT) {
+                val spent = debt.remaining < debt.amount
+                return@map ContactMovement(
+                    id = debt.id,
+                    kind = MovementKind.PAYMENT,
+                    direction = Direction.RECEIVABLE,
+                    amount = debt.amount,
+                    method = null,
+                    note = debt.note,
+                    createdAt = debt.createdAt,
+                    pending = debt.pending,
+                    parts = emptyList(),
+                    creditDebtId = debt.id,
+                    canDelete = allowedPayments && allowedRecords && !debt.pending && !spent,
+                    blockedReason =
+                        if (spent) appContext.getString(R.string.contacts_delete_credit_used)
+                        else null,
+                )
+              }
               val pending = debt.pending || debt.hasPendingPayments
               val blocked =
                   when {

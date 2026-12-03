@@ -78,10 +78,12 @@ object Statement {
               debt.createdBy,
           )
     }
+    val paired = HashSet<String>()
     for (parts in groups) {
       val payment = parts.first()
       val key = payment.contactId to payment.createdAt
       val credit = credits[key]?.takeIf { it.createdBy == payment.createdBy }
+      credit?.let { paired += it.id }
       val settled = parts.fold(Cents.ZERO) { total, part -> total + part.amount }
       movements.getOrPut(payment.contactId) { mutableListOf() } +=
           StatementRow(
@@ -94,6 +96,22 @@ object Statement {
               null,
               payment.note,
               payment.createdBy,
+          )
+    }
+    // A payment made on a zero balance is all credit: no payment parts, only its credit Debt.
+    for (credit in credits.values) {
+      if (credit.contactId !in selected || credit.id in paired) continue
+      movements.getOrPut(credit.contactId) { mutableListOf() } +=
+          StatementRow(
+              credit.id,
+              credit.createdAt,
+              MovementKind.PAYMENT,
+              Cents.ZERO,
+              credit.amount,
+              Cents.ZERO,
+              null,
+              credit.note,
+              credit.createdBy,
           )
     }
     return contacts.map { contact ->
