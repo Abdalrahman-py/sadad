@@ -457,6 +457,34 @@ class ContactDetailViewModelTest {
   }
 
   @Test
+  fun aPaymentOnAZeroBalanceIsAPaymentRowNotAPayableDebt() = runTest {
+    TestGraph.signedIn().use { fixture ->
+      val person = contact("سمير", contactId(1), minute = 0)
+      // Nothing owed: the quick-add flow writes only the credit Debt, with no payment parts.
+      val credit = creditDebt(person.entityId, amount = 30_000, minute = 1)
+      val later = debt(person.entityId, amount = 20_000, minute = 2)
+      fixture.seedCommands(
+          listOf(person, credit, later, offset(later.entityId, credit.entityId, 20_000, minute = 2))
+      )
+
+      val model =
+          ContactDetailViewModel(fixture.graph.contactDetailSource(), person.entityId, context)
+              .also {
+                fixture.closeWithStore(it.viewModelScope)
+              }
+      val state = model.state.first { it.loaded && it.movements.size == 2 }
+
+      val row = state.movements.first { it.id == credit.entityId }
+      assertEquals(MovementKind.PAYMENT, row.kind)
+      assertEquals(Direction.RECEIVABLE, row.direction)
+      assertEquals(Cents(30_000), row.amount)
+      assertEquals(null, row.offsetted)
+      assertFalse("a later Debt used the credit", row.canDelete)
+      assertEquals(context.getString(R.string.contacts_delete_credit_used), row.blockedReason)
+    }
+  }
+
+  @Test
   fun aDebtPaidFromCreditSaysHowMuchWasDeducted() = runTest {
     TestGraph.signedIn().use { fixture ->
       val person = contact("سمير", contactId(1), minute = 0)
