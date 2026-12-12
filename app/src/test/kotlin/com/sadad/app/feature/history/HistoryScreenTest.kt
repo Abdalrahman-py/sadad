@@ -13,6 +13,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
+import com.sadad.app.export.MovementKind
 import com.sadad.app.feature.auth.MainDispatcherRule
 import com.sadad.app.testing.TestGraph
 import com.sadad.app.testing.seedContactPayment
@@ -21,6 +22,7 @@ import com.sadad.app.ui.UiTestApplication
 import com.sadad.app.ui.WithAppSnackbar
 import com.sadad.app.ui.theme.SadadTheme
 import com.sadad.ledger.Cents
+import com.sadad.ledger.Direction
 import java.time.Clock
 import java.time.LocalDate
 import java.time.ZoneId
@@ -97,6 +99,59 @@ class HistoryScreenTest {
       compose.onNodeWithTag(HistoryTags.PERIOD).assertIsDisplayed()
       assertEquals(range, history.state.value.period)
     }
+  }
+
+  @Test
+  fun movementsGroupUnderDayHeadersAndTheExportFabStays() {
+    fun at(day: Int, hour: Int) =
+        LocalDate.of(2026, 10, day).atTime(hour, 0).atZone(ZoneId.systemDefault()).toInstant()
+    fun movement(id: String, day: Int, hour: Int, kind: MovementKind) =
+        HistoryMovement(
+            id,
+            "c-$id",
+            "سامي",
+            kind,
+            Direction.RECEIVABLE,
+            Cents(1_000),
+            at(day, hour),
+            false,
+        )
+    val movements =
+        listOf(
+            movement("a", 17, 15, MovementKind.PAYMENT),
+            movement("b", 17, 9, MovementKind.DEBT),
+            movement("c", 16, 10, MovementKind.DEBT),
+        )
+    compose.setContent {
+      SadadTheme {
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+          WithAppSnackbar {
+            HistoryContent(
+                state = HistoryUiState(period = Period.All, movements = movements, loaded = true),
+                onNewestFirst = {},
+                onPresetSelected = {},
+                onCustomRange = { _, _ -> },
+                onOpenContact = {},
+                onSaveStatement = {},
+            )
+          }
+        }
+      }
+    }
+    fun top(tag: String) =
+        compose.onNodeWithTag(tag).assertIsDisplayed().fetchSemanticsNode().boundsInRoot.top
+    val order =
+        listOf(
+            "history:day:2026-10-17",
+            "history:movement:a",
+            "history:movement:b",
+            "history:day:2026-10-16",
+            "history:movement:c",
+        )
+    val tops = order.map(::top)
+    assertEquals(tops.sorted(), tops)
+    compose.onNodeWithTag("history:day:2026-10-15").assertDoesNotExist()
+    compose.onNodeWithTag(HistoryTags.EXPORT).assertIsDisplayed()
   }
 
   /** Asserts inside the fixture's lifetime: closing the store empties every state flow. */

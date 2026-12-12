@@ -16,11 +16,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExtendedFloatingActionButton
@@ -64,13 +62,15 @@ import com.sadad.app.requireGraph
 import com.sadad.app.ui.ShowSnackbar
 import com.sadad.app.ui.components.BalanceTone
 import com.sadad.app.ui.components.EmptyState
-import com.sadad.app.ui.components.EntrySign
 import com.sadad.app.ui.components.MoneyText
 import com.sadad.app.ui.components.PendingBadge
 import com.sadad.app.ui.components.SadadButton
 import com.sadad.app.ui.components.SadadButtonStyle
+import com.sadad.app.ui.components.SegmentedGap
+import com.sadad.app.ui.components.SegmentedRow
 import com.sadad.app.ui.components.formatDate
 import com.sadad.app.ui.components.sadadPageBackground
+import com.sadad.app.ui.components.toneColor
 import com.sadad.app.ui.theme.sadadPalette
 import com.sadad.ledger.Direction
 import java.time.LocalDate
@@ -154,7 +154,7 @@ fun HistoryContent(
           modifier = Modifier.fillMaxSize().testTag(HistoryTags.MOVEMENTS),
           // The bottom clears the export button, so the last amount is never under it.
           contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 88.dp),
-          verticalArrangement = Arrangement.spacedBy(8.dp),
+          verticalArrangement = Arrangement.spacedBy(SegmentedGap),
       ) {
         item(key = "filters") {
           HistoryFilters(state, onNewestFirst, onPresetSelected, onCustomRange)
@@ -190,8 +190,18 @@ fun HistoryContent(
             )
           }
         }
-        items(state.movements, key = { "${it.kind}:${it.id}" }) { movement ->
-          MovementRow(movement, onOpenContact)
+        for ((day, rows) in movementDays(state.movements)) {
+          item(key = "day:$day") {
+            Text(
+                formatDate(rows.first().createdAt),
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 12.dp, bottom = 4.dp).testTag("history:day:$day"),
+            )
+          }
+          itemsIndexed(rows, key = { _, it -> "${it.kind}:${it.id}" }) { index, movement ->
+            MovementRow(movement, index, rows.size, onOpenContact)
+          }
         }
       }
     }
@@ -320,10 +330,14 @@ private fun HistoryFilters(
 }
 
 @Composable
-private fun MovementRow(movement: HistoryMovement, onOpen: (String) -> Unit) {
-  val p = sadadPalette
+private fun MovementRow(
+    movement: HistoryMovement,
+    index: Int,
+    count: Int,
+    onOpen: (String) -> Unit,
+) {
   val debt = movement.kind == MovementKind.DEBT
-  val color = if (debt) p.owes else if (p.isDark) p.accent else p.primary
+  val tone = if (debt) BalanceTone.OWES else BalanceTone.CREDIT
   val label =
       when {
         debt && movement.direction == Direction.PAYABLE -> R.string.contacts_kind_payable
@@ -332,12 +346,35 @@ private fun MovementRow(movement: HistoryMovement, onOpen: (String) -> Unit) {
         else -> R.string.contacts_kind_payment
       }
   val open = stringResource(R.string.history_person_open, movement.name)
-  Card(
+  SegmentedRow(
+      index = index,
+      count = count,
+      headline = movement.name,
+      // The day is the group's header; the row says the kind and the time.
+      supporting =
+          stringResource(label) +
+              " · " +
+              TIME_FORMAT.withZone(ZoneId.systemDefault()).format(movement.createdAt),
+      leading = {
+        Icon(
+            painterResource(if (debt) R.drawable.ic_sign_minus else R.drawable.ic_sign_plus),
+            contentDescription = null,
+        )
+      },
+      trailing = {
+        Column(
+            horizontalAlignment = Alignment.End,
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+          MoneyText(
+              movement.amount,
+              color = toneColor(tone),
+              style = MaterialTheme.typography.titleMedium,
+          )
+          if (movement.pending) PendingBadge()
+        }
+      },
       onClick = { onOpen(movement.contactId) },
-      colors =
-          CardDefaults.cardColors(
-              containerColor = MaterialTheme.colorScheme.surfaceContainerLowest
-          ),
       modifier =
           Modifier.fillMaxWidth().testTag("history:movement:${movement.id}").semantics {
             onClick(label = open) {
@@ -345,30 +382,15 @@ private fun MovementRow(movement: HistoryMovement, onOpen: (String) -> Unit) {
               true
             }
           },
-  ) {
-    Row(
-        Modifier.padding(horizontal = 16.dp, vertical = 16.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-      EntrySign(if (debt) BalanceTone.OWES else BalanceTone.CREDIT)
-      Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(movement.name, color = p.text, style = MaterialTheme.typography.titleMedium)
-        // The kind and the time on one line.
-        Text(
-            stringResource(label) +
-                " · " +
-                formatDate(movement.createdAt) +
-                " " +
-                TIME_FORMAT.withZone(ZoneId.systemDefault()).format(movement.createdAt),
-            color = p.muted,
-            style = MaterialTheme.typography.bodyMedium,
-        )
-        if (movement.pending) PendingBadge()
-      }
-      MoneyText(movement.amount, color = color, style = MaterialTheme.typography.titleMedium)
-    }
-  }
+  )
+}
+
+/** Movements under their local day, in the list's order: each day is one segmented group. */
+internal fun movementDays(
+    movements: List<HistoryMovement>,
+    zone: ZoneId = ZoneId.systemDefault(),
+): Map<LocalDate, List<HistoryMovement>> = movements.groupBy {
+  it.createdAt.atZone(zone).toLocalDate()
 }
 
 private val TIME_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm", Locale.US)

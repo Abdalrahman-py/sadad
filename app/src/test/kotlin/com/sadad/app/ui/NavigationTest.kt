@@ -9,6 +9,7 @@ import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
@@ -18,11 +19,22 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.lifecycle.createSavedStateHandle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.sadad.app.feature.auth.navigateAuth
+import com.sadad.app.feature.history.HistoryScreen
+import com.sadad.app.feature.history.HistoryTags
+import com.sadad.app.feature.history.HistoryViewModel
+import com.sadad.app.feature.history.Latest
+import com.sadad.app.feature.history.PeriodBounds
+import com.sadad.app.feature.history.StatementSource
 import com.sadad.app.ui.theme.SadadTheme
+import com.sadad.ledger.LedgerView
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -49,7 +61,14 @@ class NavigationTest {
           SadadShell(navController = nav, startDestination = Home, syncDot = SyncDot.NONE) {
             composable<Home> { Text("stub-home") }
             composable<People> { Text("stub-people") }
-            composable<Activity> { Text("stub-activity") }
+            composable<Activity> {
+              Text("stub-activity")
+              // The real Statement, with no store: its period lives in the entry's saved state.
+              val history = viewModel {
+                HistoryViewModel(NoStatement, createSavedStateHandle())
+              }
+              HistoryScreen(historyViewModel = history)
+            }
             composable<Store> { Text("stub-store") }
             composable<QuickAdd> { Text("stub-quick-add") }
             composable<ContactForm> { Text("stub-contact-form") }
@@ -209,6 +228,19 @@ class NavigationTest {
   }
 
   @Test
+  fun theStatementKeepsItsPeriodAcrossTabSwitches() {
+    showShell()
+    compose.onNodeWithTag(ScreenTag.NAV_ACTIVITY).performClick()
+    compose.onNodeWithTag(HistoryTags.PERIOD).assertTextContains("اليوم").performClick()
+    compose.onNodeWithTag(HistoryTags.PERIOD_MONTH).performClick()
+    compose.onNodeWithTag(HistoryTags.PERIOD).assertTextContains("هذا الشهر")
+    compose.onNodeWithTag(ScreenTag.NAV_PEOPLE).performClick()
+    compose.onNodeWithText("stub-people").assertIsDisplayed()
+    compose.onNodeWithTag(ScreenTag.NAV_ACTIVITY).performClick()
+    compose.onNodeWithTag(HistoryTags.PERIOD).assertTextContains("هذا الشهر")
+  }
+
+  @Test
   fun aSnackbarShownOnOneScreenStaysAfterNavigatingToAnother() {
     compose.setContent {
       SadadTheme {
@@ -230,4 +262,10 @@ class NavigationTest {
     compose.onNodeWithText("stub-people").assertIsDisplayed()
     compose.onNodeWithText("تم الحفظ").assertIsDisplayed()
   }
+}
+
+private object NoStatement : StatementSource {
+  override fun view(bounds: PeriodBounds): Flow<LedgerView?> = flowOf(null)
+
+  override suspend fun latest(): Latest? = null
 }

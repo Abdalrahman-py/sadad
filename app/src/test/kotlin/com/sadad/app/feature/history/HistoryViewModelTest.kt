@@ -70,14 +70,26 @@ class HistoryViewModelTest {
   }
 
   @Test
-  fun aFirstOpenShowsTheMonthAndASavedPeriodWins() = runTest {
+  fun aFirstOpenShowsTodayTheMonthArgumentShowsThisMonthAndASavedPeriodWins() = runTest {
     TestGraph.signedIn().use { fixture ->
-      val month = Period.Month(YearMonth.of(2026, 10))
-      val first = model(fixture, initial = month).state.first { it.loaded }
-      assertEquals(month, first.period)
+      val today = HistoryViewModel(fixture.graph.statementSource(), SavedStateHandle(), clock)
+      fixture.closeWithStore(today.viewModelScope)
+      assertEquals(Period.Day(LocalDate.of(2026, 10, 17)), today.state.first { it.loaded }.period)
+      val month =
+          HistoryViewModel(
+              fixture.graph.statementSource(),
+              SavedStateHandle(mapOf("period" to "month")),
+              clock,
+          )
+      fixture.closeWithStore(month.viewModelScope)
+      assertEquals(Period.Month(YearMonth.of(2026, 10)), month.state.first { it.loaded }.period)
       val saved = SavedStateHandle()
-      model(fixture, saved, initial = month).selectPreset(PeriodPreset.ALL)
-      val reopened = model(fixture, saved, initial = month).state.first { it.loaded }
+      model(fixture, saved, initial = Period.Day(LocalDate.of(2026, 10, 17)))
+          .selectPreset(PeriodPreset.ALL)
+      val reopened =
+          model(fixture, saved, initial = Period.Day(LocalDate.of(2026, 10, 17))).state.first {
+            it.loaded
+          }
       assertEquals(Period.All, reopened.period)
     }
   }
