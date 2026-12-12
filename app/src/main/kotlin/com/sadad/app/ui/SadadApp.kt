@@ -27,7 +27,6 @@ import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.ScaffoldDefaults
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
@@ -78,6 +77,7 @@ import com.sadad.app.feature.home.HomeScreen
 import com.sadad.app.feature.lock.LockGate
 import com.sadad.app.feature.notifications.NotificationsScreen
 import com.sadad.app.feature.people.PeopleScreen
+import com.sadad.app.feature.quickadd.PendingEntrySnackbar
 import com.sadad.app.feature.quickadd.QUICK_ADD_RESTART
 import com.sadad.app.feature.quickadd.QuickAddScreen
 import com.sadad.app.feature.recovery.RecoveryScreen
@@ -87,6 +87,7 @@ import com.sadad.app.feature.updates.AppUpdateScreen
 import com.sadad.app.feature.updates.UpdateCenter
 import com.sadad.app.feature.updates.UpdateState
 import com.sadad.app.rememberGraph
+import com.sadad.app.ui.components.AppSnackbarHost
 import com.sadad.app.ui.components.sadadPageBackground
 import com.sadad.app.ui.theme.SadadTheme
 import com.sadad.app.ui.theme.sadadBrand
@@ -210,14 +211,7 @@ fun SadadApp(
                 onOpenTrash = {
                   navController.navigate(Trash) { popUpTo<QuickAdd> { inclusive = true } }
                 },
-                onOpenContact = { id ->
-                  // Single top: quick add opened from this contact returns to it, not a second
-                  // copy.
-                  navController.navigate(ContactDetail(id)) {
-                    popUpTo<QuickAdd> { inclusive = true }
-                    launchSingleTop = true
-                  }
-                },
+                onOpenContact = navController::returnToContact,
             )
           }
           composable<Activity> {
@@ -330,6 +324,7 @@ internal fun SadadShell(
       LocalAppSnackbar provides snackbar,
       LocalTopBarActions provides actions,
   ) {
+    PendingEntrySnackbar(snackbar.host)
     Scaffold(
         modifier = Modifier.nestedScroll(barScroll.nestedScrollConnection).sadadPageBackground(),
         containerColor = Color.Transparent,
@@ -349,7 +344,7 @@ internal fun SadadShell(
           }
         },
         bottomBar = { if (showNavigation) SadadBottomBar(navController, syncDot) },
-        snackbarHost = { SnackbarHost(snackbar.host) },
+        snackbarHost = { AppSnackbarHost(snackbar.host) },
         // The keyboard hides the bottom bar, so the snackbar and the content clear the keyboard.
         contentWindowInsets = ScaffoldDefaults.contentWindowInsets.union(WindowInsets.ime),
     ) { insets ->
@@ -651,6 +646,17 @@ internal fun NavHostController.openSavedContact(id: String) {
 internal fun NavHostController.openFirstDebtRecording(id: String) {
   navigate(QuickAdd(contactId = id)) {
     popUpTo<ContactForm> { inclusive = true }
+    launchSingleTop = true
+  }
+}
+
+/**
+ * A save from a Contact's «دين / دفعة»: Quick Add leaves the stack and that Contact shows, the one
+ * underneath when it came from there (single top), not a second copy.
+ */
+internal fun NavHostController.returnToContact(id: String) {
+  navigate(ContactDetail(id)) {
+    popUpTo<QuickAdd> { inclusive = true }
     launchSingleTop = true
   }
 }

@@ -67,7 +67,13 @@ class QuickAddViewModelTest {
       form.saveOnly()
       val id = checkNotNull(form.state.first { it.savedContactId != null }.savedContactId)
       val model =
-          QuickAddViewModel(fixture.graph.quickAddSource(), id, false, SavedStateHandle(), 100)
+          QuickAddViewModel(
+              fixture.graph.quickAddSource(),
+              id,
+              false,
+              SavedStateHandle(),
+              PendingEntries(100),
+          )
       fixture.closeWithStore(model.viewModelScope)
       model.state.first { it.selected?.id == id }
       model.press("2")
@@ -121,8 +127,7 @@ class QuickAddViewModelTest {
 
       model.save(context)
       // The save waits off the main thread for the person's own view when it has not landed yet.
-      model.state.first { it.step == QuickAddStep.DONE }
-      assertEquals("سجّل ₪85 على خالد", model.state.value.done?.sentence)
+      assertEquals("سجّل ₪85 على خالد", pendingEntry().sentence)
       assertEquals(
           "the undo window holds the command, stored but not queued",
           listOf(OutboxState.HELD),
@@ -224,7 +229,7 @@ class QuickAddViewModelTest {
   }
 
   @Test
-  fun undoInsideTheWindowQueuesNothingAndGoesBackToTheAmount() = runTest {
+  fun undoInsideTheWindowQueuesNothing() = runTest {
     TestGraph.signedIn().use { fixture ->
       val contact = fixture.settledContact("خالد")
       val store = checkNotNull(fixture.graph.current.value)
@@ -234,13 +239,11 @@ class QuickAddViewModelTest {
       model.press("8")
       model.press("5")
       model.save(context)
-      model.state.first { it.step == QuickAddStep.DONE }
 
-      model.undo(context)
+      assertTrue(pending.undo(pendingEntry()))
       Thread.sleep(600)
 
-      assertEquals(QuickAddStep.AMOUNT, model.state.value.step)
-      assertEquals("85", model.state.value.amount)
+      assertEquals(QuickAddStep.PICKER, model.state.value.step)
       assertTrue(store.outbox.snapshot().isEmpty())
     }
   }
@@ -423,17 +426,17 @@ class QuickAddViewModelTest {
 
       for (key in listOf("4", "9", "9", "9", ".", "9", "9")) model.press(key)
       model.save(context)
-      model.state.first { it.step == QuickAddStep.DONE }
+      pendingEntry()
 
-      model.another(context)
+      model.state.first { it.step == QuickAddStep.PICKER }
       model.pick(contact)
       for (key in listOf("5", "0", "0", "0")) model.press(key)
       model.save(context)
 
       assertEquals(Cents(500_000), model.state.value.anomaly)
       assertEquals(QuickAddStep.AMOUNT, model.state.value.step)
-      // The 4,999.99 entry was recorded when «تسجيل آخر» left the done step; the 5,000 one is
-      // still waiting for its confirmation and adds nothing.
+      // The 4,999.99 entry is recorded when its window ends; the 5,000 one is still waiting for
+      // its confirmation and adds nothing.
       store.awaitOutbox(1)
       Thread.sleep(600)
       assertEquals(1, store.outbox.snapshot().size)
@@ -459,7 +462,7 @@ class QuickAddViewModelTest {
   }
 
   @Test
-  fun withoutNetworkOrLeaseASaveStillQueuesAndTheDoneStepSaysItWaits() = runTest {
+  fun withoutNetworkOrLeaseASaveStillQueues() = runTest {
     var online = true
     TestGraph.signedIn(online = { online }).use { fixture ->
       val contact = fixture.settledContact("خالد")
@@ -483,7 +486,6 @@ class QuickAddViewModelTest {
           Cents(4_000),
           (store.outbox.snapshot().single().command.payload() as DebtCreate).amountCents,
       )
-      assertTrue("the done step must say the entry waits", model.state.value.done!!.offline)
     }
   }
 
@@ -536,10 +538,11 @@ class QuickAddViewModelTest {
       model.press("7")
       model.press("5")
       model.save(context)
+      val lastEntry = pending.current.first { it != null }
       store.awaitOutbox(1)
 
-      // The window has ended: the entry is queued and «تراجع 0» must not re-arm it.
-      model.undo(context)
+      // The window has ended: the entry is queued and a late «تراجع» must not touch it.
+      assertFalse(pending.undo(checkNotNull(lastEntry)))
       model.save(context)
       Thread.sleep(300)
 
@@ -548,24 +551,29 @@ class QuickAddViewModelTest {
   }
 
   @Test
-  fun aWayOutOfTheDoneStepQueuesTheEntryNow() = runTest {
+  fun aSecondSaveInsideTheWindowQueuesTheFirstAtOnce() = runTest {
     TestGraph.signedIn().use { fixture ->
       val contact = fixture.settledContact("خالد")
       val store = checkNotNull(fixture.graph.current.value)
-      // Longer than the test will wait, so only leave() can have queued the row.
-      val model = fixture.model(undoWindowMs = 5_000)
+      // Longer than the test will wait, so only the second save can have queued the first.
+      val model = fixture.model(undoWindowMs = 60_000)
       model.state.first { it.loaded }
       model.pick(contact)
       model.press("4")
       model.press("0")
       model.save(context)
-      model.state.first { it.step == QuickAddStep.DONE }
+      val first = pendingEntry()
+      model.state.first { it.step == QuickAddStep.PICKER }
+      model.pick(contact)
+      model.press("9")
+      model.save(context)
+      pending.current.first { it != null && it !== first }
 
-      // System back, «الرئيسية», «فتح الشخص»: every way out goes through leave().
-      model.leave(context)
       store.awaitOutbox(1)
-
-      assertEquals(CommandType.DEBT_CREATE, store.outbox.snapshot().single().type)
+      Thread.sleep(300)
+      val rows = store.outbox.snapshot()
+      assertEquals(listOf(OutboxState.QUEUED, OutboxState.HELD), rows.map { it.state })
+      assertEquals(Cents(4_000), (rows.first().command.payload() as DebtCreate).amountCents)
     }
   }
 
@@ -580,7 +588,7 @@ class QuickAddViewModelTest {
       model.press("6")
       model.press("5")
       model.save(context)
-      model.state.first { it.step == QuickAddStep.DONE }
+      pendingEntry()
 
       // What LockGate does when it swaps content() for UnlockScreen: the NavHost leaves
       // composition and its NavBackStackEntry ViewModelStore is cleared. feature/lock belongs to
@@ -642,10 +650,8 @@ class QuickAddViewModelTest {
       model.press("0")
       model.press("0")
       model.save(context)
-      model.state.first { it.step == QuickAddStep.DONE }
 
-      model.undo(context)
-      assertEquals(QuickAddStep.AMOUNT, model.state.value.step)
+      assertTrue(pending.undo(pendingEntry()))
 
       // The undo deletes the held debt off the main thread.
       val deadline = System.currentTimeMillis() + 5_000
@@ -654,6 +660,11 @@ class QuickAddViewModelTest {
       }
       assertEquals(CommandType.CONTACT_CREATE, store.outbox.snapshot().single().type)
       // Undo removes only the debt; the separately saved person remains queued.
+      model.state.first { it.step == QuickAddStep.PICKER }
+      model.pick(added)
+      model.press("5")
+      model.press("0")
+      model.press("0")
       model.save(context)
       store.awaitOutbox(2)
 
@@ -759,7 +770,7 @@ class QuickAddViewModelTest {
         }
     try {
       kotlinx.coroutines.withTimeout(5_000) {
-        val model = QuickAddViewModel(source, null, false, SavedStateHandle(), 100)
+        val model = QuickAddViewModel(source, null, false, SavedStateHandle(), PendingEntries(100))
 
         val state = model.state.first { it.loaded }
 
@@ -873,11 +884,16 @@ class QuickAddViewModelTest {
    * Short, real windows: the commit runs on the store's scope, not the test dispatcher's clock. The
    * screen's scope is registered with the fixture so no collector outlives the database.
    */
-  private fun TestGraph.model(undoWindowMs: Long = 300): QuickAddViewModel =
-      QuickAddViewModel(graph.quickAddSource(), null, false, SavedStateHandle(), undoWindowMs)
-          .also {
-            closeWithStore(it.viewModelScope)
-          }
+  /** The undo window of the last [model]; app-scoped in the app, one per test here. */
+  private var pending = PendingEntries(300)
+
+  private fun TestGraph.model(undoWindowMs: Long = 300): QuickAddViewModel {
+    pending = PendingEntries(undoWindowMs)
+    return QuickAddViewModel(graph.quickAddSource(), null, false, SavedStateHandle(), pending)
+        .also { closeWithStore(it.viewModelScope) }
+  }
+
+  private suspend fun pendingEntry(): PendingEntries.Entry = pending.current.first { it != null }!!
 
   /**
    * The outbox is written from another coroutine; polling keeps the assertion about the row. Only

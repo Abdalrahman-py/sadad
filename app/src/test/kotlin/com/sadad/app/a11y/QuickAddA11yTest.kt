@@ -1,28 +1,42 @@
 package com.sadad.app.a11y
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
+import com.sadad.app.LocalGraph
 import com.sadad.app.feature.auth.MainDispatcherRule
+import com.sadad.app.feature.quickadd.PendingEntries
+import com.sadad.app.feature.quickadd.PendingEntrySnackbar
 import com.sadad.app.feature.quickadd.QuickAddNewPersonTags
 import com.sadad.app.feature.quickadd.QuickAddScreen
-import com.sadad.app.feature.quickadd.QuickAddStep
 import com.sadad.app.feature.quickadd.QuickAddTags
 import com.sadad.app.feature.quickadd.QuickAddViewModel
 import com.sadad.app.feature.quickadd.quickAddSource
 import com.sadad.app.ui.UiTestApplication
+import com.sadad.app.ui.components.AppSnackbarHost
+import com.sadad.app.ui.components.UNDO_RING_TAG
 import kotlinx.coroutines.flow.first
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -104,22 +118,38 @@ class QuickAddA11yTest {
   }
 
   @Test
-  fun theDoneStepOffersUndoAndAnotherEntry() = compose.withStore { fixture ->
-    val model = modelFor(fixture, seedPerson = true)
-    compose.showAt(NORMAL_FONT) { screen(model) }
+  fun aSaveOpensABlankEntryAndAnUndoSnackbarWithItsRing() = compose.withStore { fixture ->
+    val pending = fixture.graph.pendingEntries
+    val model = modelFor(fixture, seedPerson = true, pending = pending)
+    val host = SnackbarHostState()
+    compose.showAt(NORMAL_FONT) {
+      CompositionLocalProvider(LocalGraph provides fixture.graph) {
+        Box(Modifier.fillMaxSize()) {
+          screen(model)
+          PendingEntrySnackbar(host)
+          Box(Modifier.align(Alignment.BottomCenter)) { AppSnackbarHost(host) }
+        }
+      }
+    }
     compose.onNodeWithTag(QuickAddTags.person(model.state.value.people.first().id)).performClick()
     compose.waitForIdle()
     compose.onNodeWithTag(QuickAddTags.key("2")).performClick()
     compose.onNodeWithTag(QuickAddTags.key("5")).performClick()
     compose.onNodeWithTag(QuickAddTags.SAVE).performClick()
-    // The done step shows once the outbox holds the entry (ticket 181), off the main thread.
-    compose.waitUntil(5_000) { model.state.value.step == QuickAddStep.DONE }
-    compose.waitForIdle()
+    // The snackbar shows once the outbox holds the entry (ticket 181), off the main thread.
+    compose.waitUntil(5_000) {
+      compose.onAllNodesWithText("سجّل ₪25 على خالد يوسف").fetchSemanticsNodes().isNotEmpty()
+    }
 
-    compose.assertAccessible(
-        hasTestTag(QuickAddTags.UNDO),
-        hasTestTag(QuickAddTags.ANOTHER),
-    )
+    // The next customer: a blank entry, its search ready to type in.
+    compose.onNodeWithTag(QuickAddTags.SEARCH).assertIsFocused()
+    compose.onNodeWithTag(UNDO_RING_TAG).assertExists()
+    compose.assertAccessible(hasText("تراجع"))
+
+    compose.onNodeWithText("تراجع").performClick()
+    compose.waitUntil(5_000) { pending.current.value == null }
+    compose.waitForIdle()
+    compose.onNodeWithText("سجّل ₪25 على خالد يوسف").assertDoesNotExist()
   }
 
   @Test fun newPersonStep() = newPersonStep(NORMAL_FONT)
@@ -161,6 +191,7 @@ class QuickAddA11yTest {
   private fun modelFor(
       fixture: com.sadad.app.testing.TestGraph,
       seedPerson: Boolean,
+      pending: PendingEntries = PendingEntries(),
   ): QuickAddViewModel {
     if (seedPerson) {
       awaiting {
@@ -174,9 +205,8 @@ class QuickAddA11yTest {
     // The fixture cancels the model's scope before it closes the store, so nothing runs past
     // resetMain.
     val model =
-        QuickAddViewModel(fixture.graph.quickAddSource(), null, false, SavedStateHandle()).also {
-          fixture.closeWithStore(it.viewModelScope)
-        }
+        QuickAddViewModel(fixture.graph.quickAddSource(), null, false, SavedStateHandle(), pending)
+            .also { fixture.closeWithStore(it.viewModelScope) }
     awaiting { model.state.first { it.loaded && it.people.isNotEmpty() } }
     return model
   }

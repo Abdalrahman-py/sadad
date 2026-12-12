@@ -1,7 +1,6 @@
 package com.sadad.app.feature.quickadd
 
 import android.content.Context
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -106,8 +105,6 @@ import com.sadad.app.ui.components.BalanceWord
 import com.sadad.app.ui.components.Chip as ComponentChip
 import com.sadad.app.ui.components.ChipFlow
 import com.sadad.app.ui.components.SHEKEL
-import com.sadad.app.ui.components.SadadButton
-import com.sadad.app.ui.components.SadadButtonStyle
 import com.sadad.app.ui.components.SadadTextField
 import com.sadad.app.ui.components.balanceWord
 import com.sadad.app.ui.components.formatAmount
@@ -128,7 +125,6 @@ object QuickAddTags {
   const val PEOPLE = "quickadd:people"
   const val ADD_NEW = "quickadd:add-new"
   const val BLOCKED = "quickadd:blocked"
-  const val QUEUED = "quickadd:queued"
   const val AMOUNT = "quickadd:amount"
   const val PREVIEW = "quickadd:preview"
   const val ERROR = "quickadd:error"
@@ -142,9 +138,6 @@ object QuickAddTags {
   const val BACK = "quickadd:back"
   const val DEBT = "quickadd:mode-debt"
   const val PAY = "quickadd:mode-pay"
-  const val DONE = "quickadd:done"
-  const val UNDO = "quickadd:undo"
-  const val ANOTHER = "quickadd:another"
   const val ANOMALY = "quickadd:anomaly"
   const val RESTART = "quickadd:restart"
 
@@ -185,8 +178,15 @@ fun QuickAddScreen(
     LaunchedEffect(restart) {
       if (restart) {
         restartSignal[QUICK_ADD_RESTART] = false
-        viewModel.requestRestart(context)
+        viewModel.requestRestart()
       }
+    }
+  }
+  // Saved from a Contact's «دين / دفعة»: back to them, the undo snackbar shows there.
+  LaunchedEffect(state.openContact) {
+    state.openContact?.let { id ->
+      viewModel.onContactOpened()
+      onOpenContact(id)
     }
   }
   // A picked phone number of someone in the archive: they are restored from the trash, not here.
@@ -210,7 +210,6 @@ fun QuickAddScreen(
               fromContact = contactId != null,
               frequentItems = frequentItems,
           )
-      QuickAddStep.DONE -> DoneStep(state, viewModel, context, onClose, onOpenContact)
     }
     val anomaly = state.anomaly
     if (anomaly != null) {
@@ -256,7 +255,7 @@ fun QuickAddScreen(
           containerColor = p.card,
           title = { Text(stringResource(R.string.quickadd_restart_title)) },
           confirmButton = {
-            TextButton(onClick = { viewModel.confirmRestart(context) }) {
+            TextButton(onClick = { viewModel.confirmRestart() }) {
               Text(stringResource(R.string.quickadd_restart_confirm))
             }
           },
@@ -282,6 +281,7 @@ private fun quickAddViewModel(contactId: String?, payment: Boolean): QuickAddVie
                   contactId,
                   payment,
                   createSavedStateHandle(),
+                  graph.pendingEntries,
               )
             }
           }
@@ -1056,132 +1056,6 @@ private fun NoteDialog(
 private const val NOTE_MAX_CHARS = 200
 private const val NOTE_CHIP_CHARS = 14
 
-/* ---------------------------------------------------------------- done */
-
-@Composable
-private fun DoneStep(
-    state: QuickAddState,
-    model: QuickAddViewModel,
-    context: Context,
-    onClose: () -> Unit,
-    onOpenContact: (String) -> Unit,
-) {
-  val p = sadadPalette
-  val done = state.done ?: return
-  // System back is a way out like the two buttons below: whatever is held is queued, not dropped.
-  BackHandler {
-    model.leave(context)
-    onClose()
-  }
-  val person = state.selected
-  val supplier = person?.kind == ContactKind.SUPPLIER
-  val title =
-      stringResource(
-          when {
-            supplier == true && !state.payment -> R.string.quickadd_done_debt_supplier
-            supplier == true -> R.string.quickadd_done_payment_supplier
-            state.payment -> R.string.quickadd_done_payment_customer
-            else -> R.string.quickadd_done_debt_customer
-          }
-      )
-  Column(
-      Modifier.fillMaxSize()
-          .padding(start = 16.dp, end = 16.dp, top = 32.dp, bottom = 24.dp)
-          .testTag(QuickAddTags.DONE),
-      verticalArrangement = Arrangement.spacedBy(12.dp),
-  ) {
-    Column(
-        Modifier.weight(1f).fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-      Box(
-          Modifier.size(84.dp).clip(CircleShape).background(p.soft),
-          contentAlignment = Alignment.Center,
-      ) {
-        CheckGlyph(if (p.isDark) p.accent else p.primary)
-      }
-      Text(title, style = MaterialTheme.typography.headlineMedium, color = p.text)
-      Text(
-          withoutVerb(done.sentence),
-          fontSize = 15.sp,
-          lineHeight = 24.sp,
-          color = p.muted,
-          textAlign = TextAlign.Center,
-      )
-      Surface(
-          color = p.card,
-          shape = RoundedCornerShape(12.dp),
-          border = BorderStroke(1.dp, p.line),
-      ) {
-        Row(
-            Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-          val balance = balanceWord(done.net.value)
-          Text(
-              stringResource(R.string.quickadd_net_label, done.name),
-              fontSize = 15.sp,
-              color = p.text,
-              modifier = Modifier.weight(1f, fill = false),
-          )
-          Text(
-              text = listOfNotNull(balance.word, balance.amount).joinToString(" "),
-              style = MaterialTheme.typography.titleSmall,
-              color =
-                  when (balance.tone) {
-                    BalanceTone.OWES -> p.owes
-                    BalanceTone.CREDIT -> p.credit
-                    BalanceTone.SETTLED -> p.muted
-                  },
-          )
-        }
-      }
-    }
-
-    if (done.offline) {
-      Text(
-          stringResource(R.string.quickadd_done_offline),
-          fontSize = 13.sp,
-          color = p.muted,
-          textAlign = TextAlign.Center,
-          modifier = Modifier.fillMaxWidth().testTag(QuickAddTags.QUEUED),
-      )
-    }
-
-    // Once the entry is queued there is nothing to undo here, so the offer goes away with it.
-    if (done.secondsLeft > 0) {
-      SadadButton(
-          text =
-              stringResource(R.string.quickadd_undo) +
-                  " " +
-                  stringResource(R.string.quickadd_undo_seconds, done.secondsLeft),
-          onClick = { model.undo(context) },
-          style = SadadButtonStyle.SURFACE,
-          modifier = Modifier.fillMaxWidth().height(48.dp).testTag(QuickAddTags.UNDO),
-      )
-    }
-    SadadButton(
-        text = stringResource(R.string.quickadd_another),
-        onClick = { model.another(context) },
-        modifier = Modifier.fillMaxWidth().height(56.dp).testTag(QuickAddTags.ANOTHER),
-    )
-    // One way on besides «تسجيل آخر»: the bar below already leads home.
-    if (person != null) {
-      SadadButton(
-          text = stringResource(R.string.quickadd_open_contact, firstWord(person.name)),
-          onClick = {
-            model.leave(context)
-            onOpenContact(person.id)
-          },
-          style = SadadButtonStyle.SOFT,
-          modifier = Modifier.fillMaxWidth().height(48.dp),
-      )
-    }
-  }
-}
-
 /**
  * The board's save button: `--owesBtn` for a debt, `--primary` for a payment, `--soft` when idle.
  */
@@ -1332,36 +1206,12 @@ private fun BackGlyph(color: Color) {
   }
 }
 
-@Composable
-private fun CheckGlyph(color: Color) {
-  Canvas(Modifier.size(44.dp)) {
-    val stroke = this.size.minDimension * 0.1f
-    drawLine(
-        color,
-        Offset(this.size.width * 0.2f, this.size.height * 0.52f),
-        Offset(this.size.width * 0.42f, this.size.height * 0.72f),
-        stroke,
-    )
-    drawLine(
-        color,
-        Offset(this.size.width * 0.42f, this.size.height * 0.72f),
-        Offset(this.size.width * 0.8f, this.size.height * 0.28f),
-        stroke,
-    )
-  }
-}
-
 /* --------------------------------------------------------------- text */
 
 @Composable
 private fun listLabelText(state: QuickAddState): String =
     if (state.query.isBlank()) stringResource(R.string.quickadd_recent)
     else "${state.people.size} " + stringResource(R.string.quickadd_result)
-
-private fun firstWord(name: String): String = name.trim().split(' ').firstOrNull().orEmpty()
-
-/** «سجّل ₪50 على خالد» → «₪50 على خالد»: the done step's title already carries the verb. */
-internal fun withoutVerb(sentence: String): String = sentence.substringAfter(' ', sentence)
 
 @Composable
 private fun methodLabel(method: PaymentMethod): String =

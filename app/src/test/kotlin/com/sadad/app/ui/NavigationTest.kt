@@ -24,6 +24,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.toRoute
 import com.sadad.app.feature.auth.navigateAuth
 import com.sadad.app.feature.history.HistoryScreen
 import com.sadad.app.feature.history.HistoryTags
@@ -245,6 +246,41 @@ class NavigationTest {
     showShell()
     compose.runOnIdle { nav.navigate(Activity(period = HistoryViewModel.ROUTE_MONTH)) }
     compose.onNodeWithTag(HistoryTags.PERIOD).assertTextContains("هذا الشهر")
+  }
+
+  @Test
+  fun aSaveFromAContactReturnsToThatContactNotASecondCopy() {
+    showShell()
+    compose.onNodeWithTag(ScreenTag.NAV_PEOPLE).performClick()
+    compose.runOnIdle {
+      nav.navigate(ContactDetail("c1"))
+      nav.navigate(QuickAdd("c1", payment = true))
+    }
+    compose.onNodeWithText("stub-quick-add").assertIsDisplayed()
+
+    compose.runOnIdle { nav.returnToContact("c1") }
+    compose.onNodeWithText("stub-contact").assertIsDisplayed()
+    compose.runOnIdle {
+      assertEquals(ContactDetail("c1"), nav.currentBackStackEntry?.toRoute<ContactDetail>())
+      nav.popBackStack()
+    }
+    compose.onNodeWithText("stub-people").assertIsDisplayed()
+  }
+
+  @Test
+  fun aSaveFromAFirstDebtFormReturnsToTheNewContact() {
+    showShell()
+    compose.onNodeWithTag(ScreenTag.NAV_PEOPLE).performClick()
+    compose.runOnIdle {
+      nav.navigate(ContactForm())
+      nav.openFirstDebtRecording("c2")
+    }
+    compose.onNodeWithText("stub-quick-add").assertIsDisplayed()
+
+    compose.runOnIdle { nav.returnToContact("c2") }
+    compose.onNodeWithText("stub-contact").assertIsDisplayed()
+    compose.runOnIdle { nav.popBackStack() }
+    compose.onNodeWithText("stub-people").assertIsDisplayed()
   }
 
   @Test
