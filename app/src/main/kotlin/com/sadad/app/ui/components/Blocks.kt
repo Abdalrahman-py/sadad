@@ -40,7 +40,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
@@ -111,7 +110,7 @@ fun Modifier.softShadow(
 ): Modifier = drawBehind {
   drawIntoCanvas { canvas ->
     val paint =
-        Paint().asFrameworkPaint().apply {
+        android.graphics.Paint().apply {
           this.color = Color.Transparent.toArgb()
           setShadowLayer(blur.toPx() / 2, 0f, dy.toPx(), color.toArgb())
         }
