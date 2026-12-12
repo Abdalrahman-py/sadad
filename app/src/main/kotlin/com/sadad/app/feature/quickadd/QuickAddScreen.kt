@@ -6,11 +6,14 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -27,15 +30,23 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.ToggleButton
+import androidx.compose.material3.ToggleButtonDefaults
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -44,6 +55,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -58,13 +70,19 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -87,11 +105,9 @@ import com.sadad.app.ui.components.BalanceTone
 import com.sadad.app.ui.components.BalanceWord
 import com.sadad.app.ui.components.Chip as ComponentChip
 import com.sadad.app.ui.components.ChipFlow
-import com.sadad.app.ui.components.KeypadKey
 import com.sadad.app.ui.components.SHEKEL
 import com.sadad.app.ui.components.SadadButton
 import com.sadad.app.ui.components.SadadButtonStyle
-import com.sadad.app.ui.components.SadadKeypad
 import com.sadad.app.ui.components.SadadTextField
 import com.sadad.app.ui.components.balanceWord
 import com.sadad.app.ui.components.formatAmount
@@ -102,6 +118,8 @@ import com.sadad.ledger.PaymentMethod
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 
 /** The handles the screen tests and the a11y sweep hold on to. */
 object QuickAddTags {
@@ -615,7 +633,10 @@ private fun AmountStep(
                   else formatAmount(state.total),
               fontSize = 52.sp,
               fontWeight = FontWeight.SemiBold,
-              color = if (state.terms.isEmpty() && state.amount.isEmpty()) Ghost else p.text,
+              color =
+                  if (state.terms.isEmpty() && state.amount.isEmpty())
+                      MaterialTheme.colorScheme.onSurfaceVariant
+                  else p.text,
               modifier = Modifier.testTag(QuickAddTags.AMOUNT),
           )
         }
@@ -738,104 +759,143 @@ private fun AmountStep(
 
 @Composable
 private fun ModeToggle(state: QuickAddState, model: QuickAddViewModel, supplier: Boolean) {
-  val p = sadadPalette
-  Surface(
-      color = p.surface,
-      shape = RoundedCornerShape(12.dp),
-      modifier = Modifier.fillMaxWidth(),
+  // A person created in this flow has nothing to pay yet.
+  val canPay = !state.restricted && state.newPerson == null
+  Row(
+      Modifier.fillMaxWidth(),
+      horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
   ) {
-    Row(Modifier.padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-      ModeCell(
-          label =
-              stringResource(
-                  if (supplier) R.string.quickadd_debt_supplier else R.string.quickadd_debt_customer
-              ),
-          chosen = !state.payment,
-          chosenBackground = p.owesSoft,
-          chosenInk = p.owes,
-          tag = QuickAddTags.DEBT,
-          onClick = model::toDebt,
-          modifier = Modifier.weight(1f),
+    ToggleButton(
+        checked = !state.payment,
+        onCheckedChange = { model.toDebt() },
+        shapes =
+            if (canPay) ButtonGroupDefaults.connectedLeadingButtonShapes()
+            else ToggleButtonDefaults.shapesFor(ToggleButtonDefaults.MinHeight),
+        modifier =
+            Modifier.weight(1f).testTag(QuickAddTags.DEBT).semantics { role = Role.RadioButton },
+    ) {
+      Text(
+          stringResource(
+              if (supplier) R.string.quickadd_debt_supplier else R.string.quickadd_debt_customer
+          )
       )
-      // A person created in this flow has nothing to pay yet.
-      if (!state.restricted && state.newPerson == null) {
-        ModeCell(
-            label =
-                stringResource(
-                    if (supplier) R.string.quickadd_pay_supplier else R.string.quickadd_pay_customer
-                ),
-            chosen = state.payment,
-            chosenBackground = p.soft,
-            chosenInk = if (p.isDark) p.accent else p.primary,
-            tag = QuickAddTags.PAY,
-            onClick = model::toPayment,
-            modifier = Modifier.weight(1f),
+    }
+    if (canPay) {
+      ToggleButton(
+          checked = state.payment,
+          onCheckedChange = { model.toPayment() },
+          shapes = ButtonGroupDefaults.connectedTrailingButtonShapes(),
+          modifier =
+              Modifier.weight(1f).testTag(QuickAddTags.PAY).semantics { role = Role.RadioButton },
+      ) {
+        Text(
+            stringResource(
+                if (supplier) R.string.quickadd_pay_supplier else R.string.quickadd_pay_customer
+            )
         )
       }
     }
   }
 }
 
-@Composable
-private fun ModeCell(
-    label: String,
-    chosen: Boolean,
-    chosenBackground: Color,
-    chosenInk: Color,
-    tag: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-  val p = sadadPalette
-  Surface(
-      color = if (chosen) chosenBackground else Color.Transparent,
-      shape = RoundedCornerShape(12.dp),
-      border = if (chosen) BorderStroke(1.5.dp, chosenInk) else null,
-      modifier =
-          modifier
-              .height(44.dp)
-              .testTag(tag)
-              .clip(RoundedCornerShape(12.dp))
-              .clickable(onClick = onClick)
-              .semantics { role = Role.Button },
-  ) {
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-      Text(
-          label,
-          color = if (chosen) chosenInk else p.muted,
-          style = MaterialTheme.typography.labelLarge,
-      )
-    }
-  }
-}
-
-/** The shared keypad, tagged per key as the quick add tests find them. */
+/** Quick add's 3×4 keypad of stock tonal keys, read left to right, tagged per key for the tests. */
 @Composable
 private fun Keypad(onKey: (String) -> Unit, onLongKey: (String) -> Unit, onDelete: () -> Unit) {
   val plus = stringResource(R.string.quickadd_key_plus)
-  val keys =
-      listOf("1", "2", "3", "4", "5", "6", "7", "8", "9").map { KeypadKey.Char(it) } +
-          listOf(
-              // Tap adds the typed amount to the total; a long press types the decimal mark.
-              KeypadKey.Char("+", plus, longLabel = "."),
-              KeypadKey.Char("0"),
-              KeypadKey.Delete(stringResource(R.string.quickadd_key_delete)),
-          )
-  SadadKeypad(
-      keys = keys,
-      onChar = onKey,
-      onLongChar = onLongKey,
-      onDelete = onDelete,
-      modifier = Modifier.testTag(QuickAddTags.KEYPAD),
-      tagFor = { key ->
-        when (key) {
-          is KeypadKey.Char -> QuickAddTags.key(key.label)
-          is KeypadKey.Delete -> QuickAddTags.key("del")
-          else -> null
+  val delete = stringResource(R.string.quickadd_key_delete)
+  val digit = MaterialTheme.typography.headlineSmall
+  Column(
+      Modifier.fillMaxWidth().testTag(QuickAddTags.KEYPAD),
+      verticalArrangement = Arrangement.spacedBy(8.dp),
+  ) {
+    listOf("123", "456", "789", "+0⌫").forEach { row ->
+      Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        row.forEach { char ->
+          val key = char.toString()
+          val keyModifier = Modifier.weight(1f)
+          when (key) {
+            "⌫" ->
+                KeypadButton("del", onDelete, keyModifier) {
+                  Icon(painterResource(R.drawable.ic_backspace), delete, Modifier.size(24.dp))
+                }
+            // Tap adds the typed amount to the total; a long press types the decimal mark.
+            "+" ->
+                KeypadButton(
+                    key,
+                    { onKey(key) },
+                    keyModifier.semantics { contentDescription = plus },
+                    onLongClick = { onLongKey(".") },
+                ) {
+                  Column(
+                      Modifier.clearAndSetSemantics {},
+                      horizontalAlignment = Alignment.CenterHorizontally,
+                  ) {
+                    Text(key, style = digit, lineHeight = digit.fontSize)
+                    Text(
+                        ".",
+                        style = MaterialTheme.typography.titleMedium,
+                        lineHeight = MaterialTheme.typography.titleMedium.fontSize,
+                        color = LocalContentColor.current.copy(alpha = 0.4f),
+                    )
+                  }
+                }
+            else -> KeypadButton(key, { onKey(key) }, keyModifier) { Text(key, style = digit) }
+          }
         }
-      },
-  )
+      }
+    }
+  }
   Spacer(Modifier.height(12.dp))
+}
+
+/**
+ * One stock tonal pill key; its shape morph is the press feedback (Q25). Stock buttons have no long
+ * press, so [onLongClick] fires once a press outlasts the long-press timeout, and the release that
+ * ends that press is not a tap.
+ */
+@Composable
+private fun KeypadButton(
+    key: String,
+    onClick: () -> Unit,
+    modifier: Modifier,
+    onLongClick: (() -> Unit)? = null,
+    content: @Composable RowScope.() -> Unit,
+) {
+  val source = remember { MutableInteractionSource() }
+  var longPressed by remember { mutableStateOf(false) }
+  if (onLongClick != null) {
+    val long by rememberUpdatedState(onLongClick)
+    val timeout = LocalViewConfiguration.current.longPressTimeoutMillis
+    val haptics = LocalHapticFeedback.current
+    LaunchedEffect(source) {
+      // Any next interaction (release, cancel) cancels the wait.
+      source.interactions.collectLatest {
+        if (it is PressInteraction.Press) {
+          longPressed = false
+          delay(timeout)
+          longPressed = true
+          haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+          long()
+        }
+      }
+    }
+  }
+  FilledTonalButton(
+      onClick = { if (longPressed) longPressed = false else onClick() },
+      shapes = ButtonDefaults.shapes(),
+      interactionSource = source,
+      contentPadding = PaddingValues(0.dp),
+      modifier =
+          modifier.height(52.dp).testTag(QuickAddTags.key(key)).semantics {
+            if (onLongClick != null) {
+              onLongClick {
+                onLongClick()
+                true
+              }
+            }
+          },
+      content = content,
+  )
 }
 
 @Composable
@@ -845,25 +905,12 @@ private fun Chip(
     onClick: () -> Unit,
     tag: String? = null,
 ) {
-  val p = sadadPalette
-  Surface(
-      color = if (active) p.soft else p.card,
-      shape = RoundedCornerShape(24.dp),
-      border = BorderStroke(1.dp, p.line),
-      modifier =
-          Modifier.height(44.dp)
-              .then(if (tag == null) Modifier else Modifier.testTag(tag))
-              .clip(RoundedCornerShape(24.dp))
-              .clickable(onClick = onClick),
-  ) {
-    Box(Modifier.padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
-      Text(
-          label,
-          color = if (p.isDark) p.accent else p.primary,
-          style = MaterialTheme.typography.labelLarge,
-      )
-    }
-  }
+  FilterChip(
+      selected = active,
+      onClick = onClick,
+      label = { Text(label) },
+      modifier = if (tag == null) Modifier else Modifier.testTag(tag),
+  )
 }
 
 /** «الاستحقاق»: today or a later day, from the calendar; «إزالة» clears it. */
@@ -1139,17 +1186,18 @@ private fun DoneStep(
 @Composable
 private fun SaveButton(text: String, payment: Boolean, enabled: Boolean, onClick: () -> Unit) {
   val p = sadadPalette
+  val scheme = MaterialTheme.colorScheme
   val fill =
       when {
         !enabled -> p.soft
-        payment -> p.primary
-        else -> p.owes
+        payment -> scheme.primary
+        else -> scheme.error
       }
   val ink =
       when {
         !enabled -> p.muted
-        payment || p.isDark -> if (payment) Color.White else p.bg
-        else -> Color.White
+        payment -> scheme.onPrimary
+        else -> scheme.onError
       }
   Surface(
       onClick = onClick,
@@ -1336,5 +1384,3 @@ private fun Modifier.dashedBorder(color: Color, radius: Dp, width: Dp = 1.5.dp) 
           ),
   )
 }
-
-private val Ghost = Color(0xFF8FA89B)
