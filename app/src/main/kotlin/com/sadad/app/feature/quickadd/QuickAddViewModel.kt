@@ -47,6 +47,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** Where the one recording flow stands. */
 enum class QuickAddStep {
@@ -582,8 +583,8 @@ class QuickAddViewModel(
             return@launch
           }
           pending.add(store, commands.map { it.operationId }, sentence)
-          // On Main; a screen already gone has nothing left to reset.
-          viewModelScope.launch { afterSave(current) }
+          // Inside the hold job, so a tap before the reset lands cannot save the entry twice.
+          withContext(Dispatchers.Main.immediate) { afterSave(current) }
         }
   }
 
@@ -591,7 +592,7 @@ class QuickAddViewModel(
   private fun afterSave(entry: QuickAddState) {
     val person = entry.selected
     if (contactId != null && person != null) {
-      // Emptied, so a tap before the screen leaves cannot save the same entry twice.
+      // Emptied, so a tap in the frame before the screen leaves cannot save the entry twice.
       saved[AMOUNT] = ""
       saved[TERMS] = ""
       mutable.update {

@@ -569,7 +569,14 @@ class QuickAddViewModelTest {
       model.save(context)
       pending.current.first { it != null && it !== first }
 
-      store.awaitOutbox(1)
+      // awaitOutbox wants every row queued; the second is still held here.
+      val deadline = System.currentTimeMillis() + 5_000
+      while (
+          store.outbox.snapshot().none { it.state == OutboxState.QUEUED } &&
+              System.currentTimeMillis() < deadline
+      ) {
+        Thread.sleep(10)
+      }
       Thread.sleep(300)
       val rows = store.outbox.snapshot()
       assertEquals(listOf(OutboxState.QUEUED, OutboxState.HELD), rows.map { it.state })
