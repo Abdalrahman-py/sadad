@@ -1,6 +1,8 @@
 package com.sadad.app
 
+import android.content.ComponentCallbacks2
 import android.content.Context
+import android.content.res.Configuration
 import android.os.Build
 import android.provider.Settings
 import com.sadad.app.data.crypto.DataKey
@@ -34,6 +36,7 @@ import com.sadad.app.feature.contactpicker.SadadPeople
 import com.sadad.app.feature.notifications.DueReminders
 import com.sadad.app.feature.photo.PhotoKind
 import com.sadad.app.feature.photo.PhotoStore
+import com.sadad.app.feature.quickadd.PendingEntries
 import com.sadad.app.feature.trash.TrashHidden
 import com.sadad.app.ui.AwaitingApproval
 import com.sadad.app.ui.Home
@@ -91,6 +94,22 @@ internal constructor(
     private val now: () -> Long = System::currentTimeMillis,
 ) : SessionHost {
   val errorMessages: ErrorMessages by lazy { ErrorMessages(context) }
+
+  /** Quick Add's saved entry in its undo window; a trim request queues it, as ON_STOP does. */
+  val pendingEntries: PendingEntries by lazy {
+    PendingEntries { PendingEntries.windowFor(context) }
+        .also { pending ->
+          context.applicationContext.registerComponentCallbacks(
+              object : ComponentCallbacks2 {
+                override fun onTrimMemory(level: Int) = pending.commitAll()
+
+                override fun onConfigurationChanged(newConfig: Configuration) {}
+
+                @Deprecated("Deprecated in Java") override fun onLowMemory() = pending.commitAll()
+              }
+          )
+        }
+  }
 
   val sessions: Sessions by lazy {
     Sessions(accounts, authApi, installations, this, deviceLabel)

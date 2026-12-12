@@ -14,6 +14,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.test.core.app.ApplicationProvider
+import com.sadad.app.data.ledger.OutboxState
 import com.sadad.app.feature.auth.MainDispatcherRule
 import com.sadad.app.testing.TestGraph
 import com.sadad.app.ui.QuickAdd
@@ -58,11 +59,11 @@ class QuickAddRestartTest {
       model.onNoteChange("خبز")
       model.onDueDateChange("2026-12-01")
 
-      model.requestRestart(context)
+      model.requestRestart()
       assertTrue(model.state.value.restartAsk)
       assertEquals("nothing is dropped before the answer", "2", model.state.value.amount)
 
-      model.confirmRestart(context)
+      model.confirmRestart()
       val state = model.state.value
       assertEquals(QuickAddStep.PICKER, state.step)
       assertFalse(state.restartAsk)
@@ -88,7 +89,7 @@ class QuickAddRestartTest {
       model.pick(contact)
       model.press("7")
 
-      model.requestRestart(context)
+      model.requestRestart()
       model.dismissRestart()
 
       val state = model.state.value
@@ -108,7 +109,7 @@ class QuickAddRestartTest {
       // A chosen person alone is not worth a dialog.
       model.pick(contact)
 
-      model.requestRestart(context)
+      model.requestRestart()
 
       val state = model.state.value
       assertFalse(state.restartAsk)
@@ -118,32 +119,43 @@ class QuickAddRestartTest {
   }
 
   @Test
-  fun aRestartInsideTheUndoWindowQueuesTheEntryOnce() = runTest {
+  fun aSaveStartsABlankEntryAndTheAppStoppingQueuesItOnceInTheOutbox() = runTest {
     TestGraph.signedIn().use { fixture ->
       val contact = fixture.settledContact("خالد")
       val store = checkNotNull(fixture.graph.current.value)
-      // Longer than the test waits, so only the restart can have queued the row.
-      val model = fixture.model(undoWindowMs = 5_000)
+      // Longer than the test waits, so only the stop can have queued the row.
+      val pending = PendingEntries(60_000)
+      val model = fixture.model(pending = pending)
       model.state.first { it.loaded }
       model.pick(contact)
       model.press("4")
       model.press("0")
       model.save(context)
-      model.state.first { it.step == QuickAddStep.DONE }
+      pending.current.first { it != null }
+      assertEquals(QuickAddStep.PICKER, model.state.first { it.selected == null }.step)
+      assertFalse("nothing typed on the blank entry, so no dialog", model.state.value.restartAsk)
 
-      model.requestRestart(context)
-      assertFalse("the saved entry is not lost, so no dialog", model.state.value.restartAsk)
-      assertEquals(QuickAddStep.PICKER, model.state.value.step)
-      // Every later way out finds nothing left to queue.
-      model.leave(context)
-      model.requestRestart(context)
+      assertEquals(
+          "held for the window, not queued",
+          OutboxState.HELD,
+          store.outbox.snapshot().single().state,
+      )
+
+      // ON_STOP, then a trim request: the second finds nothing left to queue.
+      pending.commitAll()
+      pending.commitAll()
 
       val deadline = System.currentTimeMillis() + 5_000
-      while (store.outbox.snapshot().isEmpty() && System.currentTimeMillis() < deadline) {
+      while (
+          store.outbox.snapshot().single().state != OutboxState.QUEUED &&
+              System.currentTimeMillis() < deadline
+      ) {
         Thread.sleep(10)
       }
       Thread.sleep(300)
-      assertEquals(CommandType.DEBT_CREATE, store.outbox.snapshot().single().type)
+      val row = store.outbox.snapshot().single()
+      assertEquals(CommandType.DEBT_CREATE, row.type)
+      assertEquals(OutboxState.QUEUED, row.state)
     }
   }
 
@@ -153,7 +165,13 @@ class QuickAddRestartTest {
     fixture.use {
       val contact = runBlocking { fixture.settledContact("خالد") }
       val model =
-          QuickAddViewModel(fixture.graph.quickAddSource(), contact, false, SavedStateHandle(), 100)
+          QuickAddViewModel(
+                  fixture.graph.quickAddSource(),
+                  contact,
+                  false,
+                  SavedStateHandle(),
+                  PendingEntries(100),
+              )
               .also { fixture.closeWithStore(it.viewModelScope) }
       compose.setContent {
         SadadTheme {
@@ -206,9 +224,9 @@ class QuickAddRestartTest {
 
   private fun TestGraph.model(
       saved: SavedStateHandle = SavedStateHandle(),
-      undoWindowMs: Long = 300,
+      pending: PendingEntries = PendingEntries(300),
   ): QuickAddViewModel =
-      QuickAddViewModel(graph.quickAddSource(), null, false, saved, undoWindowMs).also {
+      QuickAddViewModel(graph.quickAddSource(), null, false, saved, pending).also {
         closeWithStore(it.viewModelScope)
       }
 }
