@@ -241,6 +241,13 @@ class NavigationTest {
   }
 
   @Test
+  fun theMonthArgumentOpensTheStatementOnThisMonth() {
+    showShell()
+    compose.runOnIdle { nav.navigate(Activity(period = HistoryViewModel.ROUTE_MONTH)) }
+    compose.onNodeWithTag(HistoryTags.PERIOD).assertTextContains("هذا الشهر")
+  }
+
+  @Test
   fun aSnackbarShownOnOneScreenStaysAfterNavigatingToAnother() {
     compose.setContent {
       SadadTheme {

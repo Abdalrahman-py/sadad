@@ -160,25 +160,28 @@ fun HistoryContent(
           HistoryFilters(state, onNewestFirst, onPresetSelected, onCustomRange)
         }
         item(key = "summary") {
-          if (!state.loaded && state.movements.isEmpty()) {
-            // The rows are still being read: a thin bar, not a "0 movements" count that reads as
-            // an empty history.
-            LinearProgressIndicator(
-                modifier = Modifier.fillMaxWidth().height(2.dp).testTag(HistoryTags.LOADING),
-                color = sadadPalette.primary,
-                trackColor = sadadPalette.line,
-            )
-          } else {
-            Text(
-                stringResource(
-                    R.string.history_movements_heading,
-                    state.movements.size,
-                    periodLabel(LocalContext.current, state.period),
-                ),
-                color = sadadPalette.muted,
-                fontSize = 13.sp,
-                lineHeight = 20.sp,
-            )
+          // The rows sit 3dp apart; the filters keep their 8dp.
+          Box(Modifier.padding(top = 8.dp)) {
+            if (!state.loaded && state.movements.isEmpty()) {
+              // The rows are still being read: a thin bar, not a "0 movements" count that reads as
+              // an empty history.
+              LinearProgressIndicator(
+                  modifier = Modifier.fillMaxWidth().height(2.dp).testTag(HistoryTags.LOADING),
+                  color = sadadPalette.primary,
+                  trackColor = sadadPalette.line,
+              )
+            } else {
+              Text(
+                  stringResource(
+                      R.string.history_movements_heading,
+                      state.movements.size,
+                      periodLabel(LocalContext.current, state.period),
+                  ),
+                  color = sadadPalette.muted,
+                  fontSize = 13.sp,
+                  lineHeight = 20.sp,
+              )
+            }
           }
         }
         if (state.loaded && state.movements.isEmpty()) {
