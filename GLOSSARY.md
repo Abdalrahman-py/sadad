@@ -41,7 +41,7 @@ splits a payment into the parts that settle Debts plus the excess that becomes t
 **Offset** (`خصم من الرصيد`) — the one command that spends a credit: `debt.offset`
 (`CommandType.DEBT_OFFSET`, payload `DebtOffset { receivableDebtId, payableDebtId, amountCents }`,
 row `sadid_offsets`, `OffsetRow`). Both Debts belong to the same Contact and face opposite ways, the
-amount is at most the remaining of each, and an offset is **not cash**: Activity's «تحصيل» and «دُفع»
+amount is at most the remaining of each, and an offset is **not cash**: the Statement's «تحصيل» and «دُفع»
 and the payment counts never include it. A Debt's remaining is `amount − payments − offsets`
 (`DebtView.offsetted`).
 
@@ -76,7 +76,22 @@ onto another installation (`sadid_private.recovery_permits`). Sealed with PBKDF2
 the installation private key is never exported.
 
 **Activity** — the latest 200 change events (`ChangeEvent` from `sadid_events`) kept on the device (no
-server routine).
+server routine). Not the «الحركات» tab: that is the Statement.
+
+**Balance word** (`عليه` / `له` / `مسدد`) — a Contact's net balance read from the store's side:
+«عليه» the contact owes the store, «له» the store owes the contact, «مسدد» nothing is open.
+_Avoid_: مدين / دائن, debtor / creditor.
+
+**Movement** (`حركة`) — one dated Debt or Payment as the owner sees it in a list.
+_Avoid_: transaction, entry (in lists).
+
+**Statement** (`الحركات`) — the Movements of a chosen period, shown in the «الحركات» tab and exported
+as a file (`HistoryScreen`, `StatementSource`). It opens on today.
+_Avoid_: Activity, history (in prose), transactions.
+
+**Pending entry** — a Debt or Payment saved in Quick Add that is still inside its undo window. It is
+not in the Outbox yet, and Undo discards it without a trace.
+_Avoid_: draft, unsaved entry.
 
 ## Architecture
 
