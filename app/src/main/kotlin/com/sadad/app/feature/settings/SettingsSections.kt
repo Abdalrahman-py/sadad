@@ -15,10 +15,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -26,15 +27,20 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Badge
+import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.ToggleButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -58,7 +64,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -70,7 +76,9 @@ import com.sadad.app.R
 import com.sadad.app.feature.photo.PhotoKind
 import com.sadad.app.feature.photo.PhotoStore
 import com.sadad.app.feature.updates.UpdateState
+import com.sadad.app.ui.components.SegmentedGap
 import com.sadad.app.ui.components.formatCents
+import com.sadad.app.ui.components.segmentShape
 import com.sadad.app.ui.theme.sadadPalette
 import java.time.Instant
 import java.time.ZoneId
@@ -80,9 +88,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /*
- * The المتجر tab, section by section, as `boards/Store.dc.html` draws it: white cards with a 1 dp
- * line border (18 dp corners for the store card, 13 dp for the rest), 56 dp rows ending in the
- * board's 18 dp chevron, and the page's 18 dp gutter.
+ * The المتجر tab, section by section: the store card, then each section as a heading over a
+ * segmented group of stock list items ending in a switch or a chevron (ticket 222).
  */
 
 internal fun LazyListScope.storeCard(
@@ -310,70 +317,55 @@ private const val SHOW_RECOVERY = false
 
 internal fun LazyListScope.devicesSection(devices: DevicesSlice, navigation: SettingsNavigation) {
   item {
-    val p = sadadPalette
     val waiting = devices.unsent > 0
+    val count = if (SHOW_RECOVERY) 3 else 2
     Section(stringResource(R.string.settings_devices_heading)) {
-      BoardCard(radius = 12.dp) {
-        Row(
-            modifier =
-                Modifier.fillMaxWidth()
-                    .background(if (waiting) p.creditSoft else Color.Transparent)
-                    .padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-          Box(Modifier.size(12.dp).background(statusColor(devices), CircleShape))
-          Column(Modifier.weight(1f)) {
-            Text(
-                text =
-                    if (waiting) waitingText(devices.unsent)
-                    else stringResource(R.string.settings_sync_all_sent),
-                color = p.text,
-                style = MaterialTheme.typography.titleSmall,
-            )
-            syncDetail(devices)?.let { detail ->
-              Text(detail, color = p.muted, fontSize = 12.sp, lineHeight = 18.sp)
+      SegmentedListItem(
+          shapes = rowShapes(0, count),
+          leadingContent = {
+            Box(Modifier.size(12.dp).background(statusColor(devices), CircleShape))
+          },
+          supportingContent = syncDetail(devices)?.let { detail -> { Text(detail) } },
+          trailingContent = {
+            TextButton(
+                onClick = navigation.onSyncNow,
+                modifier = Modifier.testTag(SettingsTags.SYNC_NOW),
+            ) {
+              Text(stringResource(R.string.settings_sync_now))
             }
-            val lastSync = devices.lastSyncAt
-            Text(
-                if (lastSync == null) stringResource(R.string.settings_sync_never)
-                else
-                    stringResource(
-                        R.string.settings_sync_last,
-                        DateTimeFormatter.ofPattern("dd/MM/yyyy · HH:mm:ss", Locale.US)
-                            .withZone(ZoneId.systemDefault())
-                            .format(Instant.ofEpochMilli(lastSync)),
-                    ),
-                color = p.muted,
-                fontSize = 12.sp,
-                lineHeight = 18.sp,
-            )
-          }
-          Surface(
-              onClick = navigation.onSyncNow,
-              shape = RoundedCornerShape(12.dp),
-              color = if (waiting) p.card else p.surface,
-              contentColor = linkColor(),
-              modifier = Modifier.heightIn(min = 48.dp).testTag(SettingsTags.SYNC_NOW),
-          ) {
-            Box(Modifier.padding(horizontal = 12.dp, vertical = 12.dp), Alignment.Center) {
-              Text(
-                  stringResource(R.string.settings_sync_now),
-                  style = MaterialTheme.typography.labelLarge,
-              )
-            }
-          }
-        }
-        if (SHOW_RECOVERY) {
-          HorizontalDivider(color = p.line)
-          LinkRow(
-              title = stringResource(R.string.settings_recovery),
-              detail = stringResource(R.string.settings_recovery_sub),
-              tag = SettingsTags.RECOVERY,
-              onClick = navigation.onOpenRecovery,
-              icon = RowIcon.PHONE,
-          )
-        }
+          },
+          colors = rowColors(),
+      ) {
+        Text(
+            if (waiting) waitingText(devices.unsent)
+            else stringResource(R.string.settings_sync_all_sent)
+        )
+      }
+      val lastSync = devices.lastSyncAt
+      SegmentedListItem(shapes = rowShapes(1, count), colors = rowColors()) {
+        Text(
+            if (lastSync == null) stringResource(R.string.settings_sync_never)
+            else
+                stringResource(
+                    R.string.settings_sync_last,
+                    DateTimeFormatter.ofPattern("dd/MM/yyyy · HH:mm:ss", Locale.US)
+                        .withZone(ZoneId.systemDefault())
+                        .format(Instant.ofEpochMilli(lastSync)),
+                ),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+      }
+      if (SHOW_RECOVERY) {
+        LinkItem(
+            index = 2,
+            count = count,
+            title = stringResource(R.string.settings_recovery),
+            detail = stringResource(R.string.settings_recovery_sub),
+            tag = SettingsTags.RECOVERY,
+            onClick = navigation.onOpenRecovery,
+            icon = RowIcon.PHONE,
+        )
       }
     }
   }
@@ -385,44 +377,47 @@ internal fun LazyListScope.securitySection(
     navigation: SettingsNavigation,
 ) {
   item {
-    val p = sadadPalette
+    val count = if (security.biometricAvailable) 4 else 3
+    var index = 0
     Section(stringResource(R.string.settings_security_heading)) {
-      BoardCard(radius = 12.dp) {
-        SwitchLine(
-            title = stringResource(R.string.settings_lock_enable),
-            detail = stringResource(R.string.settings_lock_enable_sub),
-            checked = security.lockOn,
-            onChange = commands::setLockEnabled,
-        )
-        if (security.biometricAvailable) {
-          HorizontalDivider(color = p.line)
-          SwitchLine(
-              title = stringResource(R.string.settings_lock_biometric),
-              detail = stringResource(R.string.settings_lock_biometric_sub),
-              checked = security.biometricEnabled,
-              onChange = commands::setBiometric,
-          )
-        }
-        HorizontalDivider(color = p.line)
-        LinkRow(
-            title =
-                stringResource(
-                    if (security.pinSet) R.string.settings_lock_change_pin
-                    else R.string.settings_lock_create_pin
-                ),
-            detail = null,
-            tag = null,
-            onClick = commands::requestPin,
-            minHeight = 52.dp,
-        )
-        LinkRow(
-            title = stringResource(R.string.settings_change_password),
-            detail = null,
-            tag = null,
-            onClick = navigation.onChangePassword,
-            minHeight = 52.dp,
+      SwitchItem(
+          index = index++,
+          count = count,
+          title = stringResource(R.string.settings_lock_enable),
+          detail = stringResource(R.string.settings_lock_enable_sub),
+          checked = security.lockOn,
+          onChange = commands::setLockEnabled,
+      )
+      if (security.biometricAvailable) {
+        SwitchItem(
+            index = index++,
+            count = count,
+            title = stringResource(R.string.settings_lock_biometric),
+            detail = stringResource(R.string.settings_lock_biometric_sub),
+            checked = security.biometricEnabled,
+            onChange = commands::setBiometric,
         )
       }
+      LinkItem(
+          index = index++,
+          count = count,
+          title =
+              stringResource(
+                  if (security.pinSet) R.string.settings_lock_change_pin
+                  else R.string.settings_lock_create_pin
+              ),
+          detail = null,
+          tag = null,
+          onClick = commands::requestPin,
+      )
+      LinkItem(
+          index = index,
+          count = count,
+          title = stringResource(R.string.settings_change_password),
+          detail = null,
+          tag = null,
+          onClick = navigation.onChangePassword,
+      )
     }
   }
 }
@@ -434,14 +429,14 @@ internal fun LazyListScope.dataSection(data: DataSlice, navigation: SettingsNavi
   if (!data.canDelete) return
   item {
     Section(stringResource(R.string.settings_data_heading)) {
-      BoardCard(radius = 12.dp) {
-        LinkRow(
-            title = stringResource(R.string.settings_trash),
-            detail = trashText(data.trashCount),
-            tag = SettingsTags.TRASH,
-            onClick = navigation.onOpenTrash,
-        )
-      }
+      LinkItem(
+          index = 0,
+          count = 1,
+          title = stringResource(R.string.settings_trash),
+          detail = trashText(data.trashCount),
+          tag = SettingsTags.TRASH,
+          onClick = navigation.onOpenTrash,
+      )
     }
   }
 }
@@ -452,52 +447,43 @@ internal fun LazyListScope.appearanceSection(
     context: Context,
 ) {
   item {
-    val p = sadadPalette
     Section(stringResource(R.string.settings_appearance_heading)) {
-      // The board's group: one surface block, three equal cells, the chosen one primary.
+      val choices =
+          listOf(
+              ThemeChoice.SYSTEM to stringResource(R.string.settings_theme_system),
+              ThemeChoice.LIGHT to stringResource(R.string.settings_theme_light),
+              ThemeChoice.DARK to stringResource(R.string.settings_theme_dark),
+          )
+      // One connected toggle group: exactly one choice is on.
       Row(
-          modifier =
-              Modifier.fillMaxWidth()
-                  .background(p.surface, RoundedCornerShape(12.dp))
-                  .padding(4.dp)
-                  .testTag(SettingsTags.THEME),
-          horizontalArrangement = Arrangement.spacedBy(4.dp),
+          Modifier.fillMaxWidth().testTag(SettingsTags.THEME),
+          horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
       ) {
-        for ((choice, label) in
-            listOf(
-                ThemeChoice.SYSTEM to stringResource(R.string.settings_theme_system),
-                ThemeChoice.LIGHT to stringResource(R.string.settings_theme_light),
-                ThemeChoice.DARK to stringResource(R.string.settings_theme_dark),
-            )) {
-          val chosen = theme == choice
-          Surface(
-              onClick = { commands.setTheme(choice) },
-              shape = RoundedCornerShape(12.dp),
-              color = if (chosen) p.primary else Color.Transparent,
-              contentColor = if (chosen) Color.White else p.muted,
-              modifier =
-                  Modifier.weight(1f).heightIn(min = 48.dp).semantics {
-                    this.selected = chosen
+        choices.forEachIndexed { i, (choice, label) ->
+          ToggleButton(
+              checked = theme == choice,
+              onCheckedChange = { commands.setTheme(choice) },
+              shapes =
+                  when (i) {
+                    0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                    choices.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                    else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
                   },
+              modifier = Modifier.weight(1f).semantics { role = Role.RadioButton },
           ) {
-            Box(Modifier.padding(vertical = 12.dp), Alignment.Center) {
-              Text(
-                  label,
-                  style = MaterialTheme.typography.labelLarge,
-                  maxLines = 1,
-              )
-            }
+            Text(label, maxLines = 1)
           }
         }
       }
-      BoardCard(radius = 12.dp) {
-        LinkRow(
-            title = stringResource(R.string.settings_notification_settings),
-            detail = stringResource(R.string.settings_notification_settings_sub),
-            tag = SettingsTags.NOTIFICATIONS,
-            onClick = { openNotificationSettings(context) },
-        )
-      }
+      Spacer(Modifier.height(8.dp))
+      LinkItem(
+          index = 0,
+          count = 1,
+          title = stringResource(R.string.settings_notification_settings),
+          detail = stringResource(R.string.settings_notification_settings_sub),
+          tag = SettingsTags.NOTIFICATIONS,
+          onClick = { openNotificationSettings(context) },
+      )
     }
   }
 }
@@ -508,53 +494,43 @@ internal fun LazyListScope.accountSection(
     error: SettingsError?,
 ) {
   item {
-    val p = sadadPalette
     Section(stringResource(R.string.settings_account_heading)) {
-      BoardCard(radius = 12.dp) {
-        LinkRow(
-            title = stringResource(R.string.settings_sign_out),
-            detail = null,
-            tag = SettingsTags.SIGN_OUT,
-            onClick = commands::requestSignOut,
-            enabled = !busy,
-        )
-        HorizontalDivider(color = p.line)
-        LinkRow(
-            title = stringResource(R.string.settings_remove_store),
-            detail = null,
-            tag = SettingsTags.REMOVE,
-            onClick = commands::requestRemove,
-            enabled = !busy,
-        )
-        error
-            ?.takeIf { it == SettingsError.ACTION_FAILED }
-            ?.let {
-              Box(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) { ErrorLine(it) }
-            }
-      }
+      LinkItem(
+          index = 0,
+          count = 2,
+          title = stringResource(R.string.settings_sign_out),
+          detail = null,
+          tag = SettingsTags.SIGN_OUT,
+          onClick = commands::requestSignOut,
+          enabled = !busy,
+      )
+      LinkItem(
+          index = 1,
+          count = 2,
+          title = stringResource(R.string.settings_remove_store),
+          detail = null,
+          tag = SettingsTags.REMOVE,
+          onClick = commands::requestRemove,
+          enabled = !busy,
+      )
+      error
+          ?.takeIf { it == SettingsError.ACTION_FAILED }
+          ?.let { Box(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) { ErrorLine(it) } }
     }
   }
 }
 
 internal fun LazyListScope.supportItem(context: Context) {
   item {
-    BoardCard(radius = 12.dp, onClick = { openSupport(context) }) {
-      Row(
-          modifier =
-              Modifier.fillMaxWidth()
-                  .padding(horizontal = 16.dp, vertical = 16.dp)
-                  .testTag(SettingsTags.SUPPORT),
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(12.dp),
-      ) {
-        RowGlyph(RowIcon.CHAT)
-        Text(
-            stringResource(R.string.settings_support),
-            color = linkColor(),
-            style = MaterialTheme.typography.labelLarge,
-        )
-      }
-    }
+    LinkItem(
+        index = 0,
+        count = 1,
+        title = stringResource(R.string.settings_support),
+        detail = null,
+        tag = SettingsTags.SUPPORT,
+        onClick = { openSupport(context) },
+        icon = RowIcon.CHAT,
+    )
   }
 }
 
@@ -579,16 +555,16 @@ internal fun LazyListScope.updateItem(update: UpdateState, onOpen: () -> Unit) {
               stringResource(R.string.updates_row_ready, version)
           else -> stringResource(R.string.updates_row_available, version)
         }
-    BoardCard(radius = 12.dp) {
-      LinkRow(
-          title = stringResource(R.string.updates_row_title),
-          detail = detail,
-          tag = SettingsTags.UPDATE,
-          onClick = onOpen,
-          icon = RowIcon.UPDATE,
-          badge = update.manifest != null,
-      )
-    }
+    LinkItem(
+        index = 0,
+        count = 1,
+        title = stringResource(R.string.updates_row_title),
+        detail = detail,
+        tag = SettingsTags.UPDATE,
+        onClick = onOpen,
+        icon = RowIcon.UPDATE,
+        badge = update.manifest != null,
+    )
   }
 }
 
@@ -597,165 +573,122 @@ internal fun LazyListScope.versionItem() {
     Text(
         text = stringResource(R.string.settings_version, BuildConfig.VERSION_NAME),
         modifier = Modifier.fillMaxWidth().testTag(SettingsTags.VERSION),
-        color = sadadPalette.muted,
-        fontSize = 12.sp,
-        lineHeight = 18.sp,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        style = MaterialTheme.typography.bodySmall,
         textAlign = TextAlign.Center,
     )
   }
 }
 
-// --- The board's building blocks -------------------------------------------------------------
+// --- Building blocks -------------------------------------------------------------------------
 
-/** The M3 card every store section sits on: the white lowest container, no border. */
+/** The store card's surface: the white lowest container, no border. */
 @Composable
 private fun BoardCard(
     radius: Dp = 12.dp,
-    onClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
-    contentPadding: PaddingValues = PaddingValues(0.dp),
     content: @Composable ColumnScope.() -> Unit,
 ) {
-  val shape = RoundedCornerShape(radius)
-  val colors =
-      CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest)
-  if (onClick == null) {
-    Card(modifier = modifier.fillMaxWidth(), shape = shape, colors = colors) {
-      Column(Modifier.padding(contentPadding), content = content)
-    }
-  } else {
-    Card(onClick = onClick, modifier = modifier.fillMaxWidth(), shape = shape, colors = colors) {
-      Column(Modifier.padding(contentPadding), content = content)
-    }
+  Card(
+      modifier = modifier.fillMaxWidth(),
+      shape = RoundedCornerShape(radius),
+      colors =
+          CardDefaults.cardColors(
+              containerColor = MaterialTheme.colorScheme.surfaceContainerLowest
+          ),
+  ) {
+    Column(content = content)
   }
 }
 
-/** A section title above its card: 13 sp bold muted, as the board's headings. */
+/** A section heading above its segmented group. */
 @Composable
-private fun Section(title: String, content: @Composable () -> Unit) {
-  Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+private fun Section(title: String, content: @Composable ColumnScope.() -> Unit) {
+  Column {
     Text(
         text = title,
-        modifier = Modifier.semantics { heading() },
-        color = sadadPalette.muted,
+        modifier = Modifier.padding(bottom = 8.dp).semantics { heading() },
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
         style = MaterialTheme.typography.titleSmall,
     )
-    content()
+    Column(verticalArrangement = Arrangement.spacedBy(SegmentedGap), content = content)
   }
 }
 
-/** The icons the board puts before a row's label. */
+/** The icons some rows lead with. */
 private enum class RowIcon(@DrawableRes val icon: Int) {
-  LIST(R.drawable.ic_list),
   PHONE(R.drawable.ic_phone),
   CHAT(R.drawable.ic_whatsapp),
   UPDATE(R.drawable.ic_update),
 }
 
-/** A card row that leads somewhere: the label, an optional second line, then the chevron. */
 @Composable
-private fun LinkRow(
+private fun rowShapes(index: Int, count: Int) =
+    ListItemDefaults.shapes(shape = segmentShape(index, count))
+
+@Composable
+private fun rowColors() =
+    ListItemDefaults.segmentedColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+
+/** Row [index] of [count] that leads somewhere: the label, an optional second line, a chevron. */
+@Composable
+private fun LinkItem(
+    index: Int,
+    count: Int,
     title: String,
     detail: String?,
     tag: String?,
     onClick: () -> Unit,
     enabled: Boolean = true,
-    minHeight: Dp = 56.dp,
     icon: RowIcon? = null,
-    /** A dot after the label: there is something to do here, and it stays until it is done. */
+    /** A dot before the chevron: there is something to do here, and it stays until it is done. */
     badge: Boolean = false,
 ) {
-  val p = sadadPalette
-  Surface(
+  SegmentedListItem(
       onClick = onClick,
+      shapes = rowShapes(index, count),
+      modifier = if (tag == null) Modifier else Modifier.testTag(tag),
       enabled = enabled,
-      color = Color.Transparent,
-      modifier =
-          Modifier.fillMaxWidth().heightIn(min = minHeight).let { base ->
-            if (tag == null) base else base.testTag(tag)
-          },
-  ) {
-    Row(
-        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-      if (icon != null) RowGlyph(icon)
-      Column(Modifier.weight(1f)) {
-        Text(title, color = p.text, style = MaterialTheme.typography.bodyLarge)
-        if (detail != null) {
-          Text(detail, color = p.muted, fontSize = 12.sp, lineHeight = 18.sp)
+      leadingContent = icon?.let { { Icon(painterResource(it.icon), contentDescription = null) } },
+      supportingContent = detail?.let { { Text(it) } },
+      trailingContent = {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+          if (badge) Badge()
+          Icon(painterResource(R.drawable.ic_chevron_start), contentDescription = null)
         }
-      }
-      if (badge) {
-        Box(Modifier.size(8.dp).background(p.primary, CircleShape))
-      }
-      Chevron()
-    }
+      },
+      colors = rowColors(),
+  ) {
+    Text(title)
   }
 }
 
-/** The 21 dp icon before a row's label, in the link colour. */
+/** Row [index] of [count] with a switch: the whole row toggles, the switch only draws the state. */
 @Composable
-private fun RowGlyph(kind: RowIcon) {
-  Icon(
-      painterResource(kind.icon),
-      contentDescription = null,
-      tint = linkColor(),
-      modifier = Modifier.size(20.dp),
-  )
-}
-
-/** A labelled switch: the whole row toggles, the switch only draws the state. */
-@Composable
-private fun SwitchLine(
+private fun SwitchItem(
+    index: Int,
+    count: Int,
     title: String,
     detail: String,
     checked: Boolean,
     onChange: (Boolean) -> Unit,
 ) {
-  val p = sadadPalette
-  Row(
+  // Not the toggleable SegmentedListItem: it announces a checkbox and tints the row when on.
+  val shape = segmentShape(index, count)
+  SegmentedListItem(
+      shapes = ListItemDefaults.shapes(shape = shape),
       modifier =
-          Modifier.fillMaxWidth()
-              .heightIn(min = 56.dp)
-              .clip(RoundedCornerShape(12.dp))
-              .toggleable(value = checked, role = Role.Switch, onValueChange = onChange)
-              .padding(horizontal = 16.dp, vertical = 12.dp),
-      verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(12.dp),
+          Modifier.clip(shape)
+              .toggleable(value = checked, role = Role.Switch, onValueChange = onChange),
+      supportingContent = { Text(detail) },
+      trailingContent = { Switch(checked = checked, onCheckedChange = null) },
+      colors = rowColors(),
   ) {
-    Column(Modifier.weight(1f)) {
-      Text(title, color = p.text, fontSize = 15.sp, lineHeight = 22.sp)
-      Text(detail, color = p.muted, fontSize = 12.sp, lineHeight = 18.sp)
-    }
-    Switch(
-        checked = checked,
-        onCheckedChange = null,
-        colors =
-            SwitchDefaults.colors(
-                // As the board draws it: the on track is the primary colour with a white thumb,
-                // so it reads on a white card instead of sinking into it.
-                checkedThumbColor = Color.White,
-                checkedTrackColor = p.primary,
-                checkedBorderColor = p.primary,
-                uncheckedThumbColor = Color.White,
-                uncheckedTrackColor = p.line,
-                uncheckedBorderColor = p.line,
-            ),
-    )
+    Text(title)
   }
-}
-
-/** The board's 18 dp muted chevron, pointing left: toward the screen the row opens. */
-@Composable
-private fun Chevron() {
-  Icon(
-      painterResource(R.drawable.ic_chevron_start),
-      contentDescription = null,
-      tint = sadadPalette.muted,
-      modifier = Modifier.size(16.dp),
-  )
 }
 
 /** The 32 dp soft block with a store's initials, as the switcher draws each saved store. */
