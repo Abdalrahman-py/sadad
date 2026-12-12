@@ -134,29 +134,6 @@ class HomeViewModelTest {
     assertEquals(Cents(3_200), state.monthDebts)
     assertEquals(Cents(1_950), state.monthPayments)
     assertEquals("the supplier payment is not one of the month's", 1, state.monthPaymentsCount)
-    assertEquals(61, state.collectionPercent)
-  }
-
-  @Test
-  fun theCollectionShareCapsAtOneHundredPercent() {
-    val view =
-        ledger(
-            debts = listOf(debt("d1", "c1", 1_000, at(2026, 10, 2))),
-            payments = listOf(payment("p1", "d1", "c1", 2_000, at(2026, 10, 3))),
-        )
-
-    val state = homeUiState(view, october, zone, today = today)
-
-    assertEquals(100, state.collectionPercent)
-  }
-
-  @Test
-  fun aMonthWithoutDebtsHasNoShareRatherThanAFullBar() {
-    val view = ledger(debts = emptyList(), payments = emptyList())
-
-    val state = homeUiState(view, october, zone, today = today)
-
-    assertEquals(0, state.collectionPercent)
   }
 
   @Test
@@ -374,7 +351,6 @@ class HomeViewModelTest {
       assertEquals(expected.monthDebts, state.monthDebts)
       assertEquals(expected.monthPayments, state.monthPayments)
       assertEquals(expected.monthPaymentsCount, state.monthPaymentsCount)
-      assertEquals(expected.collectionPercent, state.collectionPercent)
       assertEquals(expected.followUps, state.followUps)
       assertEquals(expected.followUpCount, state.followUpCount)
       assertEquals(expected.empty, state.empty)
@@ -440,7 +416,6 @@ class HomeViewModelTest {
       assertEquals(expected.monthDebts, state.monthDebts)
       assertEquals(expected.monthPayments, state.monthPayments)
       assertEquals(expected.monthPaymentsCount, state.monthPaymentsCount)
-      assertEquals(expected.collectionPercent, state.collectionPercent)
       assertEquals(expected.followUps, state.followUps)
       assertEquals(expected.followUpCount, state.followUpCount)
       assertEquals(expected.empty, state.empty)
@@ -607,7 +582,6 @@ class HomeViewModelTest {
             expected.monthPaymentsCount,
             state.monthPaymentsCount,
         )
-        assertEquals("collection on $day", expected.collectionPercent, state.collectionPercent)
         assertEquals("follow-ups on $day", expected.followUps, state.followUps)
         assertEquals("follow-up count on $day", expected.followUpCount, state.followUpCount)
         assertEquals("empty on $day", expected.empty, state.empty)
