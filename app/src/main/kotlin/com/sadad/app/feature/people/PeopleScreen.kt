@@ -219,7 +219,7 @@ private fun FilterButton(
         modifier = Modifier.testTag(PeopleTags.FILTER).semantics { contentDescription = label },
     ) {
       BadgedBox(badge = { if (filter != PeopleFilter.ALL) Badge() }) {
-        Icon(painterResource(R.drawable.ic_filter), contentDescription = null)
+        Icon(painterResource(R.drawable.ic_filter_alt), contentDescription = null)
       }
     }
     DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
