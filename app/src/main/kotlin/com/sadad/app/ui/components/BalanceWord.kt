@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -80,16 +81,16 @@ fun BalanceWord(text: BalanceWordText, modifier: Modifier = Modifier) {
   }
 }
 
-/** Minus is red (they owe, or a debt); plus is green (the store holds theirs, or a payment). */
-@Composable
-fun toneColor(tone: BalanceTone): Color {
-  val p = sadadPalette
-  return when (tone) {
-    BalanceTone.OWES -> p.owes
-    BalanceTone.CREDIT -> if (p.isDark) p.accent else p.primary
-    BalanceTone.SETTLED -> p.muted
-  }
-}
+/** «عليه» `error`, «له» `tertiary`, «مسدد» `onSurfaceVariant`. */
+fun BalanceTone.role(scheme: ColorScheme): Color =
+    when (this) {
+      BalanceTone.OWES -> scheme.error
+      BalanceTone.CREDIT -> scheme.tertiary
+      BalanceTone.SETTLED -> scheme.onSurfaceVariant
+    }
+
+/** Minus is red (they owe, or a debt); plus is teal (the store holds theirs, or a payment). */
+@Composable fun toneColor(tone: BalanceTone): Color = tone.role(MaterialTheme.colorScheme)
 
 /**
  * The 40dp circle at the start of every person and entry row: − on red for a debt or what they owe,
