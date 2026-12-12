@@ -6,21 +6,26 @@ import android.content.ContextWrapper
 import android.content.Intent
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.lifecycle.viewModelScope
 import androidx.test.core.app.ApplicationProvider
 import com.sadad.app.data.session.StoredInstallation
@@ -29,6 +34,9 @@ import com.sadad.app.feature.lock.AppLock
 import com.sadad.app.testing.STORE_A
 import com.sadad.app.testing.TestGraph
 import com.sadad.app.ui.UiTestApplication
+import com.sadad.app.ui.WithAppSnackbar
+import com.sadad.app.ui.components.HERO_FIGURE_TAG
+import com.sadad.app.ui.components.HERO_LABEL_TAG
 import com.sadad.app.ui.components.formatShekels
 import com.sadad.app.ui.theme.SadadTheme
 import com.sadad.ledger.Cents
@@ -53,6 +61,109 @@ class ContactDetailScreenTest {
   @get:Rule val main = MainDispatcherRule()
 
   private val context: Context = ApplicationProvider.getApplicationContext()
+
+  @Test
+  fun theHeroShowsTheNetAndItsBalanceWord() {
+    val person = contact("سامي", contactId(1), minute = 0)
+    val fixture = runBlocking {
+      TestGraph.signedIn().also {
+        it.seedCommands(listOf(person, debt(person.entityId, 7_000, minute = 1)))
+      }
+    }
+    fixture.use {
+      val model = model(fixture, person.entityId)
+      compose.setContent { SadadTheme { ContactDetailScreen(model, {}, {}, {}, {}) } }
+      compose.waitUntil(10_000) { model.state.value.movements.size == 1 }
+      compose.onNodeWithTag(HERO_LABEL_TAG).assertTextEquals("عليه")
+      compose.onNodeWithTag(HERO_FIGURE_TAG).assertTextEquals(formatShekels(Cents(7_000)))
+    }
+  }
+
+  @Test
+  fun theButtonGroupOpensQuickAddAsDebtOrPaymentInRtlOrder() {
+    val person = contact("سامي", contactId(1))
+    val fixture = runBlocking { TestGraph.signedIn().also { it.seedCommands(listOf(person)) } }
+    fixture.use {
+      val model = model(fixture, person.entityId)
+      val opened = mutableListOf<String>()
+      compose.setContent {
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+          SadadTheme {
+            ContactDetailScreen(model, {}, { opened += "debt" }, { opened += "payment" }, {})
+          }
+        }
+      }
+      compose.waitUntil(10_000) { model.state.value.loaded }
+      val debt = compose.onNodeWithText("دين جديد")
+      val payment = compose.onNodeWithText("استلام دفعة")
+      // «دين» sits at the start, which is the right in Arabic.
+      assertTrue(debt.getUnclippedBoundsInRoot().left > payment.getUnclippedBoundsInRoot().left)
+      debt.performClick()
+      payment.performClick()
+      assertEquals(listOf("debt", "payment"), opened)
+    }
+  }
+
+  @Test
+  fun theCallButtonDialsTheContact() {
+    val base = ApplicationProvider.getApplicationContext<Context>()
+    var launched: Intent? = null
+    val context =
+        object : ContextWrapper(base) {
+          override fun startActivity(intent: Intent) {
+            launched = intent
+          }
+        }
+    val person = contact("سامي", contactId(1), phone = "0599123456")
+    val fixture = runBlocking { TestGraph.signedIn().also { it.seedCommands(listOf(person)) } }
+    fixture.use {
+      val model = model(fixture, person.entityId, context)
+      compose.setContent {
+        CompositionLocalProvider(LocalContext provides context) {
+          SadadTheme { ContactDetailScreen(model, {}, {}, {}, {}) }
+        }
+      }
+      compose.waitUntil(10_000) { model.state.value.loaded }
+      compose.onNodeWithContentDescription("اتصال").performClick()
+      assertEquals(Intent.ACTION_DIAL, launched?.action)
+      assertEquals("tel:0599123456", launched?.dataString)
+    }
+  }
+
+  @Test
+  fun deletingAMovementConfirmsInOneDialogThenOffersUndo() {
+    val person = contact("سامي", contactId(1), minute = 0)
+    val old = debt(person.entityId, 7_000, id = contactId(11), minute = 1)
+    val mistake = debt(person.entityId, 3_000, id = contactId(12), minute = 2)
+    val fixture = runBlocking {
+      TestGraph.signedIn().also { it.seedCommands(listOf(person, old, mistake)) }
+    }
+    fixture.use {
+      val model = model(fixture, person.entityId)
+      compose.setContent {
+        SadadTheme { WithAppSnackbar { ContactDetailScreen(model, {}, {}, {}, {}) } }
+      }
+      compose.waitUntil(10_000) { model.state.value.movements.size == 2 }
+      val amount = formatShekels(Cents(3_000))
+      compose.onNodeWithTag(ContactsTag.MOVEMENTS).performScrollToNode(hasText(amount))
+      compose
+          .onNode(hasText(amount) and hasAnyAncestor(hasTestTag(ContactsTag.MOVEMENTS)))
+          .performTouchInput { longClick(durationMillis = 2_100) }
+      compose.onNodeWithText("حذف الدين").performClick()
+      compose.onNodeWithText("حذف الدين؟").assertIsDisplayed()
+      compose.onNodeWithText("حذف").performClick()
+      compose.onNodeWithText("تراجع").performClick()
+      compose.waitUntil(5_000) { model.state.value.undoMovement == null }
+      assertTrue(
+          runBlocking { checkNotNull(fixture.graph.current.value).outbox.snapshot() }.isEmpty()
+      )
+    }
+  }
+
+  private fun model(fixture: TestGraph, id: String, context: Context = this.context) =
+      ContactDetailViewModel(fixture.graph.contactDetailSource(), id, context).also {
+        fixture.closeWithStore(it.viewModelScope)
+      }
 
   @Test
   fun holdingADebtRevealsDeleteAndPreviewsTheRemainingBalance() {
@@ -183,8 +294,8 @@ class ContactDetailScreenTest {
 
           compose.onNodeWithText("اطلب من صاحب المتجر تفعيل الدفعات").assertIsDisplayed()
           compose.onNodeWithText("استلام دفعة").assertDoesNotExist()
-          compose.onNodeWithTag(ContactsTag.MENU).performClick()
-          compose.onNodeWithText("حذف").assertDoesNotExist()
+          // Archive is the menu's only item, so without it there is no menu.
+          compose.onNodeWithTag(ContactsTag.MENU).assertDoesNotExist()
         }
   }
 
@@ -321,8 +432,7 @@ class ContactDetailScreenTest {
         }
       }
       compose.waitUntil(10_000) { model.state.value.loaded }
-      compose.onNodeWithTag(ContactsTag.MENU).performClick()
-      compose.onNodeWithText("تذكير على واتساب").performClick()
+      compose.onNodeWithContentDescription("تذكير على واتساب").performClick()
       assertEquals("https://wa.me/970599123456", launched?.dataString)
       leaveAndReturn(lock)
       assertFalse(lock.locked.value)
@@ -339,7 +449,8 @@ class ContactDetailScreenTest {
           .let {
             compose.onNode(
                 hasText(text, substring = true) and
-                    hasAnyAncestor(hasTestTag(ContactsTag.MOVEMENTS))
+                    hasAnyAncestor(hasTestTag(ContactsTag.MOVEMENTS)) and
+                    !hasTestTag(HERO_LABEL_TAG)
             )
           }
 
@@ -377,8 +488,9 @@ class ContactDetailScreenTest {
         }
       }
       compose.waitUntil(10_000) { model.state.value.loaded }
-      compose.onNodeWithTag(ContactsTag.MENU).performClick()
-      compose.onNodeWithText(if (share) "مشاركة الكشف PDF" else "تذكير على واتساب").performClick()
+      compose
+          .onNodeWithContentDescription(if (share) "مشاركة الكشف PDF" else "تذكير على واتساب")
+          .performClick()
       compose.waitUntil(10_000) { model.state.value.error != null }
       lock.appStopped()
       ShadowSystemClock.advanceBy(Duration.ofSeconds(61))

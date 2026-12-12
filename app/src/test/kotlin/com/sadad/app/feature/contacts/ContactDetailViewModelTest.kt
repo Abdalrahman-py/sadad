@@ -579,7 +579,7 @@ class ContactDetailViewModelTest {
   }
 
   @Test
-  fun aDebtIsDeletedOnlyAfterTheSecondConfirm() = runTest {
+  fun aDebtIsDeletedOnlyWhenItsUndoWindowEnds() = runTest {
     TestGraph.signedIn().use { fixture ->
       val person = contact("سمير", contactId(1), minute = 0)
       val open = debt(person.entityId, 10_000, id = contactId(11), minute = 1)
@@ -591,12 +591,12 @@ class ContactDetailViewModelTest {
       assertTrue(row.canDelete)
 
       model.askDeleteMovement(row.id)
-      assertFalse(model.state.first { it.deleting != null }.deleteFinal)
+      model.state.first { it.deleting != null }
       model.confirmDeleteMovement()
-      assertTrue(model.state.first { it.deleteFinal }.deleting != null)
-      assertTrue("nothing is queued before the final confirm", outboxRows(fixture).isEmpty())
+      assertEquals(MovementKind.DEBT, model.state.first { it.undoMovement != null }.undoMovement)
+      assertTrue("nothing is queued inside the undo window", outboxRows(fixture).isEmpty())
 
-      model.confirmDeleteMovement()
+      model.commitMovementDelete()
       val correction = awaitOutbox(fixture, 1).single().command.payload() as DebtCorrect
       assertEquals(open.entityId, correction.debtId)
       assertEquals(Cents.ZERO, correction.amountCents)
@@ -644,11 +644,14 @@ class ContactDetailViewModelTest {
       val row = model.state.first { it.movements.isNotEmpty() }.movements.single()
 
       model.askDeleteMovement(row.id)
-      model.confirmDeleteMovement()
       model.dismissDeleteMovement()
       model.confirmDeleteMovement()
+      model.askDeleteMovement(row.id)
+      model.confirmDeleteMovement()
+      model.undoMovementDelete()
+      model.commitMovementDelete()
 
-      assertNull(model.state.first { it.deleting == null }.deleting)
+      assertNull(model.state.first { it.undoMovement == null }.deleting)
       assertTrue(outboxRows(fixture).isEmpty())
     }
   }
@@ -887,7 +890,7 @@ class ContactDetailViewModelTest {
   private fun ContactDetailViewModel.deleteConfirmed(movementId: String) {
     askDeleteMovement(movementId)
     confirmDeleteMovement()
-    confirmDeleteMovement()
+    commitMovementDelete()
   }
 
   private suspend fun outboxRows(fixture: TestGraph) =
