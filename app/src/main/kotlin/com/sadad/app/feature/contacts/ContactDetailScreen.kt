@@ -808,7 +808,9 @@ private fun RecordActions(
       )
   StickyActions {
     ButtonGroup(
-        overflowIndicator = { ButtonGroupDefaults.OverflowIndicator(it) },
+        // Two weighted buttons always fit (ContactA11yTest checks the largest font), and the stock
+        // indicator is composed off screen as a 16dp unlabelled button.
+        overflowIndicator = {},
         modifier = Modifier.weight(1f),
         horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
     ) {
