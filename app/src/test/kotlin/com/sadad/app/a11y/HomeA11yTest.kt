@@ -43,7 +43,6 @@ class HomeA11yTest {
                   monthDebts = Cents(320_000),
                   monthPayments = Cents(195_000),
                   monthPaymentsCount = 14,
-                  collectionPercent = 61,
                   followUps =
                       listOf(
                           HomeFollowUp("c1", "مريم حسن", 3, Cents(112_000)),

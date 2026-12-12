@@ -5,7 +5,9 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -69,7 +71,7 @@ class HomeScreenTest {
   private var openedPeople: String? = "not-called"
   private var openedContact: String? = null
   private var recorded = 0
-  private var openedActivity = 0
+  private var openedMonth: YearMonth? = null
   private var refreshed = 0
 
   private val state =
@@ -81,7 +83,6 @@ class HomeScreenTest {
           monthDebts = Cents(320_000),
           monthPayments = Cents(195_000),
           monthPaymentsCount = 14,
-          collectionPercent = 61,
           followUps =
               listOf(
                   HomeFollowUp("c1", "مريم حسن", 3, Cents(112_000)),
@@ -100,12 +101,26 @@ class HomeScreenTest {
   }
 
   @Test
-  fun theHeroStatesBothFiguresAndTheMonthsShare() {
+  fun theHeroStatesTheTotalAndWhatTheStoreOwes() {
     show(state)
 
     compose.onNodeWithTag(HomeTags.OWED).assertTextEquals("₪ 12,480.5")
-    compose.onNodeWithTag(HomeTags.OWES).assertTextEquals("₪ 1,240")
-    compose.onNodeWithText("61٪ من ديون الشهر").assertIsDisplayed()
+    compose.onNodeWithTag(HomeTags.OWES).assertTextContains("عليك", substring = true)
+    compose.onNodeWithTag(HomeTags.OWES).assertTextContains("₪ 1,240", substring = true)
+  }
+
+  @Test
+  fun theMonthCardShowsDebtsCollectionAndCountButNoPercentage() {
+    show(state)
+
+    compose.onNodeWithText("أكتوبر").assertIsDisplayed()
+    compose.onNodeWithText("₪ 3,200").assertIsDisplayed()
+    compose.onNodeWithText("₪ 1,950").assertIsDisplayed()
+    compose.onNodeWithText("14 دفعة").assertIsDisplayed()
+    assertTrue(
+        "no percentage on Home",
+        compose.onAllNodes(hasText("٪", substring = true)).fetchSemanticsNodes().isEmpty(),
+    )
   }
 
   @Test
@@ -178,12 +193,12 @@ class HomeScreenTest {
   }
 
   @Test
-  fun theMonthLineOpensActivity() {
+  fun theMonthCardOpensTheStatementOnThisMonth() {
     show(state)
 
     compose.onNodeWithTag(HomeTags.MONTH_LINE).performClick()
 
-    assertEquals(1, openedActivity)
+    assertEquals(YearMonth.of(2026, 10), openedMonth)
   }
 
   @Test
@@ -208,7 +223,7 @@ class HomeScreenTest {
               onOpenContact = { openedContact = it },
               onOpenPeople = { openedPeople = it },
               onRecord = { recorded++ },
-              onOpenActivity = { openedActivity++ },
+              onOpenMonth = { openedMonth = it },
               onRefresh = { refreshed++ },
           )
         }

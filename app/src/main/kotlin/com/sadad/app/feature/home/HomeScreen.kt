@@ -4,32 +4,28 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -37,13 +33,9 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -53,7 +45,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -67,24 +58,29 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.sadad.app.R
 import com.sadad.app.data.ledger.WhatsAppPhone
 import com.sadad.app.requireGraph
-import com.sadad.app.ui.components.BalanceTone
 import com.sadad.app.ui.components.BalanceWord
-import com.sadad.app.ui.components.EntrySign
+import com.sadad.app.ui.components.HERO_FIGURE_TAG
+import com.sadad.app.ui.components.HERO_LINE_TAG
+import com.sadad.app.ui.components.HeroBox
 import com.sadad.app.ui.components.MoneyText
+import com.sadad.app.ui.components.SegmentedGap
+import com.sadad.app.ui.components.SegmentedRow
 import com.sadad.app.ui.components.formatShekels
 import com.sadad.app.ui.components.sadadPageBackground
-import com.sadad.app.ui.components.softShadow
 import com.sadad.app.ui.theme.sadadPalette
+import com.sadad.ledger.Cents
 import java.time.Instant
+import java.time.YearMonth
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.time.format.TextStyle
 import java.util.Locale
 
 /** The handles the screen tests and the a11y sweep hold on to. */
 object HomeTags {
   const val SCREEN = "screen:home"
-  const val OWED = "home:owed"
-  const val OWES = "home:owes"
+  const val OWED = HERO_FIGURE_TAG
+  const val OWES = HERO_LINE_TAG
   const val MONTH_LINE = "home:month"
   const val FOLLOW = "home:follow"
   const val SHOW_ALL = "home:show-all"
@@ -106,7 +102,7 @@ fun HomeScreen(
     onOpenContact: (String) -> Unit = {},
     onOpenPeople: (filter: String?) -> Unit = {},
     onRecord: () -> Unit = {},
-    onOpenActivity: () -> Unit = {},
+    onOpenMonth: (YearMonth) -> Unit = {},
     viewModel: HomeViewModel = homeViewModel(),
 ) {
   val state by viewModel.state.collectAsStateWithLifecycle()
@@ -119,7 +115,7 @@ fun HomeScreen(
       onOpenContact = onOpenContact,
       onOpenPeople = onOpenPeople,
       onRecord = onRecord,
-      onOpenActivity = onOpenActivity,
+      onOpenMonth = onOpenMonth,
       onRefresh = viewModel::refresh,
   )
 }
@@ -130,13 +126,14 @@ private fun homeViewModel(): HomeViewModel {
   return viewModel(factory = viewModelFactory { initializer { HomeViewModel(graph.homeSource()) } })
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun HomeContent(
     state: HomeUiState,
     onOpenContact: (String) -> Unit = {},
     onOpenPeople: (filter: String?) -> Unit = {},
     onRecord: () -> Unit = {},
-    onOpenActivity: () -> Unit = {},
+    onOpenMonth: (YearMonth) -> Unit = {},
     onRefresh: () -> Unit = {},
 ) {
   val storeName = state.storeName.ifBlank { stringResource(R.string.home_default_store) }
@@ -144,7 +141,7 @@ fun HomeContent(
     if (!state.loaded) {
       val loading = stringResource(R.string.home_loading)
       Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        CircularProgressIndicator(Modifier.semantics { contentDescription = loading })
+        LoadingIndicator(Modifier.semantics { contentDescription = loading })
       }
       return@Column
     }
@@ -160,7 +157,8 @@ fun HomeContent(
         if (state.empty) {
           EmptyStart(onRecord)
         } else {
-          HeroCard(state, onOpenActivity)
+          Hero(state)
+          MonthCard(state, onOpenMonth)
           FollowUpSection(
               followUps = state.followUps,
               count = state.followUpCount,
@@ -178,9 +176,9 @@ fun HomeContent(
 
 @Composable
 private fun OfflineBanner(offline: HomeOffline) {
-  val p = sadadPalette
+  // shortcut: no cloud_off icon yet; it needs tools/icon.py + icons.tsv (outside ticket 210).
   Surface(
-      color = p.creditSoft,
+      color = MaterialTheme.colorScheme.secondaryContainer,
       shape = RoundedCornerShape(12.dp),
       modifier = Modifier.fillMaxWidth().testTag(HomeTags.OFFLINE),
   ) {
@@ -191,15 +189,12 @@ private fun OfflineBanner(offline: HomeOffline) {
       Text(
           stringResource(R.string.home_offline_title, entriesLabel(offline.queued)),
           style = MaterialTheme.typography.titleSmall,
-          color = p.text,
       )
       val until = offline.leaseEndsAt
       Text(
           if (until == null) stringResource(R.string.home_offline_body_no_time)
           else stringResource(R.string.home_offline_body, clockTime(until.toEpochMilli())),
-          fontSize = 12.sp,
-          lineHeight = 18.sp,
-          color = p.muted,
+          style = MaterialTheme.typography.bodySmall,
       )
     }
   }
@@ -208,138 +203,67 @@ private fun OfflineBanner(offline: HomeOffline) {
 /* ------------------------------------------------------------------- hero */
 
 @Composable
-private fun HeroCard(state: HomeUiState, onOpenActivity: () -> Unit) {
-  val p = sadadPalette
-  val hero =
-      if (p.isDark) listOf(Color(0xFF1F5E4F), Color(0xFF02302B))
-      else listOf(Color(0xFF064B42), Color(0xFF02302B))
-  Box(
-      Modifier.fillMaxWidth()
-          // The board's `0 12px 28px rgba(2, 48, 43, 0.22)` under the hero.
-          .then(if (p.isDark) Modifier else Modifier.softShadow(16.dp, HeroShadow, 28.dp))
-          .clip(RoundedCornerShape(12.dp))
-          .background(Brush.linearGradient(hero))
-          .padding(20.dp)
+private fun Hero(state: HomeUiState) {
+  HeroBox(
+      label = stringResource(R.string.home_owed_to_store),
+      figure = formatShekels(state.owedToStore),
+      line = stringResource(R.string.home_store_owes_line, formatShekels(state.storeOwes)),
+  )
+}
+
+/* ------------------------------------------------------------------ month */
+
+@Composable
+private fun MonthCard(state: HomeUiState, onOpenMonth: (YearMonth) -> Unit) {
+  Card(
+      onClick = { onOpenMonth(state.month) },
+      shape = RoundedCornerShape(20.dp),
+      colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+      modifier = Modifier.fillMaxWidth().testTag(HomeTags.MONTH_LINE),
   ) {
-    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-      Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(
-            stringResource(R.string.home_owed_to_store),
-            fontSize = 13.sp,
-            lineHeight = 20.sp,
-            color = HeroInk,
-        )
-        MoneyText(
-            cents = state.owedToStore,
-            style = MaterialTheme.typography.displaySmall,
-            color = Color.White,
-            modifier = Modifier.testTag(HomeTags.OWED),
-        )
-        Row(verticalAlignment = Alignment.CenterVertically) {
-          Text(
-              stringResource(R.string.home_store_owes),
-              fontSize = 14.sp,
-              lineHeight = 20.sp,
-              color = HeroInk,
-          )
-          Spacer(Modifier.width(8.dp))
-          MoneyText(
-              cents = state.storeOwes,
-              style = TextStyle(fontSize = 14.sp, lineHeight = 20.sp),
-              color = Color.White,
-              modifier = Modifier.testTag(HomeTags.OWES),
-          )
-        }
-      }
-      Column(
-          Modifier.fillMaxWidth()
-              .clip(RoundedCornerShape(12.dp))
-              .background(HeroPanel)
-              .clickable(onClick = onOpenActivity)
-              .testTag(HomeTags.MONTH_LINE)
-              .semantics { role = Role.Button }
-              .padding(horizontal = 16.dp, vertical = 12.dp),
-          verticalArrangement = Arrangement.spacedBy(8.dp),
+    Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+      Text(monthName(state.month), style = MaterialTheme.typography.titleMedium)
+      Row(
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(16.dp),
       ) {
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-          Text(
-              stringResource(R.string.home_month_debts),
-              fontSize = 13.sp,
-              lineHeight = 18.sp,
-              color = HeroInk,
-          )
-          Row(
-              verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(8.dp),
-          ) {
-            MoneyText(
-                cents = state.monthDebts,
-                style = MaterialTheme.typography.labelMedium,
-                color = Color.White,
-            )
-            Icon(
-                painterResource(R.drawable.ic_chevron_start),
-                null,
-                tint = HeroInk,
-                modifier = Modifier.size(16.dp),
-            )
-          }
-        }
-        CollectionBar(state.collectionPercent)
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-          Text(
-              stringResource(
-                  R.string.home_month_collection,
-                  moneyText(state.monthPayments),
-                  paymentsLabel(state.monthPaymentsCount),
-              ),
-              fontSize = 14.sp,
-              lineHeight = 20.sp,
-              color = HeroInk,
-          )
-          Text(
-              stringResource(R.string.home_month_share, state.collectionPercent),
-              fontSize = 14.sp,
-              lineHeight = 20.sp,
-              color = Color.White,
-          )
-        }
+        MonthFigure(
+            stringResource(R.string.home_month_debts),
+            state.monthDebts,
+            Modifier.weight(1f),
+        )
+        MonthFigure(
+            stringResource(R.string.home_month_collection),
+            state.monthPayments,
+            Modifier.weight(1f),
+            paymentsLabel(state.monthPaymentsCount),
+        )
+        Icon(
+            painterResource(R.drawable.ic_chevron_start),
+            null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
       }
     }
   }
 }
 
 @Composable
-private fun CollectionBar(percent: Int) {
-  val description = stringResource(R.string.home_month_share, percent)
-  Box(
-      Modifier.fillMaxWidth()
-          .height(8.dp)
-          .clip(RoundedCornerShape(4.dp))
-          .background(HeroTrack)
-          .semantics { contentDescription = description }
-  ) {
-    // The bar fills from empty when Home opens, then follows the month's figure.
-    val target = percent.coerceIn(0, 100) / 100f
-    var started by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { started = true }
-    val fraction by
-        animateFloatAsState(if (started) target else 0f, tween(700, 120), label = "collection")
-    if (fraction <= 0f) return@Box
-    Box(
-        Modifier.fillMaxWidth(fraction)
-            .height(8.dp)
-            .clip(RoundedCornerShape(4.dp))
-            .background(HeroBar)
+private fun MonthFigure(label: String, cents: Cents, modifier: Modifier, count: String? = null) {
+  Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    Text(
+        label,
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
+    MoneyText(cents, style = MaterialTheme.typography.titleLarge)
+    if (count != null) {
+      Text(
+          count,
+          style = MaterialTheme.typography.bodySmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+      )
+    }
   }
 }
 
@@ -401,30 +325,22 @@ private fun FollowUpSection(
         )
       }
     }
-    Card(
-        colors =
-            CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceContainerLowest
-            ),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-      Column {
-        if (followUps.isEmpty()) {
-          Text(
-              stringResource(R.string.home_follow_empty),
-              fontSize = 14.sp,
-              color = p.muted,
-              modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp),
-          )
-        }
-        followUps.forEachIndexed { index, person ->
-          if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.surfaceContainer)
-          FollowUpRow(
-              person = person,
-              onOpenContact = onOpenContact,
-              onRemind = { openWhatsApp(context, person, storeName) },
-          )
-        }
+    if (followUps.isEmpty()) {
+      Text(
+          stringResource(R.string.home_follow_empty),
+          style = MaterialTheme.typography.bodyMedium,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+      )
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(SegmentedGap)) {
+      followUps.forEachIndexed { index, person ->
+        FollowUpRow(
+            index = index,
+            count = followUps.size,
+            person = person,
+            onOpenContact = onOpenContact,
+            onRemind = { openWhatsApp(context, person, storeName) },
+        )
       }
     }
     Text(
@@ -438,60 +354,40 @@ private fun FollowUpSection(
 
 @Composable
 private fun FollowUpRow(
+    index: Int,
+    count: Int,
     person: HomeFollowUp,
     onOpenContact: (String) -> Unit,
     onRemind: () -> Unit,
 ) {
-  val p = sadadPalette
-  val late = person.lateDays != null
-  val link = if (p.isDark) p.accent else p.primary
   val remindLabel = reminderLabel(person.name)
-  Row(
-      Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
-      verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(12.dp),
-  ) {
-    Row(
-        Modifier.weight(1f)
-            .testTag(HomeTags.follow(person.contactId))
-            .clickable { onOpenContact(person.contactId) }
-            .semantics { role = Role.Button },
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-      EntrySign(BalanceTone.OWES)
-      Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(person.name, style = MaterialTheme.typography.titleMedium, color = p.text)
-        Text(
-            text =
-                if (late) lateLabel(person.lateDays ?: 0)
-                else stringResource(R.string.home_follow_today),
-            style = MaterialTheme.typography.bodyMedium,
-            color = if (late) p.credit else p.muted,
-        )
-      }
-      BalanceWord(person.amount.value)
-    }
-    // The same 40dp tinted circle as the row's sign, so the two read as one family.
-    Surface(
-        onClick = onRemind,
-        shape = CircleShape,
-        color = p.soft,
-        contentColor = link,
-        modifier =
-            Modifier.size(40.dp).testTag(HomeTags.remind(person.contactId)).semantics {
-              contentDescription = remindLabel
-            },
-    ) {
-      Box(contentAlignment = Alignment.Center) {
-        Icon(
-            painterResource(R.drawable.ic_whatsapp),
-            contentDescription = null,
-            modifier = Modifier.size(24.dp),
-        )
-      }
-    }
-  }
+  SegmentedRow(
+      index = index,
+      count = count,
+      headline = person.name,
+      leading = { Text(initialsOf(person.name), style = MaterialTheme.typography.titleMedium) },
+      supporting =
+          person.lateDays?.let { lateLabel(it) } ?: stringResource(R.string.home_follow_today),
+      trailing = {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+          BalanceWord(person.amount.value)
+          IconButton(
+              onClick = onRemind,
+              modifier =
+                  Modifier.testTag(HomeTags.remind(person.contactId)).semantics {
+                    contentDescription = remindLabel
+                  },
+          ) {
+            Icon(painterResource(R.drawable.ic_whatsapp), contentDescription = null)
+          }
+        }
+      },
+      onClick = { onOpenContact(person.contactId) },
+      modifier = Modifier.testTag(HomeTags.follow(person.contactId)),
+  )
 }
 
 /* ------------------------------------------------------------------ empty */
@@ -564,8 +460,9 @@ private fun lateLabel(days: Int): String =
 @Composable
 private fun reminderLabel(name: String): String = stringResource(R.string.home_remind, name)
 
-/** «₪ 1,950.00», laid out left to right inside the Arabic line. */
-private fun moneyText(cents: com.sadad.ledger.Cents): String = formatShekels(cents)
+/** «أكتوبر»: fixed Arabic names, the same as the statement's, whatever the phone's Arabic. */
+internal fun monthName(month: YearMonth): String =
+    month.month.getDisplayName(TextStyle.FULL_STANDALONE, Locale.forLanguageTag("ar"))
 
 /** «8:00 م»: the time the offline window closes, in the phone's zone. */
 internal fun clockTime(epochMillis: Long, zone: ZoneId = ZoneId.systemDefault()): String =
@@ -602,13 +499,3 @@ private fun initialsOf(name: String): String {
 
 private val TIME_FORMAT: DateTimeFormatter =
     DateTimeFormatter.ofPattern("h:mm a", Locale.forLanguageTag("ar-u-nu-latn"))
-
-private val HeroInk = Color(0xFFC6F0E0)
-
-private val HeroPanel = Color(0x1FC6F0E0)
-
-private val HeroTrack = Color(0x38C6F0E0)
-
-private val HeroBar = Color(0xFF78DEC0)
-
-private val HeroShadow = Color(0x3802302B)
