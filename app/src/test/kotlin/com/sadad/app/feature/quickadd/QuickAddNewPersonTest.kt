@@ -102,8 +102,8 @@ class QuickAddNewPersonTest {
         }
   }
 
-  private fun model(source: QuickAddSource) =
-      QuickAddViewModel(source, null, false, SavedStateHandle(), undoWindowMs = 100)
+  private fun model(source: QuickAddSource, pending: PendingEntries = PendingEntries(100)) =
+      QuickAddViewModel(source, null, false, SavedStateHandle(), pending)
 
   /** The store's people must be loaded before a picked number can be matched against them. */
   private suspend fun QuickAddViewModel.pickOnceLoaded(contact: DeviceContact) {
@@ -175,21 +175,21 @@ class QuickAddNewPersonTest {
   fun undoInsideTheWindowCreatesNeitherThePersonNorTheDebt() = runBlocking {
     withTimeout(5_000) {
       val source = FakeSource(jobs, ledger())
-      val model = model(source)
+      val pending = PendingEntries(300)
+      val model = model(source, pending)
       model.state.first { it.loaded }
       model.onQueryChange("منى")
       model.addNewPerson()
       model.confirmNewPerson(context)
       model.press("5")
       model.save(context)
-      // «تراجع» exists only on the done step, which shows once the hold returned.
-      model.state.first { it.step == QuickAddStep.DONE }
-      model.undo(context)
-      delay(300)
+      // «تراجع» exists only once the hold returned.
+      val entry = pending.current.first { it != null }!!
+      assertTrue(pending.undo(entry))
+      delay(600)
 
-      assertFalse(source.appended.isCompleted)
-      assertEquals(QuickAddStep.AMOUNT, model.state.value.step)
-      assertEquals("منى", model.state.value.selected?.name)
+      assertFalse("the person and the debt were one held batch", source.appended.isCompleted)
+      assertEquals(QuickAddStep.PICKER, model.state.value.step)
     }
   }
 

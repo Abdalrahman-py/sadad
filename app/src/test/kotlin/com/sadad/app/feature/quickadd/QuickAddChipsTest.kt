@@ -86,7 +86,13 @@ class QuickAddChipsTest {
             .also { fixture.settleAll() }
       }
       val model =
-          QuickAddViewModel(fixture.graph.quickAddSource(), contact, false, SavedStateHandle(), 100)
+          QuickAddViewModel(
+                  fixture.graph.quickAddSource(),
+                  contact,
+                  false,
+                  SavedStateHandle(),
+                  PendingEntries(100),
+              )
               .also {
                 fixture.closeWithStore(it.viewModelScope)
               }
@@ -133,7 +139,13 @@ class QuickAddChipsTest {
             .also { fixture.settleAll() }
       }
       val model =
-          QuickAddViewModel(fixture.graph.quickAddSource(), contact, false, SavedStateHandle(), 100)
+          QuickAddViewModel(
+                  fixture.graph.quickAddSource(),
+                  contact,
+                  false,
+                  SavedStateHandle(),
+                  PendingEntries(100),
+              )
               .also { fixture.closeWithStore(it.viewModelScope) }
       compose.setContent {
         SadadTheme {
