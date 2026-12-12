@@ -67,7 +67,6 @@ import com.sadad.app.ui.components.SadadButton
 import com.sadad.app.ui.components.SadadButtonStyle
 import com.sadad.app.ui.components.SadadField
 import com.sadad.app.ui.components.SadadPanel
-import com.sadad.app.ui.components.ScreenHeader
 import com.sadad.app.ui.components.StepIntro
 import com.sadad.app.ui.theme.sadadPalette
 
@@ -106,7 +105,6 @@ fun LoginScreen(
   var shown by rememberSaveable { mutableStateOf(false) }
 
   Column(modifier.fillMaxSize()) {
-    if (onBack != null) ScreenHeader(stringResource(R.string.login_add_store), onBack = onBack)
     Column(
         modifier =
             Modifier.fillMaxSize()

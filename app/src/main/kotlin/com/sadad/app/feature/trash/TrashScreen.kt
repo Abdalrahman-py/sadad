@@ -37,19 +37,18 @@ import com.sadad.app.ui.components.ConfirmDialog
 import com.sadad.app.ui.components.EmptyState
 import com.sadad.app.ui.components.SadadButton
 import com.sadad.app.ui.components.SadadButtonStyle
-import com.sadad.app.ui.components.ScreenHeader
 import com.sadad.app.ui.components.formatCents
 import com.sadad.app.ui.theme.sadadPalette
 
 @Composable
-fun TrashScreen(onBack: () -> Unit) {
-  Column(Modifier.fillMaxSize()) {
-    ScreenHeader(stringResource(R.string.title_trash), onBack = onBack)
-    TrashScreen(trashViewModel(), Modifier.weight(1f))
-  }
+fun TrashScreen() {
+  TrashScreen(trashViewModel())
 }
 
-/** The Trash board: the intro, one card per archived item with «استعادة», and the toast. */
+/**
+ * The Trash board: the intro, one card per archived item with «استعادة»; messages go to the shared
+ * snackbar.
+ */
 @Composable
 fun TrashScreen(viewModel: TrashViewModel, modifier: Modifier = Modifier) {
   val state by viewModel.state.collectAsStateWithLifecycle()

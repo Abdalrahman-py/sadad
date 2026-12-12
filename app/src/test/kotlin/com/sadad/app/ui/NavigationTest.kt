@@ -7,6 +7,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
@@ -114,7 +115,8 @@ class NavigationTest {
   @Test
   fun recordOpensQuickAddAndKeepsTheBar() {
     showShell()
-    compose.onNodeWithTag(ScreenTag.NAV_RECORD).performClick()
+    // A stock bar item, not a hand-built button: it carries the item's selected state.
+    compose.onNodeWithTag(ScreenTag.NAV_RECORD).assertIsNotSelected().performClick()
     compose.onNodeWithText("stub-quick-add").assertIsDisplayed()
     compose.onNodeWithTag(ScreenTag.NAV_HOME).assertIsDisplayed()
   }

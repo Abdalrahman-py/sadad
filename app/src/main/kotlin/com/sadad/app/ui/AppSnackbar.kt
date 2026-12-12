@@ -25,13 +25,14 @@ class AppSnackbar(val host: SnackbarHostState, private val scope: CoroutineScope
   /**
    * Queues [message]. With [deadlineMillis] the snackbar is gone that long after this call, queued
    * time included, as an undo whose window closes elsewhere needs; TalkBack's longer timeouts never
-   * keep it past that.
+   * keep it past that. [onResult] runs in the shell's scope too, so it finishes after the screen is
+   * left.
    */
   fun show(
       message: String,
       actionLabel: String? = null,
       deadlineMillis: Long? = null,
-      onResult: (SnackbarResult) -> Unit = {},
+      onResult: suspend (SnackbarResult) -> Unit = {},
   ): Job = scope.launch {
     val duration =
         if (deadlineMillis == null) SnackbarDuration.Short else SnackbarDuration.Indefinite
