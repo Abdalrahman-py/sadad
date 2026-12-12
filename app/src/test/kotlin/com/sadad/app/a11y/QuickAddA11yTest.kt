@@ -1,11 +1,18 @@
 package com.sadad.app.a11y
 
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import com.sadad.app.feature.auth.MainDispatcherRule
@@ -18,6 +25,7 @@ import com.sadad.app.feature.quickadd.quickAddSource
 import com.sadad.app.ui.UiTestApplication
 import kotlinx.coroutines.flow.first
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -59,6 +67,40 @@ class QuickAddA11yTest {
     compose
         .onNodeWithContentDescription("جمع المبلغ؛ اضغط مطولًا للفاصلة العشرية")
         .assertIsDisplayed()
+  }
+
+  @Test
+  fun theModeTogglesSayWhichOneIsOn() = compose.withStore { fixture ->
+    val model = modelFor(fixture, seedPerson = true)
+    compose.showAt(NORMAL_FONT) { screen(model) }
+    compose.onNodeWithTag(QuickAddTags.person(model.state.value.people.first().id)).performClick()
+    compose.waitForIdle()
+
+    compose.onNodeWithTag(QuickAddTags.DEBT).assertIsOn()
+    compose.onNodeWithTag(QuickAddTags.PAY).assertIsOff()
+    compose.onNodeWithTag(QuickAddTags.PAY).performClick()
+    compose.onNodeWithTag(QuickAddTags.PAY).assertIsOn()
+    compose.onNodeWithTag(QuickAddTags.DEBT).assertIsOff()
+    // Tapping the mode that is already on keeps it on.
+    compose.onNodeWithTag(QuickAddTags.PAY).performClick()
+    compose.onNodeWithTag(QuickAddTags.PAY).assertIsOn()
+  }
+
+  @Test
+  fun aLongPressOnPlusTypesTheDecimalMarkOnly() = compose.withStore { fixture ->
+    val model = modelFor(fixture, seedPerson = true)
+    compose.showAt(NORMAL_FONT) { screen(model) }
+    compose.onNodeWithTag(QuickAddTags.person(model.state.value.people.first().id)).performClick()
+    compose.waitForIdle()
+
+    val plus = compose.onNodeWithTag(QuickAddTags.key("+"))
+    plus.assert(SemanticsMatcher.keyIsDefined(SemanticsActions.OnLongClick))
+    compose.onNodeWithTag(QuickAddTags.key("5")).performClick()
+    plus.performTouchInput { longClick() }
+    compose.waitForIdle()
+
+    assertEquals("5.", model.state.value.amount)
+    assertEquals(emptyList<String>(), model.state.value.terms)
   }
 
   @Test

@@ -133,6 +133,8 @@ object QuickAddTags {
   fun person(id: String) = "quickadd:person-$id"
 
   fun key(label: String) = "quickadd:key-$label"
+
+  fun method(method: PaymentMethod) = "quickadd:method-${method.name.lowercase()}"
 }
 
 /**
@@ -676,6 +678,7 @@ private fun AmountStep(
               label = methodLabel(method),
               active = state.method == method,
               onClick = { model.onMethodChange(method) },
+              tag = QuickAddTags.method(method),
           )
         }
       }
