@@ -5,7 +5,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -105,8 +104,7 @@ class HomeScreenTest {
     show(state)
 
     compose.onNodeWithTag(HomeTags.OWED).assertTextEquals("₪ 12,480.5")
-    compose.onNodeWithTag(HomeTags.OWES).assertTextContains("عليك", substring = true)
-    compose.onNodeWithTag(HomeTags.OWES).assertTextContains("₪ 1,240", substring = true)
+    compose.onNodeWithTag(HomeTags.OWES).assertTextEquals("عليك \u2066₪ 1,240\u2069")
   }
 
   @Test
