@@ -102,7 +102,6 @@ fun homeUiState(
       monthDebts = monthDebts,
       monthPayments = monthPayments,
       monthPaymentsCount = monthPaymentsCount,
-      collectionPercent = referenceCollectionPercent(monthDebts, monthPayments),
       followUps = chasing.take(FOLLOW_UP_ROWS),
       followUpCount = chasing.size,
       empty = view.contacts.isEmpty() && view.debts.isEmpty() && view.payments.isEmpty(),
@@ -114,13 +113,3 @@ private val referenceFollowUpOrder: Comparator<HomeFollowUp> =
     compareByDescending<HomeFollowUp> { it.lateDays ?: 0 }
         .thenByDescending { it.amount.value }
         .thenBy { it.name }
-
-private fun referenceCollectionPercent(monthDebts: Cents, monthPayments: Cents): Int =
-    if (monthDebts.value > 0L) {
-          ((monthPayments.value * 100L + monthDebts.value / 2) / monthDebts.value).coerceAtMost(
-              100L
-          )
-        } else {
-          0L
-        }
-        .toInt()

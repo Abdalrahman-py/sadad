@@ -144,6 +144,15 @@ fun SadadApp(
                   }
                 },
                 onRecord = { navController.navigate(QuickAdd()) },
+                // Not navigateTab either: a restored Statement entry keeps its old period.
+                onOpenMonth = {
+                  navController.navigate(
+                      Activity(period = com.sadad.app.feature.history.HistoryViewModel.ROUTE_MONTH)
+                  ) {
+                    popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                    launchSingleTop = true
+                  }
+                },
             )
           }
           composable<People> {

@@ -123,7 +123,6 @@ class EdgeToEdgeTest {
                       monthDebts = Cents(3_000),
                       monthPayments = Cents(1_000),
                       monthPaymentsCount = 1,
-                      collectionPercent = 33,
                   )
           )
         }
