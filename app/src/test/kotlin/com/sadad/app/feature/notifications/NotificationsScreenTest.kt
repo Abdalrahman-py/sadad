@@ -9,6 +9,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.printToString
 import com.sadad.app.ui.UiTestApplication
+import com.sadad.app.ui.WithAppSnackbar
 import com.sadad.app.ui.theme.SadadTheme
 import com.sadad.ledger.Cents
 import java.io.File
@@ -40,7 +41,9 @@ class NotificationsScreenTest {
   @Test
   fun emptyInboxExplainsThatThereAreNoDueReminders() {
     val reminders = DueReminders(File(temporary.root, "reminders.preferences_pb"), scope)
-    compose.setContent { SadadTheme { NotificationsScreen(reminders, "store") } }
+    compose.setContent {
+      SadadTheme { WithAppSnackbar { NotificationsScreen(reminders, "store") } }
+    }
     compose.onNodeWithText("لا توجد إشعارات استحقاق حالياً").assertIsDisplayed()
   }
 
@@ -60,7 +63,9 @@ class NotificationsScreenTest {
             1,
         )
     runBlocking { reminders.record(reminder) }
-    compose.setContent { SadadTheme { NotificationsScreen(reminders, "store") } }
+    compose.setContent {
+      SadadTheme { WithAppSnackbar { NotificationsScreen(reminders, "store") } }
+    }
     // The inbox arrives from DataStore on a coroutine; a 1 s default is enough on a fast machine
     // and not on a loaded CI runner, so wait as long as the undo timer below does.
     try {
