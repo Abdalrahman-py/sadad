@@ -37,6 +37,7 @@ import com.sadad.app.ui.UiTestApplication
 import com.sadad.app.ui.WithAppSnackbar
 import com.sadad.app.ui.components.HERO_FIGURE_TAG
 import com.sadad.app.ui.components.HERO_LABEL_TAG
+import com.sadad.app.ui.components.WithTopBarActions
 import com.sadad.app.ui.components.formatShekels
 import com.sadad.app.ui.theme.SadadTheme
 import com.sadad.ledger.Cents
@@ -229,7 +230,9 @@ class ContactDetailScreenTest {
           ContactDetailViewModel(fixture.graph.contactDetailSource(), id, context).also {
             fixture.closeWithStore(it.viewModelScope)
           }
-      compose.setContent { SadadTheme { ContactDetailScreen(model, {}, {}, {}, {}) } }
+      compose.setContent {
+        SadadTheme { WithTopBarActions { ContactDetailScreen(model, {}, {}, {}, {}) } }
+      }
       compose.waitUntil(5_000) { model.state.value.syncFailure != null }
       val draft = context.getString(com.sadad.app.R.string.contacts_saved_draft)
       val reason =
@@ -277,13 +280,15 @@ class ContactDetailScreenTest {
                   }
           compose.setContent {
             SadadTheme {
-              ContactDetailScreen(
-                  viewModel = model,
-                  onBack = {},
-                  onRecordDebt = {},
-                  onRecordPayment = {},
-                  onEdit = {},
-              )
+              WithTopBarActions {
+                ContactDetailScreen(
+                    viewModel = model,
+                    onBack = {},
+                    onRecordDebt = {},
+                    onRecordPayment = {},
+                    onEdit = {},
+                )
+              }
             }
           }
           compose.waitUntil(10_000) {
@@ -323,7 +328,9 @@ class ContactDetailScreenTest {
               .also {
                 fixture.closeWithStore(it.viewModelScope)
               }
-      compose.setContent { SadadTheme { ContactDetailScreen(model, {}, {}, {}, {}) } }
+      compose.setContent {
+        SadadTheme { WithTopBarActions { ContactDetailScreen(model, {}, {}, {}, {}) } }
+      }
       compose.waitUntil(10_000) {
         model.state.value.loaded && !model.state.value.canRegisterPayments
       }

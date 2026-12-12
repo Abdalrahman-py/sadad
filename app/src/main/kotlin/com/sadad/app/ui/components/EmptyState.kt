@@ -43,7 +43,8 @@ fun EmptyState(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
       Box(
-          Modifier.size(72.dp).background(scheme.surfaceContainerHighest, RoundedCornerShape(24.dp)),
+          Modifier.size(72.dp)
+              .background(scheme.surfaceContainerHighest, RoundedCornerShape(24.dp)),
           contentAlignment = Alignment.Center,
       ) {
         Icon(

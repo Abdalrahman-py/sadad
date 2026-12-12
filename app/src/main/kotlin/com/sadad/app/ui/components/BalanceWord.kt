@@ -92,9 +92,9 @@ fun BalanceTone.role(scheme: ColorScheme): Color =
 @Composable fun toneColor(tone: BalanceTone): Color = tone.role(MaterialTheme.colorScheme)
 
 /**
- * The 40dp circle at the start of every person and entry row: − on `errorContainer` for a debt or what
- * they owe, + on `tertiaryContainer` for a payment or what the store holds, a check when settled. Decorative; the row's
- *   text says it.
+ * The 40dp circle at the start of every person and entry row: − on `errorContainer` for a debt or
+ * what they owe, + on `tertiaryContainer` for a payment or what the store holds, a check when
+ * settled. Decorative; the row's text says it.
  */
 @Composable
 fun EntrySign(tone: BalanceTone, modifier: Modifier = Modifier) {

@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -45,19 +44,17 @@ import com.sadad.app.feature.lock.AppLock
 import com.sadad.app.requireGraph
 import com.sadad.app.ui.components.Chip
 import com.sadad.app.ui.components.ChipFlow
+import com.sadad.app.ui.components.ConfirmDialog
 import com.sadad.app.ui.components.SadadButton
 import com.sadad.app.ui.components.SadadButtonStyle
 import com.sadad.app.ui.components.SadadField
-import com.sadad.app.ui.components.SadadPageHeading
 import com.sadad.app.ui.components.VoiceDraftButton
-import com.sadad.app.ui.theme.sadadPalette
 import com.sadad.ledger.ContactKind
 
 @Composable
 fun ContactFormScreen(
     contactId: String?,
     modifier: Modifier = Modifier,
-    onBack: () -> Unit = {},
     onOpenContact: (String) -> Unit = {},
     initialName: String = "",
     onOpenPicker: () -> Unit = {},
@@ -71,7 +68,6 @@ fun ContactFormScreen(
   ContactFormScreen(
       contactFormViewModel(contactId, initialName),
       modifier,
-      onBack,
       onOpenContact,
       onOpenPicker,
       onOpenTrash,
@@ -85,7 +81,6 @@ fun ContactFormScreen(
 fun ContactFormScreen(
     viewModel: ContactFormViewModel,
     modifier: Modifier = Modifier,
-    onBack: () -> Unit = {},
     onOpenContact: (String) -> Unit = {},
     onOpenPicker: () -> Unit = {},
     onOpenTrash: () -> Unit = {},
@@ -122,13 +117,11 @@ fun ContactFormScreen(
       modifier = modifier.fillMaxSize().padding(16.dp),
       verticalArrangement = Arrangement.spacedBy(12.dp),
   ) {
-    SadadPageHeading(
-        title =
-            stringResource(
-                if (state.edit) R.string.contactform_edit_title else R.string.contactform_add_title
-            ),
-        subtitle = stringResource(R.string.contactform_subtitle),
-        onBack = onBack,
+    // The title and back are the shell's bar.
+    Text(
+        stringResource(R.string.contactform_subtitle),
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
     // The fields scroll; the save buttons stay pinned at the end (the shell pads the keyboard).
     Column(
@@ -200,7 +193,7 @@ fun ContactFormScreen(
         Text(
             stringResource(R.string.contactform_category),
             style = MaterialTheme.typography.labelMedium,
-            color = sadadPalette.text,
+            color = MaterialTheme.colorScheme.onSurface,
         )
         val general = generalCategories(state.kind, context)
         ChipFlow(
@@ -252,25 +245,16 @@ fun ContactFormScreen(
   }
 
   state.duplicate?.let { duplicate ->
-    AlertDialog(
-        onDismissRequest = viewModel::dismissDuplicate,
-        title = { Text(stringResource(R.string.contactform_duplicate_title)) },
-        text = { Text(stringResource(R.string.contactform_duplicate_message, duplicate.name)) },
-        confirmButton = {
-          TextButton(
-              onClick = {
-                onOpenContact(duplicate.contactId)
-                viewModel.dismissDuplicate()
-              }
-          ) {
-            Text(stringResource(R.string.contactform_open_contact))
-          }
+    ConfirmDialog(
+        title = stringResource(R.string.contactform_duplicate_title),
+        message = stringResource(R.string.contactform_duplicate_message, duplicate.name),
+        confirmText = stringResource(R.string.contactform_open_contact),
+        dismissText = stringResource(R.string.contactform_back_to_edit),
+        onConfirm = {
+          onOpenContact(duplicate.contactId)
+          viewModel.dismissDuplicate()
         },
-        dismissButton = {
-          TextButton(onClick = viewModel::dismissDuplicate) {
-            Text(stringResource(R.string.contactform_back_to_edit))
-          }
-        },
+        onDismiss = viewModel::dismissDuplicate,
     )
   }
 }

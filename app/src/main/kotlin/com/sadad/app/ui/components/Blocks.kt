@@ -49,8 +49,8 @@ import com.sadad.app.ui.theme.sadadBrand
  */
 
 /**
- * The panel of the sign-in and password boards: a stock [OutlinedCard] on
- * `surfaceContainerLowest`, no shadow (Q20).
+ * The panel of the sign-in and password boards: a stock [OutlinedCard] on `surfaceContainerLowest`,
+ * no shadow (Q20).
  */
 @Composable
 fun SadadPanel(
@@ -169,11 +169,23 @@ fun SadadKeypad(
                     Text(key.label, style = digit)
                   }
               is KeypadKey.Delete ->
-                  TextButton(onClick = onDelete, shapes = ButtonDefaults.shapes(), modifier = keyModifier) {
-                    Icon(painterResource(R.drawable.ic_backspace), key.description, Modifier.size(24.dp))
+                  TextButton(
+                      onClick = onDelete,
+                      shapes = ButtonDefaults.shapes(),
+                      modifier = keyModifier,
+                  ) {
+                    Icon(
+                        painterResource(R.drawable.ic_backspace),
+                        key.description,
+                        Modifier.size(24.dp),
+                    )
                   }
               is KeypadKey.Action ->
-                  TextButton(onClick = key.onClick, shapes = ButtonDefaults.shapes(), modifier = keyModifier) {
+                  TextButton(
+                      onClick = key.onClick,
+                      shapes = ButtonDefaults.shapes(),
+                      modifier = keyModifier,
+                  ) {
                     Icon(painterResource(key.icon), key.description, Modifier.size(28.dp))
                   }
               KeypadKey.Blank -> Box(keyModifier)

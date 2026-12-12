@@ -4,7 +4,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -88,14 +87,17 @@ fun SadadLogo(size: Dp, dark: Boolean, modifier: Modifier = Modifier) {
       painter = painterResource(if (dark) R.drawable.sadad_logo_dark else R.drawable.sadad_logo),
       contentDescription = stringResource(R.string.brand_logo),
       modifier =
-          modifier.size(size).clip(RoundedCornerShape(size * 0.095f)).background(MaterialTheme.colorScheme.background),
+          modifier
+              .size(size)
+              .clip(RoundedCornerShape(size * 0.095f))
+              .background(MaterialTheme.colorScheme.background),
   )
 }
 
 /**
- * A full-width button as the boards draw it: 52dp tall, the stock pill, `labelLarge`, on the stock M3
- * button of its [style]. Disabled it turns `surfaceContainerHighest` with `onSurfaceVariant` text,
- * never a faded primary. The press feedback is M3's ripple and state layer.
+ * A full-width button as the boards draw it: 52dp tall, the stock pill, `labelLarge`, on the stock
+ * M3 button of its [style]. Disabled it turns `surfaceContainerHighest` with `onSurfaceVariant`
+ * text, never a faded primary. The press feedback is M3's ripple and state layer.
  */
 @Composable
 fun SadadButton(
@@ -149,7 +151,7 @@ fun SadadButton(
             onClick = onClick,
             modifier = sized,
             enabled = enabled,
-              colors =
+            colors =
                 ButtonDefaults.filledTonalButtonColors(
                     // `surface` of the palette in both themes.
                     containerColor = c.surfaceVariant,
@@ -165,7 +167,7 @@ fun SadadButton(
             onClick = onClick,
             modifier = sized,
             enabled = enabled,
-              colors =
+            colors =
                 ButtonDefaults.outlinedButtonColors(
                     containerColor = c.surfaceContainerLowest,
                     contentColor = link,
@@ -182,7 +184,7 @@ fun SadadButton(
             onClick = onClick,
             modifier = sized,
             enabled = enabled,
-              colors =
+            colors =
                 ButtonDefaults.textButtonColors(contentColor = link, disabledContentColor = offInk),
             contentPadding = padding,
             content = content,

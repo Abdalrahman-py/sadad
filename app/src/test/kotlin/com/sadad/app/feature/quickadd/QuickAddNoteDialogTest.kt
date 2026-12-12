@@ -69,7 +69,6 @@ class QuickAddNoteDialogTest {
             QuickAddScreen(
                 contactId = contact,
                 payment = false,
-                onClose = {},
                 onOpenContact = {},
                 onOpenTrash = {},
                 viewModel = model,

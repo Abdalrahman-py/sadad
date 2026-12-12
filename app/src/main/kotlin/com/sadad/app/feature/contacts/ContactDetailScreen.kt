@@ -3,9 +3,7 @@ package com.sadad.app.feature.contacts
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,7 +12,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -38,9 +35,10 @@ import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.SnackbarResult
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -79,7 +77,7 @@ import com.sadad.app.feature.lock.AppLock
 import com.sadad.app.requireGraph
 import com.sadad.app.ui.LocalAppSnackbar
 import com.sadad.app.ui.ShowSnackbar
-import com.sadad.app.ui.components.Appear
+import com.sadad.app.ui.TopBarActions
 import com.sadad.app.ui.components.BalanceTone
 import com.sadad.app.ui.components.ConfirmDialog
 import com.sadad.app.ui.components.EmptyState
@@ -94,9 +92,9 @@ import com.sadad.app.ui.components.balanceWord
 import com.sadad.app.ui.components.formatCents
 import com.sadad.app.ui.components.formatDate
 import com.sadad.app.ui.components.formatShekels
+import com.sadad.app.ui.components.nameInitials
 import com.sadad.app.ui.components.segmentShape
 import com.sadad.app.ui.components.toneColor
-import com.sadad.app.ui.theme.sadadPalette
 import com.sadad.ledger.Cents
 import com.sadad.ledger.Direction
 import com.sadad.ledger.PaymentMethod
@@ -196,19 +194,14 @@ internal fun ContactDetailScreen(
       }
 
   Column(modifier.fillMaxSize()) {
-    ContactTopBar(
-        state = state,
-        onBack = onBack,
-        onEdit = onEdit,
-        onArchive = viewModel::requestDelete,
-    )
+    ContactBarActions(state = state, onEdit = onEdit, onArchive = viewModel::requestDelete)
     Box(Modifier.weight(1f)) {
       LazyColumn(
           Modifier.fillMaxSize().testTag(ContactsTag.MOVEMENTS),
           contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 20.dp),
           verticalArrangement = Arrangement.spacedBy(SegmentedGap),
       ) {
-        item(key = "identity") { Appear { Identity(state, supplier) } }
+        item(key = "identity") { Identity(state, supplier) }
         if (state.syncFailure != null) {
           item(key = "sync-failure") {
             Column(
@@ -217,12 +210,12 @@ internal fun ContactDetailScreen(
             ) {
               Text(
                   stringResource(R.string.contacts_saved_draft),
-                  color = sadadPalette.owes,
+                  color = MaterialTheme.colorScheme.error,
                   style = MaterialTheme.typography.titleSmall,
               )
               Text(
                   stringResource(R.string.contacts_sync_failed, state.syncFailure.orEmpty()),
-                  color = sadadPalette.owes,
+                  color = MaterialTheme.colorScheme.error,
               )
               Text(stringResource(R.string.contacts_draft_kept))
               SadadButton(
@@ -244,13 +237,13 @@ internal fun ContactDetailScreen(
                   stringResource(R.string.contacts_saved_debt),
                   style = MaterialTheme.typography.titleSmall,
               )
-              Text(formatCents(debt.amountCents), color = sadadPalette.owes)
+              Text(formatCents(debt.amountCents), color = MaterialTheme.colorScheme.error)
               debt.note?.let { Text(it) }
               debt.dueDate?.let { Text(it) }
             }
           }
         } else if (!state.missing) {
-          item(key = "balance") { Appear(delayMillis = 60) { Hero(net, supplier) } }
+          item(key = "balance") { Hero(net, supplier) }
           item(key = "reach") {
             ReachButtons(
                 hasPhone = state.phone.isNotBlank(),
@@ -259,7 +252,7 @@ internal fun ContactDetailScreen(
                 onShare = onShare,
             )
           }
-          item(key = "info") { Appear(delayMillis = 100) { InfoCard(state) } }
+          item(key = "info") { InfoCard(state) }
           item(key = "timeline-head") {
             TimelineHead(state.newestFirst, viewModel::toggleOrder)
           }
@@ -387,28 +380,20 @@ internal fun ContactDetailScreen(
   }
 }
 
-/** Back «رجوع إلى الأشخاص» at the start; edit and ⋯ «خيارات أخرى» (archive) at the end. */
+/** Edit and ⋯ «خيارات أخرى» (archive) in the shell's bar; the bar owns back. */
 @Composable
-private fun ContactTopBar(
+private fun ContactBarActions(
     state: ContactDetailState,
-    onBack: () -> Unit,
     onEdit: () -> Unit,
     onArchive: () -> Unit,
 ) {
   var open by rememberSaveable { mutableStateOf(false) }
-  Row(
-      Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 4.dp),
-      verticalAlignment = Alignment.CenterVertically,
-  ) {
-    IconButton(onClick = onBack) {
-      Icon(painterResource(R.drawable.ic_back), stringResource(R.string.contacts_back))
-    }
-    Box(Modifier.weight(1f))
-    if (state.missing || !state.loaded || state.syncFailure != null) return@Row
+  TopBarActions {
+    if (state.missing || !state.loaded || state.syncFailure != null) return@TopBarActions
     IconButton(onClick = onEdit) {
       Icon(painterResource(R.drawable.ic_pencil), stringResource(R.string.contacts_edit))
     }
-    if (!state.canDeleteContacts) return@Row
+    if (!state.canDeleteContacts) return@TopBarActions
     Box {
       IconButton(onClick = { open = true }, modifier = Modifier.testTag(ContactsTag.MENU)) {
         Icon(painterResource(R.drawable.ic_more), stringResource(R.string.contacts_more))
@@ -456,16 +441,19 @@ private fun ReachButtons(
 /** The 56dp initials (round for a customer, squared for a supplier), the name and its line. */
 @Composable
 private fun Identity(state: ContactDetailState, supplier: Boolean) {
-  val p = sadadPalette
+  val scheme = MaterialTheme.colorScheme
   if (state.missing) {
     Column(Modifier.padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
       Text(
           stringResource(R.string.contacts_missing),
-          color = p.text,
           style = MaterialTheme.typography.titleLarge,
           modifier = Modifier.testTag(ContactsTag.TITLE),
       )
-      Text(stringResource(R.string.contacts_missing_detail), color = p.muted, fontSize = 14.sp)
+      Text(
+          stringResource(R.string.contacts_missing_detail),
+          color = scheme.onSurfaceVariant,
+          style = MaterialTheme.typography.bodyMedium,
+      )
     }
     return
   }
@@ -478,34 +466,32 @@ private fun Identity(state: ContactDetailState, supplier: Boolean) {
       verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.spacedBy(16.dp),
   ) {
-    val initials = state.name.trim().split(Regex("\\s+")).take(2).mapNotNull { it.firstOrNull() }
     Box(
         Modifier.size(56.dp)
-            .background(p.soft, RoundedCornerShape(if (supplier) 16.dp else 28.dp))
+            .background(scheme.primaryContainer, RoundedCornerShape(if (supplier) 16.dp else 28.dp))
             .clearAndSetSemantics {},
         contentAlignment = Alignment.Center,
     ) {
       Text(
-          initials.joinToString(""),
-          color = if (p.isDark) p.accent else p.primary,
+          nameInitials(state.name),
+          color = scheme.onPrimaryContainer,
           style = MaterialTheme.typography.titleLarge,
       )
     }
     Column(Modifier.weight(1f)) {
       Text(
           state.name,
-          color = p.text,
           style = MaterialTheme.typography.titleLarge,
           modifier = Modifier.testTag(ContactsTag.TITLE).semantics { heading() },
       )
       Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         val kind = listOf(type, state.category).filter { it.isNotBlank() }.joinToString(" · ")
-        Text(kind, color = p.muted, fontSize = 13.sp, lineHeight = 20.sp)
+        Text(kind, color = scheme.onSurfaceVariant, fontSize = 13.sp, lineHeight = 20.sp)
         if (state.phone.isNotBlank()) {
-          Text("·", color = p.muted, fontSize = 13.sp)
+          Text("·", color = scheme.onSurfaceVariant, fontSize = 13.sp)
           Text(
               state.phone,
-              color = p.muted,
+              color = scheme.onSurfaceVariant,
               style =
                   TextStyle(
                       fontSize = 13.sp,
@@ -532,52 +518,50 @@ private fun Hero(net: Long, supplier: Boolean) {
 /** What is known about the person: number, category and notes; a hint when nothing is. */
 @Composable
 private fun InfoCard(state: ContactDetailState) {
-  val p = sadadPalette
+  val scheme = MaterialTheme.colorScheme
   val rows =
       listOf(
           Triple(R.string.contacts_info_phone, state.phone, true),
           Triple(R.string.contacts_info_category, state.category, false),
           Triple(R.string.contacts_info_note, state.note, false),
       )
-  Column(
-      Modifier.fillMaxWidth()
-          .padding(bottom = 12.dp)
-          .background(p.card, RoundedCornerShape(12.dp))
-          .border(1.dp, p.line, RoundedCornerShape(12.dp))
-          .padding(horizontal = 16.dp, vertical = 12.dp),
-      verticalArrangement = Arrangement.spacedBy(12.dp),
-  ) {
-    rows.forEach { (label, value, ltr) ->
-      Row(
-          Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.spacedBy(12.dp),
-          verticalAlignment = Alignment.Top,
-      ) {
-        Text(
-            stringResource(label),
-            color = p.muted,
-            fontSize = 13.sp,
-            lineHeight = 20.sp,
-            modifier = Modifier.width(72.dp),
-        )
-        Text(
-            value.ifBlank { stringResource(R.string.contacts_info_none) },
-            color = if (value.isBlank()) p.muted else p.text,
-            fontSize = 14.sp,
-            lineHeight = 21.sp,
-            fontWeight = if (value.isBlank()) FontWeight.Normal else FontWeight.Medium,
-            style =
-                if (ltr && value.isNotBlank()) {
-                  LocalTextStyle.current.copy(
-                      textDirection = TextDirection.Ltr,
-                      fontSize = 14.sp,
-                      lineHeight = 21.sp,
-                  )
-                } else {
-                  LocalTextStyle.current
-                },
-            modifier = Modifier.weight(1f),
-        )
+  OutlinedCard(Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
+    Column(
+        Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+      rows.forEach { (label, value, ltr) ->
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.Top,
+        ) {
+          Text(
+              stringResource(label),
+              color = scheme.onSurfaceVariant,
+              fontSize = 13.sp,
+              lineHeight = 20.sp,
+              modifier = Modifier.width(72.dp),
+          )
+          Text(
+              value.ifBlank { stringResource(R.string.contacts_info_none) },
+              color = if (value.isBlank()) scheme.onSurfaceVariant else scheme.onSurface,
+              fontSize = 14.sp,
+              lineHeight = 21.sp,
+              fontWeight = if (value.isBlank()) FontWeight.Normal else FontWeight.Medium,
+              style =
+                  if (ltr && value.isNotBlank()) {
+                    LocalTextStyle.current.copy(
+                        textDirection = TextDirection.Ltr,
+                        fontSize = 14.sp,
+                        lineHeight = 21.sp,
+                    )
+                  } else {
+                    LocalTextStyle.current
+                  },
+              modifier = Modifier.weight(1f),
+          )
+        }
       }
     }
   }
@@ -586,7 +570,6 @@ private fun InfoCard(state: ContactDetailState) {
 /** «الحركات», «الرصيد بعد كل حركة», and the order pill that flips newest and oldest first. */
 @Composable
 private fun TimelineHead(newestFirst: Boolean, onToggle: () -> Unit) {
-  val p = sadadPalette
   val label =
       stringResource(if (newestFirst) R.string.contacts_newest else R.string.contacts_oldest)
   val description = stringResource(R.string.contacts_order, label)
@@ -594,28 +577,22 @@ private fun TimelineHead(newestFirst: Boolean, onToggle: () -> Unit) {
     Column(Modifier.weight(1f)) {
       Text(
           stringResource(R.string.contacts_movements_title),
-          color = p.text,
           style = MaterialTheme.typography.titleMedium,
           modifier = Modifier.semantics { heading() },
       )
-      Text(stringResource(R.string.contacts_after_each), color = p.muted, fontSize = 12.sp)
+      Text(
+          stringResource(R.string.contacts_after_each),
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+          style = MaterialTheme.typography.bodySmall,
+      )
     }
-    Surface(
+    OutlinedButton(
         onClick = onToggle,
-        color = p.card,
-        contentColor = if (p.isDark) p.accent else p.primary,
-        shape = RoundedCornerShape(12.dp),
-        border = BorderStroke(1.dp, p.line),
-        modifier = Modifier.heightIn(min = 40.dp).semantics { contentDescription = description },
+        modifier = Modifier.semantics { contentDescription = description },
     ) {
-      Row(
-          Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(8.dp),
-      ) {
-        Icon(painterResource(R.drawable.ic_sort), null, modifier = Modifier.size(16.dp))
-        Text(label, style = MaterialTheme.typography.labelLarge)
-      }
+      Icon(painterResource(R.drawable.ic_sort), null, modifier = Modifier.size(20.dp))
+      Spacer(Modifier.width(8.dp))
+      Text(label)
     }
   }
 }

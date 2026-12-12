@@ -52,7 +52,6 @@ class QuickAddChipsTest {
               null,
               false,
               {},
-              {},
               onOpenTrash = {},
               viewModel = model,
           )
@@ -102,7 +101,6 @@ class QuickAddChipsTest {
             QuickAddScreen(
                 contactId = contact,
                 payment = false,
-                onClose = {},
                 onOpenContact = {},
                 onOpenTrash = {},
                 viewModel = model,
@@ -152,7 +150,6 @@ class QuickAddChipsTest {
           QuickAddScreen(
               contactId = contact,
               payment = false,
-              onClose = {},
               onOpenContact = {},
               onOpenTrash = {},
               viewModel = model,

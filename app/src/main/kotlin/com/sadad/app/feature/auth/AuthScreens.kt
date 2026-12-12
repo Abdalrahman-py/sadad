@@ -29,12 +29,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CheckboxDefaults
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -61,14 +63,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sadad.app.R
-import com.sadad.app.ui.components.Appear
 import com.sadad.app.ui.components.SadadBrand
 import com.sadad.app.ui.components.SadadButton
 import com.sadad.app.ui.components.SadadButtonStyle
 import com.sadad.app.ui.components.SadadField
 import com.sadad.app.ui.components.SadadPanel
 import com.sadad.app.ui.components.StepIntro
-import com.sadad.app.ui.theme.sadadPalette
 
 object AuthTags {
   const val USERNAME = "auth:username"
@@ -101,7 +101,7 @@ fun LoginScreen(
   AuthDestination(state.destination, onNavigate)
   if (state.destination != null) return
   val context = LocalContext.current
-  val p = sadadPalette
+  val scheme = MaterialTheme.colorScheme
   var shown by rememberSaveable { mutableStateOf(false) }
 
   Column(modifier.fillMaxSize()) {
@@ -117,65 +117,65 @@ fun LoginScreen(
                 ),
         verticalArrangement = Arrangement.spacedBy(28.dp),
     ) {
-      Appear { SadadBrand() }
-      Appear(delayMillis = 80) {
-        SadadPanel {
-          StepIntro(
-              title = stringResource(R.string.title_login),
-              subtitle = stringResource(R.string.login_subtitle),
-          )
-          SadadField(
-              label = stringResource(R.string.login_username),
-              value = state.username,
-              onValueChange = viewModel::onUsernameChange,
-              placeholder = "store.owner",
-              enabled = !state.busy,
-              fieldModifier = Modifier.testTag(AuthTags.USERNAME),
-          )
-          SadadField(
-              label = stringResource(R.string.login_password),
-              value = state.password,
-              onValueChange = viewModel::onPasswordChange,
-              placeholder = "••••••••",
-              enabled = !state.busy,
-              keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-              visualTransformation =
-                  if (shown) VisualTransformation.None else PasswordVisualTransformation(),
-              trailingIcon = { EyeToggle(shown) { shown = !shown } },
-              fieldModifier = Modifier.testTag(AuthTags.PASSWORD),
-          )
-          AuthError(state.error)
-          SadadButton(
-              text = stringResource(R.string.login_submit),
-              onClick = viewModel::signIn,
-              enabled = !state.busy,
-              leading = painterResource(R.drawable.ic_lock),
-              modifier = Modifier.fillMaxWidth().padding(top = 4.dp).testTag(AuthTags.LOGIN_BUTTON),
-          )
-        }
+      SadadBrand()
+      SadadPanel {
+        StepIntro(
+            title = stringResource(R.string.title_login),
+            subtitle = stringResource(R.string.login_subtitle),
+        )
+        SadadField(
+            label = stringResource(R.string.login_username),
+            value = state.username,
+            onValueChange = viewModel::onUsernameChange,
+            placeholder = "store.owner",
+            enabled = !state.busy,
+            fieldModifier = Modifier.testTag(AuthTags.USERNAME),
+        )
+        SadadField(
+            label = stringResource(R.string.login_password),
+            value = state.password,
+            onValueChange = viewModel::onPasswordChange,
+            placeholder = "••••••••",
+            enabled = !state.busy,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+            visualTransformation =
+                if (shown) VisualTransformation.None else PasswordVisualTransformation(),
+            trailingIcon = { EyeToggle(shown) { shown = !shown } },
+            fieldModifier = Modifier.testTag(AuthTags.PASSWORD),
+        )
+        AuthError(state.error)
+        SadadButton(
+            text = stringResource(R.string.login_submit),
+            onClick = viewModel::signIn,
+            enabled = !state.busy,
+            leading = painterResource(R.drawable.ic_lock),
+            modifier = Modifier.fillMaxWidth().padding(top = 4.dp).testTag(AuthTags.LOGIN_BUTTON),
+        )
       }
-      Appear(delayMillis = 160) {
-        Column(
-            Modifier.fillMaxWidth(),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-          Text(stringResource(R.string.login_no_account), color = p.muted, fontSize = 13.sp)
-          SadadButton(
-              text = stringResource(R.string.login_support),
-              onClick = { openSupport(context) },
-              style = SadadButtonStyle.TEXT,
-              height = 44.dp,
-          )
-          Text(
-              stringResource(R.string.login_footnote),
-              color = p.muted,
-              fontSize = 12.sp,
-              lineHeight = 19.sp,
-              textAlign = TextAlign.Center,
-              modifier = Modifier.padding(top = 8.dp, start = 28.dp, end = 28.dp),
-          )
-        }
+      Column(
+          Modifier.fillMaxWidth(),
+          horizontalAlignment = Alignment.CenterHorizontally,
+          verticalArrangement = Arrangement.spacedBy(8.dp),
+      ) {
+        Text(
+            stringResource(R.string.login_no_account),
+            color = scheme.onSurfaceVariant,
+            fontSize = 13.sp,
+        )
+        SadadButton(
+            text = stringResource(R.string.login_support),
+            onClick = { openSupport(context) },
+            style = SadadButtonStyle.TEXT,
+            height = 44.dp,
+        )
+        Text(
+            stringResource(R.string.login_footnote),
+            color = scheme.onSurfaceVariant,
+            fontSize = 12.sp,
+            lineHeight = 19.sp,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(top = 8.dp, start = 28.dp, end = 28.dp),
+        )
       }
     }
   }
@@ -193,7 +193,7 @@ fun PasswordChangeScreen(
   val state by viewModel.state.collectAsStateWithLifecycle()
   AuthDestination(state.destination, onNavigate)
   if (state.destination != null) return
-  val p = sadadPalette
+  val scheme = MaterialTheme.colorScheme
   var shown by rememberSaveable { mutableStateOf(false) }
   val rules =
       listOf(
@@ -215,84 +215,75 @@ fun PasswordChangeScreen(
               .padding(start = 16.dp, end = 16.dp, top = 40.dp, bottom = 28.dp),
       verticalArrangement = Arrangement.spacedBy(16.dp),
   ) {
-    Appear {
-      StepIntro(
-          eyebrow = stringResource(R.string.password_step),
-          title = stringResource(R.string.title_password_change),
-          subtitle = stringResource(R.string.password_change_hint),
+    StepIntro(
+        eyebrow = stringResource(R.string.password_step),
+        title = stringResource(R.string.title_password_change),
+        subtitle = stringResource(R.string.password_change_hint),
+    )
+    SadadPanel(
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(20.dp),
+    ) {
+      PasswordField(
+          value = state.current,
+          onValueChange = viewModel::onCurrentChange,
+          label = stringResource(R.string.password_current),
+          tag = AuthTags.PASSWORD_CURRENT,
+          enabled = !state.busy,
+          shown = shown,
       )
-    }
-    Appear(delayMillis = 80) {
-      SadadPanel(
-          contentPadding = androidx.compose.foundation.layout.PaddingValues(20.dp),
+      PasswordField(
+          value = state.new,
+          onValueChange = viewModel::onNewChange,
+          label = stringResource(R.string.password_new),
+          tag = AuthTags.PASSWORD_NEW,
+          enabled = !state.busy,
+          shown = shown,
+      )
+      PasswordField(
+          value = state.confirm,
+          onValueChange = viewModel::onConfirmChange,
+          label = stringResource(R.string.password_confirm),
+          tag = AuthTags.PASSWORD_CONFIRM,
+          enabled = !state.busy,
+          shown = shown,
+      )
+      Row(
+          Modifier.fillMaxWidth()
+              .heightIn(min = 48.dp)
+              .clip(RoundedCornerShape(12.dp))
+              .toggleable(value = shown, role = Role.Checkbox, onValueChange = { shown = it }),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(4.dp),
       ) {
-        PasswordField(
-            value = state.current,
-            onValueChange = viewModel::onCurrentChange,
-            label = stringResource(R.string.password_current),
-            tag = AuthTags.PASSWORD_CURRENT,
-            enabled = !state.busy,
-            shown = shown,
+        Checkbox(
+            checked = shown,
+            onCheckedChange = null,
+            modifier = Modifier.padding(horizontal = 8.dp),
         )
-        PasswordField(
-            value = state.new,
-            onValueChange = viewModel::onNewChange,
-            label = stringResource(R.string.password_new),
-            tag = AuthTags.PASSWORD_NEW,
-            enabled = !state.busy,
-            shown = shown,
-        )
-        PasswordField(
-            value = state.confirm,
-            onValueChange = viewModel::onConfirmChange,
-            label = stringResource(R.string.password_confirm),
-            tag = AuthTags.PASSWORD_CONFIRM,
-            enabled = !state.busy,
-            shown = shown,
-        )
-        Row(
-            Modifier.fillMaxWidth()
-                .heightIn(min = 48.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .toggleable(value = shown, role = Role.Checkbox, onValueChange = { shown = it }),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-          Checkbox(
-              checked = shown,
-              onCheckedChange = null,
-              colors =
-                  CheckboxDefaults.colors(
-                      checkedColor = p.primary,
-                      uncheckedColor = p.muted,
-                  ),
-              modifier = Modifier.padding(horizontal = 8.dp),
-          )
-          Text(stringResource(R.string.password_show_all), color = p.text, fontSize = 14.sp)
-        }
-        PasswordRules(rules)
-        AuthError(state.error)
-        SadadButton(
-            text = stringResource(R.string.password_save),
-            onClick = viewModel::change,
-            enabled = !state.busy && ready,
-            modifier = Modifier.fillMaxWidth().testTag(AuthTags.PASSWORD_SAVE),
-        )
+        Text(stringResource(R.string.password_show_all), color = scheme.onSurface, fontSize = 14.sp)
       }
+      PasswordRules(rules)
+      AuthError(state.error)
+      SadadButton(
+          text = stringResource(R.string.password_save),
+          onClick = viewModel::change,
+          enabled = !state.busy && ready,
+          modifier = Modifier.fillMaxWidth().testTag(AuthTags.PASSWORD_SAVE),
+      )
     }
   }
 }
 
-/** Each rule ticks green the moment it holds, and says «متحقق» or «غير متحقق» aloud. */
+/** Each rule ticks `primary` the moment it holds, and says «متحقق» or «غير متحقق» aloud. */
 @Composable
 private fun PasswordRules(rules: List<Pair<String, Boolean>>) {
-  val p = sadadPalette
+  val scheme = MaterialTheme.colorScheme
   val heading = stringResource(R.string.password_rules)
   val met = stringResource(R.string.password_rule_met)
   val unmet = stringResource(R.string.password_rule_unmet)
   Column(
       Modifier.fillMaxWidth()
-          .background(p.bg, RoundedCornerShape(12.dp))
+          .background(scheme.surfaceContainer, CardDefaults.shape)
           .padding(horizontal = 16.dp, vertical = 12.dp)
           .semantics { contentDescription = heading },
       verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -300,7 +291,7 @@ private fun PasswordRules(rules: List<Pair<String, Boolean>>) {
     rules.forEach { (label, ok) ->
       val ink by
           animateColorAsState(
-              if (ok) (if (p.isDark) p.accent else p.primary) else p.muted,
+              if (ok) (scheme.primary) else scheme.onSurfaceVariant,
               tween(200),
               label = "rule",
           )
@@ -324,6 +315,7 @@ private fun PasswordRules(rules: List<Pair<String, Boolean>>) {
 }
 
 /** The Approval board: step 2 of 2, the three activation steps, then details or the re-check. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun AwaitingApprovalScreen(
     modifier: Modifier = Modifier,
@@ -335,50 +327,44 @@ fun AwaitingApprovalScreen(
   val state by viewModel.state.collectAsStateWithLifecycle()
   AuthDestination(state.destination, onNavigate)
   if (state.destination != null || state.loading) return
-  val p = sadadPalette
+  val scheme = MaterialTheme.colorScheme
 
   Column(modifier.fillMaxSize().padding(start = 16.dp, end = 16.dp, top = 40.dp, bottom = 28.dp)) {
     Column(
         Modifier.weight(1f).verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-      Appear {
-        StepIntro(
-            eyebrow = stringResource(R.string.approval_step),
-            title = stringResource(R.string.title_awaiting_approval),
-            subtitle = stringResource(R.string.approval_subtitle),
-        )
-      }
-      Appear(delayMillis = 80) {
-        ApprovalSteps(
-            needsDetails = state.needsDetails,
-            ownerSub = state.statusText ?: stringResource(R.string.approval_step_owner_sub),
-        )
-      }
+      StepIntro(
+          eyebrow = stringResource(R.string.approval_step),
+          title = stringResource(R.string.title_awaiting_approval),
+          subtitle = stringResource(R.string.approval_subtitle),
+      )
+      ApprovalSteps(
+          needsDetails = state.needsDetails,
+          ownerSub = state.statusText ?: stringResource(R.string.approval_step_owner_sub),
+      )
       if (state.needsDetails) {
-        Appear(delayMillis = 160) {
-          Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            SadadField(
-                label = stringResource(R.string.approval_staff_name),
-                value = state.staffName,
-                onValueChange = viewModel::onStaffNameChange,
-                enabled = !state.busy,
-                fieldModifier = Modifier.testTag(AuthTags.STAFF_NAME),
-            )
-            SadadField(
-                label = stringResource(R.string.approval_device_label),
-                value = state.deviceLabel,
-                onValueChange = viewModel::onDeviceLabelChange,
-                enabled = !state.busy,
-                fieldModifier = Modifier.testTag(AuthTags.DEVICE_LABEL),
-            )
-            Text(
-                stringResource(R.string.approval_details_hint),
-                color = p.muted,
-                fontSize = 12.sp,
-                lineHeight = 18.sp,
-            )
-          }
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+          SadadField(
+              label = stringResource(R.string.approval_staff_name),
+              value = state.staffName,
+              onValueChange = viewModel::onStaffNameChange,
+              enabled = !state.busy,
+              fieldModifier = Modifier.testTag(AuthTags.STAFF_NAME),
+          )
+          SadadField(
+              label = stringResource(R.string.approval_device_label),
+              value = state.deviceLabel,
+              onValueChange = viewModel::onDeviceLabelChange,
+              enabled = !state.busy,
+              fieldModifier = Modifier.testTag(AuthTags.DEVICE_LABEL),
+          )
+          Text(
+              stringResource(R.string.approval_details_hint),
+              color = scheme.onSurfaceVariant,
+              fontSize = 12.sp,
+              lineHeight = 18.sp,
+          )
         }
       }
       AuthError(state.error, TextAlign.Center)
@@ -389,11 +375,7 @@ fun AwaitingApprovalScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
       AnimatedVisibility(state.busy, enter = fadeIn(), exit = fadeOut()) {
-        CircularProgressIndicator(
-            color = if (p.isDark) p.accent else p.primary,
-            strokeWidth = 4.dp,
-            modifier = Modifier.size(28.dp),
-        )
+        LoadingIndicator()
       }
       if (state.needsDetails) {
         SadadButton(
@@ -414,56 +396,51 @@ fun AwaitingApprovalScreen(
   }
 }
 
-/** The numbered steps card: done steps filled green, the current one ringed in amber. */
+/** The numbered steps card: done steps filled `primary`, the current one ringed in `secondary`. */
 @Composable
 private fun ApprovalSteps(needsDetails: Boolean, ownerSub: String) {
-  val p = sadadPalette
+  val scheme = MaterialTheme.colorScheme
   val description = stringResource(R.string.approval_steps)
-  Column(
-      Modifier.fillMaxWidth()
-          .background(p.card, RoundedCornerShape(12.dp))
-          .border(1.dp, p.line, RoundedCornerShape(12.dp))
-          .padding(16.dp)
-          .semantics { contentDescription = description },
-  ) {
-    StepRow(
-        label = stringResource(R.string.approval_step_signed_in),
-        sub = null,
-        done = true,
-        current = false,
-        line = true,
-    )
-    StepRow(
-        label = stringResource(R.string.approval_step_registered),
-        sub =
-            stringResource(
-                if (needsDetails) R.string.approval_step_details_sub
-                else R.string.approval_step_registered_sub
-            ),
-        done = !needsDetails,
-        current = needsDetails,
-        line = true,
-    )
-    StepRow(
-        label = stringResource(R.string.approval_step_owner),
-        sub = ownerSub,
-        done = false,
-        current = !needsDetails,
-        line = false,
-    )
+  OutlinedCard(Modifier.fillMaxWidth()) {
+    Column(Modifier.padding(16.dp).semantics { contentDescription = description }) {
+      StepRow(
+          label = stringResource(R.string.approval_step_signed_in),
+          sub = null,
+          done = true,
+          current = false,
+          line = true,
+      )
+      StepRow(
+          label = stringResource(R.string.approval_step_registered),
+          sub =
+              stringResource(
+                  if (needsDetails) R.string.approval_step_details_sub
+                  else R.string.approval_step_registered_sub
+              ),
+          done = !needsDetails,
+          current = needsDetails,
+          line = true,
+      )
+      StepRow(
+          label = stringResource(R.string.approval_step_owner),
+          sub = ownerSub,
+          done = false,
+          current = !needsDetails,
+          line = false,
+      )
+    }
   }
 }
 
 @Composable
 private fun StepRow(label: String, sub: String?, done: Boolean, current: Boolean, line: Boolean) {
-  val p = sadadPalette
-  val green = if (p.isDark) p.accent else p.primary
+  val scheme = MaterialTheme.colorScheme
   val ring by
       animateColorAsState(
           when {
-            done -> green
-            current -> p.credit
-            else -> p.line
+            done -> scheme.primary
+            current -> scheme.secondary
+            else -> scheme.outlineVariant
           },
           tween(300),
           label = "stepRing",
@@ -472,7 +449,7 @@ private fun StepRow(label: String, sub: String?, done: Boolean, current: Boolean
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
       Box(
           Modifier.size(28.dp)
-              .background(if (done) green else p.card, CircleShape)
+              .background(if (done) scheme.primary else scheme.surfaceContainerLowest, CircleShape)
               .border(2.dp, ring, CircleShape),
           contentAlignment = Alignment.Center,
       ) {
@@ -480,20 +457,21 @@ private fun StepRow(label: String, sub: String?, done: Boolean, current: Boolean
           Icon(
               painterResource(R.drawable.ic_check),
               null,
-              tint = if (p.isDark) p.bg else androidx.compose.ui.graphics.Color.White,
+              tint = scheme.onPrimary,
               modifier = Modifier.size(16.dp),
           )
         }
       }
-      if (line) Box(Modifier.width(2.dp).height(28.dp).background(p.line))
+      if (line) Box(Modifier.width(2.dp).height(28.dp).background(scheme.outlineVariant))
     }
     Column(Modifier.padding(top = 4.dp, bottom = 12.dp)) {
       Text(
           label,
-          color = if (done || current) p.text else p.muted,
+          color = if (done || current) scheme.onSurface else scheme.onSurfaceVariant,
           style = MaterialTheme.typography.titleSmall,
       )
-      if (sub != null) Text(sub, color = p.muted, fontSize = 12.sp, lineHeight = 18.sp)
+      if (sub != null)
+          Text(sub, color = scheme.onSurfaceVariant, fontSize = 12.sp, lineHeight = 18.sp)
     }
   }
 }
@@ -503,19 +481,19 @@ private fun AuthDestination(destination: Any?, onNavigate: (Any) -> Unit) {
   LaunchedEffect(destination) { destination?.let(onNavigate) }
 }
 
-/** The refusal under the fields, in the debt red on its soft ground. */
+/** The refusal under the fields, on `errorContainer`. */
 @Composable
 private fun AuthError(text: String?, textAlign: TextAlign? = null) {
-  val p = sadadPalette
+  val scheme = MaterialTheme.colorScheme
   AnimatedVisibility(text != null, enter = fadeIn(tween(200)), exit = fadeOut(tween(150))) {
     Text(
         text = text.orEmpty(),
-        color = p.owes,
+        color = scheme.onErrorContainer,
         style = MaterialTheme.typography.bodyMedium,
         textAlign = textAlign,
         modifier =
             Modifier.fillMaxWidth()
-                .background(p.owesSoft, RoundedCornerShape(12.dp))
+                .background(scheme.errorContainer, CardDefaults.shape)
                 .padding(horizontal = 16.dp, vertical = 12.dp),
     )
   }
@@ -529,7 +507,7 @@ private fun EyeToggle(shown: Boolean, onToggle: () -> Unit) {
         painterResource(if (shown) R.drawable.ic_eye_off else R.drawable.ic_eye),
         contentDescription =
             stringResource(if (shown) R.string.password_hide else R.string.password_show),
-        tint = sadadPalette.muted,
+        tint = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.size(24.dp),
     )
   }
