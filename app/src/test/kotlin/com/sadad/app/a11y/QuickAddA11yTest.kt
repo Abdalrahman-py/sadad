@@ -17,6 +17,7 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -142,6 +143,9 @@ class QuickAddA11yTest {
     }
 
     // The next customer: a blank entry, its search ready to type in.
+    compose.waitUntil(5_000) {
+      compose.onAllNodesWithTag(QuickAddTags.SEARCH).fetchSemanticsNodes().isNotEmpty()
+    }
     compose.onNodeWithTag(QuickAddTags.SEARCH).assertIsFocused()
     compose.onNodeWithTag(UNDO_RING_TAG).assertExists()
     compose.assertAccessible(hasText("تراجع"))
