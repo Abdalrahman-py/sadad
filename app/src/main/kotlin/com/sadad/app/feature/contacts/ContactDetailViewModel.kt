@@ -99,10 +99,12 @@ data class ContactDetailState(
     val confirmDelete: Boolean = false,
     /** «حذف المسودة» waits for its confirm dialog. */
     val confirmDiscard: Boolean = false,
-    /** The row whose delete dialogs are open. */
+    /** The row whose delete dialog is open. */
     val deleting: ContactMovement? = null,
-    /** The first dialog was accepted: the second, final one is showing. */
-    val deleteFinal: Boolean = false,
+    /**
+     * The kind of the row whose delete waits in its undo window; nothing is queued until it ends.
+     */
+    val undoMovement: MovementKind? = null,
     /** The Contact waiting in the undo banner; nothing is queued until the banner expires. */
     val undoName: String? = null,
     val error: String? = null,
@@ -149,7 +151,8 @@ class ContactDetailViewModel(
       val confirmDelete: Boolean = false,
       val confirmDiscard: Boolean = false,
       val deleting: String? = null,
-      val deleteFinal: Boolean = false,
+      val undoMovement: String? = null,
+      val undoMovementKind: MovementKind? = null,
       val submittingDelete: String? = null,
       val undoName: String? = null,
       val error: String? = null,
@@ -161,6 +164,7 @@ class ContactDetailViewModel(
   val state: StateFlow<ContactDetailState> = mutable.asStateFlow()
 
   private var undoJob: Job? = null
+  private var undoMovementJob: Job? = null
 
   @Volatile private var currentView: LedgerView? = null
 
@@ -290,24 +294,47 @@ class ContactDetailViewModel(
   fun askDeleteMovement(movementId: String) = dialogs.update {
     if (
         it.submittingDelete == null &&
+            it.undoMovement == null &&
             mutable.value.movements.any { row -> row.id == movementId && row.canDelete }
     ) {
-      it.copy(deleting = movementId, deleteFinal = false)
+      it.copy(deleting = movementId)
     } else it
   }
 
-  fun dismissDeleteMovement() = dialogs.update { it.copy(deleting = null, deleteFinal = false) }
+  fun dismissDeleteMovement() = dialogs.update { it.copy(deleting = null) }
 
-  /** The first accept only opens the final dialog; the second one deletes. */
+  /** The confirm opens the undo window; the delete is queued only when it ends. */
   fun confirmDeleteMovement() {
-    val current = dialogs.value
-    val movementId = current.deleting ?: return
-    if (current.deleteFinal) {
-      dismissDeleteMovement()
-      deleteMovement(movementId)
-    } else {
-      dialogs.update { it.copy(deleteFinal = true) }
+    val movementId = dialogs.value.deleting ?: return
+    val movement = mutable.value.movements.firstOrNull { it.id == movementId }
+    dismissDeleteMovement()
+    if (movement == null || !movement.canDelete) return
+    // Said now, not after the window: an Undo for a delete that cannot be sent would mislead.
+    if (source.open()?.isOnline() != true) {
+      reportError(appContext.getString(R.string.contacts_delete_entry_offline))
+      return
     }
+    dialogs.update { it.copy(undoMovement = movementId, undoMovementKind = movement.kind) }
+    undoMovementJob?.cancel()
+    undoMovementJob = undoScope.launch {
+      delay(undoWindowMs)
+      commitMovementDelete()
+    }
+  }
+
+  fun undoMovementDelete() {
+    undoMovementJob?.cancel()
+    undoMovementJob = null
+    dialogs.update { it.copy(undoMovement = null, undoMovementKind = null) }
+  }
+
+  /** The undo window ended: queue the delete now. */
+  fun commitMovementDelete() {
+    undoMovementJob?.cancel()
+    undoMovementJob = null
+    val movementId = dialogs.value.undoMovement ?: return
+    dialogs.update { it.copy(undoMovement = null, undoMovementKind = null) }
+    deleteMovement(movementId)
   }
 
   /**
@@ -535,7 +562,7 @@ class ContactDetailViewModel(
         timeline = timeline,
         isSupplier = payable > Cents.ZERO || ordered.any { it.direction == Direction.PAYABLE },
         deleting = ordered.firstOrNull { it.id == dialogs.deleting && it.canDelete },
-        deleteFinal = dialogs.deleteFinal,
+        undoMovement = dialogs.undoMovementKind,
         newestFirst = dialogs.newestFirst,
         canRegisterPayments = allowedPayments,
         canDeleteContacts = allowedDelete,
