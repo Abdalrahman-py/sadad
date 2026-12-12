@@ -11,20 +11,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
-import com.sadad.app.ui.theme.sadadPalette
 
-/** A name's initials on `soft`, 40dp; decorative, the row beside it says the name. */
+/** A name's initials on `surfaceContainerHighest`, 40dp; decorative, the row beside it says the name. */
 @Composable
 fun Avatar(name: String, modifier: Modifier = Modifier) {
   val initials = name.trim().split(Regex("\\s+")).take(2).mapNotNull { it.firstOrNull() }
   Box(
       modifier =
-          modifier.size(40.dp).background(sadadPalette.soft, CircleShape).clearAndSetSemantics {},
+          modifier.size(40.dp).background(MaterialTheme.colorScheme.surfaceContainerHighest, CircleShape).clearAndSetSemantics {},
       contentAlignment = Alignment.Center,
   ) {
     Text(
         initials.joinToString(""),
-        color = sadadPalette.muted,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
         style = MaterialTheme.typography.labelLarge,
     )
   }

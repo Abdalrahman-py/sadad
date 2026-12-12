@@ -224,7 +224,6 @@ fun PasswordChangeScreen(
     }
     Appear(delayMillis = 80) {
       SadadPanel(
-          shadow = false,
           contentPadding = androidx.compose.foundation.layout.PaddingValues(20.dp),
       ) {
         PasswordField(

@@ -33,7 +33,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -47,7 +46,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -56,7 +54,6 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.text
 import androidx.compose.ui.text.AnnotatedString
@@ -65,7 +62,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.sadad.app.R
 import com.sadad.app.ui.theme.sadadBrand
-import com.sadad.app.ui.theme.sadadPalette
 
 /*
  * The Java app's view helpers (`NativeScreens.java`, tag `pre-kotlin-app-2026-10`) as composables:
@@ -73,11 +69,12 @@ import com.sadad.app.ui.theme.sadadPalette
  * Material parts, so the look stays the one the shop owners know.
  */
 
-// The radii: 12 for buttons and fields, 16 for blocks, 24 for panels.
+// Fields keep 12dp corners.
 private val FieldShape = RoundedCornerShape(12.dp)
 
-/** The page ground: flat `bg`. */
-@Composable fun Modifier.sadadPageBackground(): Modifier = background(sadadPalette.bg)
+/** The page ground: flat `background`. */
+@Composable
+fun Modifier.sadadPageBackground(): Modifier = background(MaterialTheme.colorScheme.background)
 
 /** The 1dp [color] line along a bar's top edge, where the bar meets the page. */
 fun Modifier.topHairline(color: Color): Modifier = drawBehind {
@@ -91,18 +88,12 @@ fun SadadLogo(size: Dp, dark: Boolean, modifier: Modifier = Modifier) {
       painter = painterResource(if (dark) R.drawable.sadad_logo_dark else R.drawable.sadad_logo),
       contentDescription = stringResource(R.string.brand_logo),
       modifier =
-          modifier.size(size).clip(RoundedCornerShape(size * 0.095f)).background(sadadPalette.bg),
+          modifier.size(size).clip(RoundedCornerShape(size * 0.095f)).background(MaterialTheme.colorScheme.background),
   )
 }
 
 /**
- * The one corner every button keeps: material3 1.4 buttons default to a full pill, which no theme
- * shape reaches.
- */
-val SadadButtonShape: Shape = RoundedCornerShape(12.dp)
-
-/**
- * A full-width button as the boards draw it: 52dp tall, 12dp corners, `labelLarge`, on the stock M3
+ * A full-width button as the boards draw it: 52dp tall, the stock pill, `labelLarge`, on the stock M3
  * button of its [style]. Disabled it turns `surfaceContainerHighest` with `onSurfaceVariant` text,
  * never a faded primary. The press feedback is M3's ripple and state layer.
  */
@@ -142,7 +133,6 @@ fun SadadButton(
           onClick = onClick,
           modifier = sized,
           enabled = enabled,
-          shape = SadadButtonShape,
           colors =
               ButtonDefaults.buttonColors(
                   containerColor = if (danger) c.error else c.primary,
@@ -159,8 +149,7 @@ fun SadadButton(
             onClick = onClick,
             modifier = sized,
             enabled = enabled,
-            shape = SadadButtonShape,
-            colors =
+              colors =
                 ButtonDefaults.filledTonalButtonColors(
                     // `surface` of the palette in both themes.
                     containerColor = c.surfaceVariant,
@@ -176,8 +165,7 @@ fun SadadButton(
             onClick = onClick,
             modifier = sized,
             enabled = enabled,
-            shape = SadadButtonShape,
-            colors =
+              colors =
                 ButtonDefaults.outlinedButtonColors(
                     containerColor = c.surfaceContainerLowest,
                     contentColor = link,
@@ -194,8 +182,7 @@ fun SadadButton(
             onClick = onClick,
             modifier = sized,
             enabled = enabled,
-            shape = SadadButtonShape,
-            colors =
+              colors =
                 ButtonDefaults.textButtonColors(contentColor = link, disabledContentColor = offInk),
             contentPadding = padding,
             content = content,
@@ -429,7 +416,7 @@ fun SadadPageHeading(
     onBack: (() -> Unit)? = null,
     titleModifier: Modifier = Modifier,
 ) {
-  val p = sadadPalette
+  val scheme = MaterialTheme.colorScheme
   Column(modifier.fillMaxWidth().padding(top = 8.dp)) {
     Row(verticalAlignment = Alignment.CenterVertically) {
       if (onBack != null) {
@@ -445,7 +432,7 @@ fun SadadPageHeading(
           Icon(
               painterResource(R.drawable.ic_back),
               contentDescription = null,
-              tint = p.text,
+              tint = scheme.onSurface,
               modifier = Modifier.size(24.dp),
           )
         }
@@ -454,7 +441,7 @@ fun SadadPageHeading(
       Text(
           title,
           style = MaterialTheme.typography.headlineSmall,
-          color = p.text,
+          color = scheme.onSurface,
           modifier = titleModifier.weight(1f).semantics { heading() },
       )
     }
@@ -462,42 +449,9 @@ fun SadadPageHeading(
       Text(
           subtitle,
           style = MaterialTheme.typography.bodyMedium,
-          color = p.muted,
+          color = scheme.onSurfaceVariant,
           modifier = Modifier.padding(top = 4.dp, bottom = 16.dp),
       )
     } else Spacer(Modifier.height(12.dp))
-  }
-}
-
-/**
- * Equal-width filter buttons; the chosen one is `primary` with white text, as the contact chips.
- */
-@Composable
-fun <T> SadadSegments(
-    options: List<Pair<T, String>>,
-    selected: T,
-    onSelect: (T) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-  val p = sadadPalette
-  Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-    options.forEach { (value, label) ->
-      val chosen = value == selected
-      Surface(
-          onClick = { onSelect(value) },
-          shape = SadadButtonShape,
-          color = if (chosen) p.primary else p.surface,
-          contentColor = if (chosen) Color.White else p.muted,
-          border = if (chosen) null else BorderStroke(1.dp, p.line),
-          modifier =
-              Modifier.weight(1f).defaultMinSize(minHeight = 48.dp).semantics {
-                this.selected = chosen
-              },
-      ) {
-        Box(Modifier.padding(horizontal = 8.dp, vertical = 12.dp), Alignment.Center) {
-          Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1)
-        }
-      }
-    }
   }
 }
