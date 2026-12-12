@@ -69,7 +69,6 @@ import com.sadad.app.requireGraph
 import com.sadad.app.ui.components.ConfirmDialog
 import com.sadad.app.ui.components.SadadButton
 import com.sadad.app.ui.components.SadadButtonStyle
-import com.sadad.app.ui.components.ScreenHeader
 import com.sadad.app.ui.theme.sadadPalette
 import java.io.ByteArrayOutputStream
 import kotlinx.coroutines.Dispatchers
@@ -93,7 +92,6 @@ private enum class OriginUse {
 
 @Composable
 fun RecoveryScreen(
-    onBack: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: RecoveryViewModel = recoveryViewModel(),
 ) {
@@ -152,7 +150,6 @@ fun RecoveryScreen(
   }
 
   Column(modifier.fillMaxSize()) {
-    ScreenHeader(stringResource(R.string.title_recovery), onBack = onBack)
     RecoveryContent(
         status = state.status,
         message = state.message,

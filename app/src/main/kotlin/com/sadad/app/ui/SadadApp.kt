@@ -1,23 +1,22 @@
 package com.sadad.app.ui
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.indication
-import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.animation.AnimatedContentTransitionScope.SlideDirection
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.union
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
@@ -27,31 +26,31 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.ripple
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.TopAppBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavDestination
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavDestination.Companion.hierarchy
@@ -235,9 +234,9 @@ fun SadadApp(
                 onOpenUpdates = { navController.navigate(AppUpdate) { launchSingleTop = true } },
             )
           }
-          composable<Notifications> { NotificationsScreen(onBack = back) }
-          composable<Trash> { TrashScreen(onBack = back) }
-          composable<Recovery> { RecoveryScreen(onBack = back) }
+          composable<Notifications> { NotificationsScreen() }
+          composable<Trash> { TrashScreen() }
+          composable<Recovery> { RecoveryScreen() }
           if (BuildConfig.SELF_UPDATE) composable<AppUpdate> { AppUpdateScreen(onBack = back) }
         }
         // Only on the home tab: a release never interrupts someone in the middle of an entry.
@@ -286,11 +285,13 @@ private fun UpdatePrompt(onOpen: () -> Unit) {
 }
 
 /**
- * The bars and the padded content area every destination lives in. The four tabs share one top bar
- * (their title, their actions, the bell); other pages draw their own header. Edge-to-edge is on, so
- * the Scaffold hands the system-bar insets to the content as padding; no screen handles them
- * itself. The one snackbar host sits above the bottom bar. `internal` so the shell and inset tests
- * can render real or stub destinations in the real shell.
+ * The bars and the padded content area every destination lives in. One stock top bar: a tab's
+ * title, its actions and the bell on the four tabs, a title and back on the pushed pages listed in
+ * [pushedTitle]; the rest still draw their own header. Edge-to-edge is on, so the Scaffold hands
+ * the system-bar and keyboard insets to the content as padding; no screen handles them itself. The
+ * one snackbar host sits above the bottom bar and the keyboard, and the screen transitions are set
+ * here once. `internal` so the shell and inset tests can render real or stub destinations in the
+ * real shell.
  */
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
@@ -300,7 +301,8 @@ internal fun SadadShell(
     syncDot: SyncDot,
     destinations: NavGraphBuilder.() -> Unit,
 ) {
-  val destination = navController.currentBackStackEntryAsState().value?.destination
+  val entry = navController.currentBackStackEntryAsState().value
+  val destination = entry?.destination
   val fromStore = navController.previousBackStackEntry?.destination?.hasRoute<Store>() == true
   // The keyboard covers the bottom bar, so it hides while the keyboard is visible.
   val showNavigation =
@@ -309,11 +311,19 @@ internal fun SadadShell(
           (!destination.isAny(AUTH_GATES) ||
               (fromStore && !destination.hasRoute<AwaitingApproval>()))
   val storeName by rememberStoreName()
-  val title =
+  val tabTitle =
       tabTitle(destination)?.let { res ->
         if (res == R.string.home_default_store) storeName.ifBlank { stringResource(res) }
         else stringResource(res)
       }
+  val pushedTitle =
+      pushedTitle(destination, navController.previousBackStackEntry != null)?.let {
+        stringResource(it)
+      }
+  // Each page starts with the bar at rest, not tinted by the last page's scroll.
+  val barState = remember(entry?.id) { TopAppBarState(-Float.MAX_VALUE, 0f, 0f) }
+  val barScroll = TopAppBarDefaults.pinnedScrollBehavior(barState)
+  val motion = MaterialTheme.motionScheme
   val snackbar = rememberAppSnackbar()
   val actions = remember { TopBarActionsHolder() }
   CompositionLocalProvider(
@@ -321,35 +331,74 @@ internal fun SadadShell(
       LocalTopBarActions provides actions,
   ) {
     Scaffold(
-        modifier = Modifier.sadadPageBackground(),
+        modifier = Modifier.nestedScroll(barScroll.nestedScrollConnection).sadadPageBackground(),
         containerColor = Color.Transparent,
         contentColor = sadadPalette.text,
         topBar = {
+          val title = tabTitle ?: pushedTitle
           if (title != null) {
             AppTopBar(
                 title = title,
                 onOpenNotifications = {
                   navController.navigate(Notifications) { launchSingleTop = true }
                 },
+                onBack = if (tabTitle == null) ({ navController.navigateUp() }) else null,
+                scrollBehavior = barScroll,
                 actions = { actions.content?.invoke(this) },
             )
           }
         },
         bottomBar = { if (showNavigation) SadadBottomBar(navController, syncDot) },
         snackbarHost = { SnackbarHost(snackbar.host) },
+        // The keyboard hides the bottom bar, so the snackbar and the content clear the keyboard.
+        contentWindowInsets = ScaffoldDefaults.contentWindowInsets.union(WindowInsets.ime),
     ) { insets ->
       NavHost(
           navController = navController,
           startDestination = startDestination,
-          // Consumed, so a destination with its own Scaffold does not add the bar insets again.
-          // imePadding after consume adds only the keyboard part the bar insets have not covered,
-          // so every destination clears the keyboard without handling it itself.
-          modifier = Modifier.padding(insets).consumeWindowInsets(insets).imePadding(),
+          // Consumed, so a destination with its own Scaffold does not add the bar or keyboard
+          // insets again; every destination clears the keyboard without handling it itself.
+          modifier = Modifier.padding(insets).consumeWindowInsets(insets),
+          // A pushed page fades in with a short slide from inline-end (the left in RTL) over the
+          // old page fading out; back is the exact reverse, and predictive back scrubs it.
+          enterTransition = {
+            if (isTabSwitch()) fadeIn(tween(TAB_FADE_IN_MS, delayMillis = TAB_FADE_OUT_MS))
+            else
+                fadeIn(motion.fastEffectsSpec()) +
+                    slideIntoContainer(SlideDirection.Start, motion.fastSpatialSpec()) { it / 10 }
+          },
+          exitTransition = {
+            if (isTabSwitch()) fadeOut(tween(TAB_FADE_OUT_MS))
+            else fadeOut(motion.fastEffectsSpec())
+          },
+          popEnterTransition = {
+            if (isTabSwitch()) fadeIn(tween(TAB_FADE_IN_MS, delayMillis = TAB_FADE_OUT_MS))
+            else fadeIn(motion.fastEffectsSpec())
+          },
+          popExitTransition = {
+            if (isTabSwitch()) fadeOut(tween(TAB_FADE_OUT_MS))
+            else
+                fadeOut(motion.fastEffectsSpec()) +
+                    slideOutOfContainer(SlideDirection.End, motion.fastSpatialSpec()) { it / 10 }
+          },
           builder = destinations,
       )
     }
   }
 }
+
+/**
+ * Tabs are siblings: one tab's page to another's fades through (~150 ms), with no slide. shortcut:
+ * a tab whose saved subpage is restored (People back to a contact) slides instead; tell them apart
+ * through navigateTab if that ever looks wrong.
+ */
+private fun AnimatedContentTransitionScope<NavBackStackEntry>.isTabSwitch() =
+    initialState.destination.isAny(TAB_ROOTS) && targetState.destination.isAny(TAB_ROOTS)
+
+private val TAB_ROOTS = listOf(Home::class, People::class, Activity::class, Store::class)
+
+private const val TAB_FADE_OUT_MS = 50
+private const val TAB_FADE_IN_MS = 100
 
 /** Entry gates hide navigation; account pages opened from Store remain inside the store flow. */
 private val AUTH_GATES = listOf(Login::class, PasswordChange::class, AwaitingApproval::class)
@@ -371,9 +420,7 @@ private fun rememberStoreName(): State<String> {
       .collectAsStateWithLifecycle("")
 }
 
-/**
- * The title the shared bar shows on a tab's own page; null off the four tabs, where no bar shows.
- */
+/** The title the bar shows on a tab's own page, beside the bell; null off the four tabs. */
 private fun tabTitle(destination: NavDestination?): Int? =
     when {
       // Home carries the open store's name; this is its fallback before a name is saved.
@@ -381,6 +428,21 @@ private fun tabTitle(destination: NavDestination?): Int? =
       destination.isAny(listOf(People::class)) -> R.string.people_title
       destination.isAny(listOf(Activity::class)) -> R.string.title_history
       destination.isAny(listOf(Store::class)) -> R.string.nav_store
+      else -> null
+    }
+
+/**
+ * The title the bar shows, with back, on a pushed page. Null on pages that still draw their own
+ * header (contact, form, picker, Quick Add) and on the entry gates. Login has a bar only when a
+ * store is being added from المتجر, with a page to go back to.
+ */
+private fun pushedTitle(destination: NavDestination?, hasPrevious: Boolean): Int? =
+    when {
+      destination.isAny(listOf(Notifications::class)) -> R.string.reminders_title
+      destination.isAny(listOf(Trash::class)) -> R.string.title_trash
+      destination.isAny(listOf(Recovery::class)) -> R.string.title_recovery
+      destination.isAny(listOf(AppUpdate::class)) -> R.string.updates_title
+      destination.isAny(listOf(Login::class)) && hasPrevious -> R.string.login_add_store
       else -> null
     }
 
@@ -442,11 +504,23 @@ private fun NavHostController.navigateTab(destination: Any) {
 @Composable
 internal fun SadadBottomBar(navController: NavHostController, syncDot: SyncDot) {
   val active = activeTab(navController.currentBackStackEntryAsState().value?.destination)
-  NavigationBar(containerColor = barContainerColor()) {
-    TabItem(R.string.nav_home, R.drawable.ic_home, ScreenTag.NAV_HOME, active == Tab.HOME) {
+  NavigationBar {
+    TabItem(
+        R.string.nav_home,
+        R.drawable.ic_home,
+        R.drawable.ic_home_fill,
+        ScreenTag.NAV_HOME,
+        active == Tab.HOME,
+    ) {
       navController.navigateTab(Home)
     }
-    TabItem(R.string.nav_people, R.drawable.ic_people, ScreenTag.NAV_PEOPLE, active == Tab.PEOPLE) {
+    TabItem(
+        R.string.nav_people,
+        R.drawable.ic_people,
+        R.drawable.ic_people_fill,
+        ScreenTag.NAV_PEOPLE,
+        active == Tab.PEOPLE,
+    ) {
       navController.navigateTab(People())
     }
     RecordItem {
@@ -461,6 +535,7 @@ internal fun SadadBottomBar(navController: NavHostController, syncDot: SyncDot) 
     TabItem(
         R.string.nav_activity,
         R.drawable.ic_activity,
+        R.drawable.ic_activity_fill,
         ScreenTag.NAV_ACTIVITY,
         active == Tab.ACTIVITY,
     ) {
@@ -469,6 +544,7 @@ internal fun SadadBottomBar(navController: NavHostController, syncDot: SyncDot) 
     TabItem(
         R.string.nav_store,
         R.drawable.ic_store,
+        R.drawable.ic_store_fill,
         ScreenTag.NAV_STORE,
         active == Tab.STORE,
         syncDot,
@@ -482,6 +558,7 @@ internal fun SadadBottomBar(navController: NavHostController, syncDot: SyncDot) 
 private fun RowScope.TabItem(
     labelRes: Int,
     iconRes: Int,
+    selectedIconRes: Int,
     tag: String,
     selected: Boolean,
     syncDot: SyncDot = SyncDot.NONE,
@@ -501,7 +578,7 @@ private fun RowScope.TabItem(
       onClick = onClick,
       icon = {
         BadgedBox(badge = { SyncBadge(syncDot) }) {
-          Icon(painterResource(iconRes), null, modifier = Modifier.size(24.dp))
+          Icon(painterResource(if (selected) selectedIconRes else iconRes), null)
         }
       },
       label = { Text(stringResource(labelRes)) },
@@ -535,55 +612,21 @@ private fun SyncBadge(syncDot: SyncDot) {
 private data class BadgeLook(val fill: Color, val ink: Color, val glyph: Int, val tag: String)
 
 /**
- * The raised round «تسجيل»: a debt or a payment, starting from the person. A button, not a tab: it
- * is never selected, and its filled pill sets it apart from the tabs and from any screen's FAB.
+ * «تسجيل»: a debt or a payment, starting from the person. A stock item that opens Quick Add; its
+ * filled icon sets it apart from the tabs, and it is never the selected one.
  */
 @Composable
 private fun RowScope.RecordItem(onClick: () -> Unit) {
   val description = stringResource(R.string.nav_record_description)
-  val c = MaterialTheme.colorScheme
-  // The whole cell takes the tap, but the press shows on the pill, not as a square over the cell.
-  val press = remember { MutableInteractionSource() }
-  Column(
+  NavigationBarItem(
+      selected = false,
+      onClick = onClick,
+      icon = { Icon(painterResource(R.drawable.ic_add_circle_fill), null) },
+      label = { Text(stringResource(R.string.nav_record)) },
       modifier =
-          Modifier.weight(1f)
-              .align(Alignment.CenterVertically)
-              .clickable(
-                  interactionSource = press,
-                  indication = null,
-                  role = Role.Button,
-                  onClick = onClick,
-              )
-              .semantics { contentDescription = description }
-              .testTag(ScreenTag.NAV_RECORD),
-      horizontalAlignment = Alignment.CenterHorizontally,
-      verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
-  ) {
-    Box(
-        modifier =
-            Modifier.size(56.dp, 40.dp)
-                .shadow(2.dp, PILL)
-                .clip(PILL)
-                .background(c.primary)
-                .indication(press, ripple(color = c.onPrimary)),
-        contentAlignment = Alignment.Center,
-    ) {
-      Icon(
-          painterResource(R.drawable.ic_record),
-          null,
-          tint = c.onPrimary,
-          modifier = Modifier.size(28.dp),
-      )
-    }
-    Text(
-        stringResource(R.string.nav_record),
-        color = c.primary,
-        style = MaterialTheme.typography.labelMedium,
-    )
-  }
+          Modifier.semantics { contentDescription = description }.testTag(ScreenTag.NAV_RECORD),
+  )
 }
-
-private val PILL = RoundedCornerShape(percent = 50)
 
 /** The back-stack key the contacts picker stores its [PickedContact] result under. */
 private const val PICKED = "pickedContact"

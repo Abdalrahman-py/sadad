@@ -18,10 +18,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarDuration
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -31,7 +27,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -44,16 +39,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sadad.app.R
 import com.sadad.app.SadadApplication
+import com.sadad.app.ui.LocalAppSnackbar
 import com.sadad.app.ui.components.EmptyState
-import com.sadad.app.ui.components.ScreenHeader
 import com.sadad.app.ui.components.formatShekels
 import com.sadad.app.ui.theme.sadadPalette
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable
-fun NotificationsScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
+fun NotificationsScreen(modifier: Modifier = Modifier) {
   val context = LocalContext.current
   val storeUserId by
       produceState<String?>(null) {
@@ -63,7 +57,7 @@ fun NotificationsScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
       }
   val reminders =
       remember(context.applicationContext) { DueReminders.get(context.applicationContext) }
-  NotificationsScreen(reminders, storeUserId.orEmpty(), modifier, onBack)
+  NotificationsScreen(reminders, storeUserId.orEmpty(), modifier)
 }
 
 /**
@@ -75,71 +69,61 @@ fun NotificationsScreen(
     reminders: DueReminders,
     storeUserId: String,
     modifier: Modifier = Modifier,
-    onBack: (() -> Unit)? = null,
 ) {
   val inbox = remember(reminders, storeUserId) { reminders.inbox(storeUserId) }
   val collected by inbox.collectAsState(initial = emptyList())
   val events = collected.filter { it.storeUserId == storeUserId }
-  val snackbar = remember { SnackbarHostState() }
-  val scope = rememberCoroutineScope()
+  val snackbar = LocalAppSnackbar.current
   val dismissed = stringResource(R.string.reminder_dismissed)
   val undo = stringResource(R.string.reminder_undo)
   val p = sadadPalette
   LaunchedEffect(storeUserId, events.map { it.id }) {
     if (storeUserId.isNotEmpty()) reminders.markAllRead(storeUserId)
   }
-  Scaffold(
-      modifier = modifier,
-      containerColor = Color.Transparent,
-      topBar = { ScreenHeader(stringResource(R.string.reminders_title), onBack = onBack) },
-      snackbarHost = { SnackbarHost(snackbar) },
-  ) { padding ->
-    LazyColumn(
-        Modifier.fillMaxSize().padding(padding),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-      item(key = "head") {
-        Text(
-            stringResource(R.string.reminder_channel),
-            color = p.muted,
-            style = MaterialTheme.typography.titleSmall,
-            modifier = Modifier.semantics { heading() },
+  LazyColumn(
+      modifier.fillMaxSize(),
+      contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
+      verticalArrangement = Arrangement.spacedBy(8.dp),
+  ) {
+    item(key = "head") {
+      Text(
+          stringResource(R.string.reminder_channel),
+          color = p.muted,
+          style = MaterialTheme.typography.titleSmall,
+          modifier = Modifier.semantics { heading() },
+      )
+    }
+    if (events.isEmpty()) {
+      item(key = "empty") {
+        EmptyState(
+            title = stringResource(R.string.reminders_empty),
+            detail = stringResource(R.string.reminders_subtitle),
+            icon = R.drawable.ic_notifications,
+            modifier = Modifier.fillMaxWidth(),
         )
       }
-      if (events.isEmpty()) {
-        item(key = "empty") {
-          EmptyState(
-              title = stringResource(R.string.reminders_empty),
-              detail = stringResource(R.string.reminders_subtitle),
-              icon = R.drawable.ic_notifications,
-              modifier = Modifier.fillMaxWidth(),
-          )
-        }
-      } else {
-        items(events, key = { it.id }) { event ->
-          ReminderRow(
-              event = event,
-              onDone = {
-                scope.launch {
-                  val result =
-                      snackbar.showSnackbar(dismissed, undo, duration = SnackbarDuration.Short)
-                  if (result != SnackbarResult.ActionPerformed) reminders.dismiss(event.id)
-                }
-              },
-              modifier = Modifier.animateItem(),
-          )
-        }
-      }
-      item(key = "foot") {
-        Text(
-            stringResource(R.string.reminders_footnote),
-            color = p.muted,
-            fontSize = 12.sp,
-            lineHeight = 18.sp,
-            modifier = Modifier.padding(top = 12.dp),
+    } else {
+      items(events, key = { it.id }) { event ->
+        ReminderRow(
+            event = event,
+            onDone = {
+              // On the shared host: leaving the page does not lose the dismissal.
+              snackbar?.show(dismissed, undo) {
+                if (it != SnackbarResult.ActionPerformed) reminders.dismiss(event.id)
+              }
+            },
+            modifier = Modifier.animateItem(),
         )
       }
+    }
+    item(key = "foot") {
+      Text(
+          stringResource(R.string.reminders_footnote),
+          color = p.muted,
+          fontSize = 12.sp,
+          lineHeight = 18.sp,
+          modifier = Modifier.padding(top = 12.dp),
+      )
     }
   }
 }

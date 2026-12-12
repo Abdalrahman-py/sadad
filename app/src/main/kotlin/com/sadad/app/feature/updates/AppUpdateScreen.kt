@@ -18,7 +18,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -27,7 +26,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -38,7 +36,6 @@ import com.sadad.app.BuildConfig
 import com.sadad.app.R
 import com.sadad.app.ui.components.SadadButton
 import com.sadad.app.ui.components.SadadButtonStyle
-import com.sadad.app.ui.components.ScreenHeader
 import com.sadad.app.ui.theme.sadadPalette
 import java.util.Locale
 
@@ -65,69 +62,64 @@ fun AppUpdateScreen(onBack: (() -> Unit)? = null, modifier: Modifier = Modifier)
     center.check(force = true)
   }
   val p = sadadPalette
-  Scaffold(
-      modifier = modifier.testTag(UpdateTags.SCREEN),
-      containerColor = Color.Transparent,
-      topBar = { ScreenHeader(stringResource(R.string.updates_title), onBack = onBack) },
-  ) { padding ->
-    Column(
-        Modifier.fillMaxSize()
-            .padding(padding)
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 4.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-      UpdateCard {
+  Column(
+      modifier
+          .testTag(UpdateTags.SCREEN)
+          .fillMaxSize()
+          .verticalScroll(rememberScrollState())
+          .padding(horizontal = 16.dp, vertical = 4.dp),
+      verticalArrangement = Arrangement.spacedBy(16.dp),
+  ) {
+    UpdateCard {
+      Text(
+          stringResource(R.string.updates_installed, BuildConfig.VERSION_NAME),
+          color = p.muted,
+          fontSize = 13.sp,
+          lineHeight = 20.sp,
+      )
+      Text(
+          stringResource(
+              R.string.updates_channel,
+              stringResource(
+                  if (UpdateChannel.current() == UpdateChannel.STABLE) {
+                    R.string.updates_channel_stable
+                  } else {
+                    R.string.updates_channel_team
+                  }
+              ),
+          ),
+          color = p.muted,
+          fontSize = 12.sp,
+          lineHeight = 18.sp,
+      )
+      val manifest = state.manifest
+      if (manifest != null) {
         Text(
-            stringResource(R.string.updates_installed, BuildConfig.VERSION_NAME),
+            stringResource(R.string.updates_new_version, manifest.versionName),
+            color = p.text,
+            style = MaterialTheme.typography.titleMedium,
+        )
+        Text(
+            stringResource(R.string.updates_size, sizeText(manifest.sizeBytes)),
             color = p.muted,
             fontSize = 13.sp,
             lineHeight = 20.sp,
         )
-        Text(
-            stringResource(
-                R.string.updates_channel,
-                stringResource(
-                    if (UpdateChannel.current() == UpdateChannel.STABLE) {
-                      R.string.updates_channel_stable
-                    } else {
-                      R.string.updates_channel_team
-                    }
-                ),
-            ),
-            color = p.muted,
-            fontSize = 12.sp,
-            lineHeight = 18.sp,
-        )
-        val manifest = state.manifest
-        if (manifest != null) {
-          Text(
-              stringResource(R.string.updates_new_version, manifest.versionName),
-              color = p.text,
-              style = MaterialTheme.typography.titleMedium,
-          )
-          Text(
-              stringResource(R.string.updates_size, sizeText(manifest.sizeBytes)),
-              color = p.muted,
-              fontSize = 13.sp,
-              lineHeight = 20.sp,
-          )
-        }
       }
-      val manifest = state.manifest
-      if (manifest != null && manifest.notes.isNotBlank()) {
-        UpdateCard {
-          Text(
-              manifest.notes,
-              color = p.text,
-              fontSize = 14.sp,
-              lineHeight = 22.sp,
-          )
-        }
-      }
-      Status(state)
-      Actions(state, center, context, onBack)
     }
+    val manifest = state.manifest
+    if (manifest != null && manifest.notes.isNotBlank()) {
+      UpdateCard {
+        Text(
+            manifest.notes,
+            color = p.text,
+            fontSize = 14.sp,
+            lineHeight = 22.sp,
+        )
+      }
+    }
+    Status(state)
+    Actions(state, center, context, onBack)
   }
 }
 
