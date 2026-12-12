@@ -6,18 +6,17 @@ import androidx.lifecycle.viewModelScope
 import com.sadad.app.R
 import com.sadad.app.data.ledger.Refusal
 import com.sadad.app.data.ledger.WhatsAppPhone
-import com.sadad.app.data.ledger.paymentGroups
+import com.sadad.app.data.ledger.PaymentMovement
+import com.sadad.app.data.ledger.paymentMovements
 import com.sadad.app.export.MovementKind
 import com.sadad.app.export.StatementExport
 import com.sadad.app.export.StatementHeader
 import com.sadad.ledger.Cents
 import com.sadad.ledger.Commands
 import com.sadad.ledger.DebtOrigin
-import com.sadad.ledger.DebtView
 import com.sadad.ledger.Direction
 import com.sadad.ledger.LedgerView
 import com.sadad.ledger.PaymentMethod
-import com.sadad.ledger.PaymentView
 import java.time.Instant
 import java.time.YearMonth
 import java.time.ZoneId
@@ -390,38 +389,30 @@ class ContactDetailViewModel(
         }
   }
 
-  /** One row per saved payment, including its allocations and any excess kept as credit. */
-  private fun paymentRows(
-      groups: Collection<List<PaymentView>>,
-      credits: Map<Instant, DebtView>,
-      debts: Map<String, DebtView>,
+  /** One row per Payment: its parts and any credit it left. */
+  private fun paymentRow(
+      payment: PaymentMovement,
       allowedPayments: Boolean,
       allowedRecords: Boolean,
-  ): List<ContactMovement> = groups.map { parts ->
-    val first = parts.first()
-    val credit =
-        credits[first.createdAt]?.takeIf {
-          debts.getValue(first.debtId).direction == Direction.RECEIVABLE &&
-              it.createdBy == first.createdBy
-        }
-    val settled = parts.fold(Cents.ZERO) { total, part -> total + part.amount }
-    val pending = parts.any { it.pending } || credit?.pending == true
+  ): ContactMovement {
+    val credit = payment.credit
     // An offset, or a correction, out of the credit means the delete belongs to a later step.
     val spent = credit != null && credit.remaining < credit.amount
-    ContactMovement(
-        id = first.id,
+    return ContactMovement(
+        id = payment.id,
         kind = MovementKind.PAYMENT,
-        direction = debts.getValue(first.debtId).direction,
-        amount = settled + (credit?.amount ?: Cents.ZERO),
-        method = first.method,
-        note = first.note,
-        createdAt = first.createdAt,
-        pending = pending,
-        parts = parts.map { it.id },
+        direction = payment.direction,
+        amount = payment.amount,
+        method = payment.method,
+        note = payment.note,
+        createdAt = payment.createdAt,
+        pending = payment.pending,
+        parts = payment.parts.map { it.id },
         creditDebtId = credit?.id,
-        settled = settled.takeIf { credit != null },
+        settled = payment.settled.takeIf { credit != null },
         credit = credit?.amount,
-        canDelete = allowedPayments && (credit == null || allowedRecords) && !pending && !spent,
+        canDelete =
+            allowedPayments && (credit == null || allowedRecords) && !payment.pending && !spent,
         blockedReason =
             if (spent) appContext.getString(R.string.contacts_delete_credit_used) else null,
     )
@@ -458,41 +449,13 @@ class ContactDetailViewModel(
     val payable =
         own.filter { it.direction == Direction.PAYABLE }
             .fold(Cents.ZERO) { total, debt -> total + debt.remaining }
-    val ownById = own.associateBy { it.id }
-    // A credit Debt is the second half of the payment that left it, never a row of its own: the
-    // quick-add flow writes both commands at one instant, and that instant is how they pair here.
-    val credits =
-        own.filter { it.origin == DebtOrigin.OVERPAYMENT && it.amount > Cents.ZERO }
-            .associateBy { it.createdAt }
     val visible = view.payments.filter { it.contactId == contactId && !it.reversed }
-    val groups = paymentGroups(visible, ownById)
-    val paymentTimes = visible.mapTo(HashSet()) { it.createdAt }
     val movements =
         own.filter { debt ->
-              debt.amount > Cents.ZERO &&
-                  !(debt.origin == DebtOrigin.OVERPAYMENT && debt.createdAt in paymentTimes)
+              // A credit belongs to the payment that left it, never a row of its own.
+              debt.amount > Cents.ZERO && debt.origin != DebtOrigin.OVERPAYMENT
             }
             .map { debt ->
-              // A payment made on a zero balance is all credit: no payment parts, only its Debt.
-              if (debt.origin == DebtOrigin.OVERPAYMENT) {
-                val spent = debt.remaining < debt.amount
-                return@map ContactMovement(
-                    id = debt.id,
-                    kind = MovementKind.PAYMENT,
-                    direction = Direction.RECEIVABLE,
-                    amount = debt.amount,
-                    method = null,
-                    note = debt.note,
-                    createdAt = debt.createdAt,
-                    pending = debt.pending,
-                    parts = emptyList(),
-                    creditDebtId = debt.id,
-                    canDelete = allowedPayments && allowedRecords && !debt.pending && !spent,
-                    blockedReason =
-                        if (spent) appContext.getString(R.string.contacts_delete_credit_used)
-                        else null,
-                )
-              }
               val pending = debt.pending || debt.hasPendingPayments
               val blocked =
                   when {
@@ -513,7 +476,10 @@ class ContactDetailViewModel(
                   canDelete = allowedRecords && !pending && blocked == null,
                   blockedReason = blocked?.let(appContext::getString),
               )
-            } + paymentRows(groups, credits, ownById, allowedPayments, allowedRecords)
+            } +
+            paymentMovements(visible, own.associateBy { it.id }).map {
+              paymentRow(it, allowedPayments, allowedRecords)
+            }
     val ordered =
         movements
             .map { movement ->

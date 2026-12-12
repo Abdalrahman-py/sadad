@@ -479,6 +479,8 @@ class ContactDetailViewModelTest {
       assertEquals(Direction.RECEIVABLE, row.direction)
       assertEquals(Cents(30_000), row.amount)
       assertEquals(null, row.offsetted)
+      assertEquals(Cents.ZERO, row.settled)
+      assertEquals(Cents(30_000), row.credit)
       assertFalse("a later Debt used the credit", row.canDelete)
       assertEquals(context.getString(R.string.contacts_delete_credit_used), row.blockedReason)
     }

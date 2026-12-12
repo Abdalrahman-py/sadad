@@ -894,7 +894,8 @@ class QuickAddViewModel(
               person.id,
               Direction.PAYABLE,
               allocation.creditCents,
-              creditNote,
+              // With no parts, the credit is the whole payment: it carries the owner's note.
+              if (payments.isEmpty()) note ?: creditNote else creditNote,
               debtOrigin = DebtOrigin.OVERPAYMENT,
           )
     }

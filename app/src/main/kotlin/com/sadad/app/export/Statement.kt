@@ -1,9 +1,8 @@
 package com.sadad.app.export
 
-import com.sadad.app.data.ledger.paymentGroups
+import com.sadad.app.data.ledger.paymentMovements
 import com.sadad.ledger.Cents
 import com.sadad.ledger.ContactView
-import com.sadad.ledger.DebtOrigin
 import com.sadad.ledger.Direction
 import com.sadad.ledger.LedgerView
 import java.time.Instant
@@ -51,18 +50,11 @@ object Statement {
     }
     val contacts = view.contacts.filter { contactId == null || it.id == contactId }
     val selected = contacts.map { it.id }.toHashSet()
-    val debts =
-        view.debts.filter {
-          it.contactId in selected && it.direction == Direction.RECEIVABLE && it.amount > Cents.ZERO
-        }
+    val own = view.debts.filter { it.contactId in selected }
+    // A credit is payable, so it is never a Debt row here: it counts inside its payment's row.
+    val debts = own.filter { it.direction == Direction.RECEIVABLE && it.amount > Cents.ZERO }
     val debtIds = debts.map { it.id }.toHashSet()
-    // A credit Debt is the second half of the payment that left it: one row, at that one instant.
-    val credits =
-        view.debts
-            .filter { it.origin == DebtOrigin.OVERPAYMENT && it.amount > Cents.ZERO }
-            .associateBy { it.contactId to it.createdAt }
     val seen = view.payments.filter { !it.reversed && it.debtId in debtIds }
-    val groups = paymentGroups(seen, debts.associateBy { it.id })
     val movements = HashMap<String, MutableList<StatementRow>>()
     for (debt in debts) {
       movements.getOrPut(debt.contactId) { mutableListOf() } +=
@@ -78,40 +70,18 @@ object Statement {
               debt.createdBy,
           )
     }
-    val paired = HashSet<String>()
-    for (parts in groups) {
-      val payment = parts.first()
-      val key = payment.contactId to payment.createdAt
-      val credit = credits[key]?.takeIf { it.createdBy == payment.createdBy }
-      credit?.let { paired += it.id }
-      val settled = parts.fold(Cents.ZERO) { total, part -> total + part.amount }
+    for (payment in paymentMovements(seen, own.associateBy { it.id })) {
       movements.getOrPut(payment.contactId) { mutableListOf() } +=
           StatementRow(
               payment.id,
               payment.createdAt,
               MovementKind.PAYMENT,
               Cents.ZERO,
-              settled + (credit?.amount ?: Cents.ZERO),
+              payment.amount,
               Cents.ZERO,
               null,
               payment.note,
               payment.createdBy,
-          )
-    }
-    // A payment made on a zero balance is all credit: no payment parts, only its credit Debt.
-    for (credit in credits.values) {
-      if (credit.contactId !in selected || credit.id in paired) continue
-      movements.getOrPut(credit.contactId) { mutableListOf() } +=
-          StatementRow(
-              credit.id,
-              credit.createdAt,
-              MovementKind.PAYMENT,
-              Cents.ZERO,
-              credit.amount,
-              Cents.ZERO,
-              null,
-              credit.note,
-              credit.createdBy,
           )
     }
     return contacts.map { contact ->
