@@ -362,21 +362,23 @@ internal fun SadadShell(
           // A pushed page fades in with a short slide from inline-end (the left in RTL) over the
           // old page fading out; back is the exact reverse, and predictive back scrubs it.
           enterTransition = {
-            if (isTabSwitch()) fadeIn(tween(TAB_FADE_IN_MS, delayMillis = TAB_FADE_OUT_MS))
+            if (isTabSwitch(pop = false))
+                fadeIn(tween(TAB_FADE_IN_MS, delayMillis = TAB_FADE_OUT_MS))
             else
                 fadeIn(motion.fastEffectsSpec()) +
                     slideIntoContainer(SlideDirection.Start, motion.fastSpatialSpec()) { it / 10 }
           },
           exitTransition = {
-            if (isTabSwitch()) fadeOut(tween(TAB_FADE_OUT_MS))
-            else fadeOut(motion.fastEffectsSpec())
+            if (isTabSwitch(pop = false)) fadeOut(tween(TAB_FADE_OUT_MS))
+            else fadeOut(motion.fastEffectsSpec(), targetAlpha = PUSHED_UNDER_ALPHA)
           },
           popEnterTransition = {
-            if (isTabSwitch()) fadeIn(tween(TAB_FADE_IN_MS, delayMillis = TAB_FADE_OUT_MS))
-            else fadeIn(motion.fastEffectsSpec())
+            if (isTabSwitch(pop = true))
+                fadeIn(tween(TAB_FADE_IN_MS, delayMillis = TAB_FADE_OUT_MS))
+            else fadeIn(motion.fastEffectsSpec(), initialAlpha = PUSHED_UNDER_ALPHA)
           },
           popExitTransition = {
-            if (isTabSwitch()) fadeOut(tween(TAB_FADE_OUT_MS))
+            if (isTabSwitch(pop = true)) fadeOut(tween(TAB_FADE_OUT_MS))
             else
                 fadeOut(motion.fastEffectsSpec()) +
                     slideOutOfContainer(SlideDirection.End, motion.fastSpatialSpec()) { it / 10 }
@@ -388,15 +390,19 @@ internal fun SadadShell(
 }
 
 /**
- * Tabs are siblings: one tab's page to another's fades through (~150 ms), with no slide. shortcut:
- * a tab whose saved subpage is restored (People back to a contact) slides instead; tell them apart
- * through navigateTab if that ever looks wrong.
+ * Tabs are siblings: changing tab fades through (~150 ms), with no slide. Forward, only the tab bar
+ * (navigateTab, or Home's people links) lands on a tab's own page, so any page to a tab root is a
+ * tab switch. Back is a tab switch only between two roots, so back from a pushed page to its tab
+ * still reverses the slide. shortcut: a tab whose saved subpage is restored (People back to a
+ * contact) slides instead; tell them apart through navigateTab if that ever looks wrong.
  */
-private fun AnimatedContentTransitionScope<NavBackStackEntry>.isTabSwitch() =
-    initialState.destination.isAny(TAB_ROOTS) && targetState.destination.isAny(TAB_ROOTS)
+private fun AnimatedContentTransitionScope<NavBackStackEntry>.isTabSwitch(pop: Boolean) =
+    targetState.destination.isAny(TAB_ROOTS) && (!pop || initialState.destination.isAny(TAB_ROOTS))
 
 private val TAB_ROOTS = listOf(Home::class, People::class, Activity::class, Store::class)
 
+/** The page under a push only fades slightly; back brings it up from there. */
+private const val PUSHED_UNDER_ALPHA = 0.6f
 private const val TAB_FADE_OUT_MS = 50
 private const val TAB_FADE_IN_MS = 100
 
