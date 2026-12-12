@@ -5,14 +5,20 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performTextInput
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import androidx.navigation.compose.NavHost
@@ -34,6 +40,8 @@ import com.sadad.app.ui.ContactDetail
 import com.sadad.app.ui.People
 import com.sadad.app.ui.UiTestApplication
 import com.sadad.app.ui.theme.SadadTheme
+import com.sadad.ledger.Cents
+import java.time.Instant
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -155,9 +163,7 @@ class PeopleScreenTest {
   }
 
   @Test
-  fun aRowSaysThePhoneTheActivityAndTheBalanceWord() {
-    // The restyle prints the number itself rather than its tail, so the row is asserted on the
-    // number the contact carries.
+  fun aRowSaysTheNameTheLastMovementAndTheBalance() {
     val phone = "05****3456"
     val person = contact("سامي", contactId(1), phone = phone)
     val fixture = runBlocking {
@@ -174,11 +180,75 @@ class PeopleScreenTest {
       compose.waitUntil(10_000) { model.state.value.loaded && model.state.value.rows.size == 1 }
 
       compose.onNodeWithText("سامي").assertIsDisplayed()
-      compose.onNodeWithText(phone).assertIsDisplayed()
+      // The second line is when they last moved; the phone stays searchable but is not shown.
+      compose.onNodeWithText(model.state.value.rows.single().activity).assertIsDisplayed()
+      compose.onNodeWithText(phone).assertDoesNotExist()
       // BalanceWord speaks its figure, so the row reads «عليه 125 شيكل» aloud.
       compose.onNodeWithContentDescription("عليه 125 شيكل").assertIsDisplayed()
     }
   }
+
+  @Test
+  fun typingInTheSearchBarNarrowsTheRows() {
+    val fixture = runBlocking {
+      TestGraph.signedIn().also {
+        it.seedCommands(listOf(contact("سامي", contactId(1)), contact("خالد", contactId(2))))
+      }
+    }
+    fixture.use {
+      val model =
+          PeopleViewModel(fixture.graph.peopleSource(), SavedStateHandle()).also {
+            fixture.closeWithStore(it.viewModelScope)
+          }
+      compose.setContent { SadadTheme { PeopleScreen(onOpenContact = {}, viewModel = model) } }
+      compose.waitUntil(10_000) { model.state.value.rows.size == 2 }
+
+      compose.onNodeWithTag(PeopleTags.SEARCH).performTextInput("خالد")
+
+      compose.waitUntil(10_000) { model.state.value.rows.size == 1 }
+      compose.onNodeWithTag(PeopleTags.row(contactId(2))).assertIsDisplayed()
+      compose.onNodeWithTag(PeopleTags.row(contactId(1))).assertDoesNotExist()
+    }
+  }
+
+  @Test
+  fun aSupplierRowCarriesTheBadge() {
+    val supplier = row("1", "أبو رامي", supplier = true)
+    val customer = row("2", "سامي", supplier = false)
+    compose.setContent {
+      SadadTheme { PeopleContent(PeopleState(loaded = true, rows = listOf(supplier, customer))) }
+    }
+    compose.onAllNodesWithText("مورد").assertCountEquals(1)
+    compose
+        .onNode(
+            hasText("مورد") and hasAnyAncestor(hasTestTag(PeopleTags.row("1"))),
+            useUnmergedTree = true,
+        )
+        .assertIsDisplayed()
+  }
+
+  @Test
+  fun aSearchThatFindsNobodySaysSo() {
+    compose.setContent {
+      SadadTheme { PeopleContent(PeopleState(loaded = true, queryInput = "زياد", query = "زياد")) }
+    }
+    compose.onNodeWithText("لا توجد نتائج").assertIsDisplayed()
+    compose
+        .onNodeWithText("جرّب اسمًا أو رقمًا آخر، أو أضف الشخص من زر «إضافة شخص».")
+        .assertIsDisplayed()
+  }
+
+  private fun row(id: String, name: String, supplier: Boolean) =
+      PeopleRow(
+          id = id,
+          name = name,
+          phone = "",
+          supplier = supplier,
+          net = Cents(0),
+          lastActiveAt = Instant.EPOCH,
+          activity = "أمس",
+          lateDays = null,
+      )
 
   @Test
   fun tappingAContactOpensItsRealDetailScreen() {
