@@ -488,7 +488,7 @@ private fun NavHostController.navigateTab(destination: Any) {
       when (destination) {
         Home -> Tab.HOME
         is People -> Tab.PEOPLE
-        Activity -> Tab.ACTIVITY
+        is Activity -> Tab.ACTIVITY
         Store -> Tab.STORE
         else -> null
       }
@@ -545,7 +545,7 @@ internal fun SadadBottomBar(navController: NavHostController, syncDot: SyncDot) 
         ScreenTag.NAV_ACTIVITY,
         active == Tab.ACTIVITY,
     ) {
-      navController.navigateTab(Activity)
+      navController.navigateTab(Activity())
     }
     TabItem(
         R.string.nav_store,

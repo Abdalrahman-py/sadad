@@ -24,7 +24,8 @@ import kotlinx.serialization.Serializable
 
 @Serializable data class QuickAdd(val contactId: String? = null, val payment: Boolean = false)
 
-@Serializable data object Activity
+/** The Statement. [period] `month` opens this month (Home's month card); null opens today. */
+@Serializable data class Activity(val period: String? = null)
 
 @Serializable data object Store
 
