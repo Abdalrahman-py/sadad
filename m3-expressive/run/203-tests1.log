@@ -1,0 +1,6 @@
+== QuickAddFakeSourceTest
+== QuickAddNewPersonTest
+== QuickAddViewModelTest
+24 tests completed, 1 failed
+BUILD FAILED in 2m 40s
+== QuickAddRestartTest

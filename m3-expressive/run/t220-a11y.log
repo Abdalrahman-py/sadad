@@ -1,0 +1,71 @@
+Starting a Gradle Daemon, 10 busy Daemons could not be reused, use --status for details
+Calculating task graph as no cached configuration is available for tasks: spotlessApply :app:testDebugUnitTest --tests com.sadad.app.a11y.ContactA11yTest
+> Task :spotlessKotlinGradle UP-TO-DATE
+> Task :spotlessKotlinGradleApply UP-TO-DATE
+> Task :ledger-core:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :ledger-core:compileKotlin UP-TO-DATE
+> Task :ledger-core:compileJava NO-SOURCE
+> Task :ledger-core:processResources NO-SOURCE
+> Task :ledger-core:classes UP-TO-DATE
+> Task :ledger-core:jar UP-TO-DATE
+> Task :app:preBuild UP-TO-DATE
+> Task :app:preDebugBuild UP-TO-DATE
+> Task :app:generateDebugBuildConfig UP-TO-DATE
+> Task :app:generateDebugResources
+> Task :app:packageDebugResources
+> Task :app:processDebugNavigationResources
+> Task :app:parseDebugLocalResources
+> Task :app:generateDebugRFile
+> Task :spotlessKotlin
+> Task :spotlessKotlinApply
+> Task :spotlessApply
+> Task :app:javaPreCompileDebug UP-TO-DATE
+> Task :app:checkDebugAarMetadata UP-TO-DATE
+> Task :app:mapDebugSourceSetPaths
+> Task :app:compileDebugNavigationResources UP-TO-DATE
+> Task :app:mergeDebugResources
+> Task :app:createDebugCompatibleScreenManifests UP-TO-DATE
+> Task :app:extractDeepLinksDebug UP-TO-DATE
+> Task :app:processDebugMainManifest UP-TO-DATE
+> Task :app:processDebugManifest UP-TO-DATE
+> Task :app:processDebugManifestForPackage UP-TO-DATE
+> Task :app:processDebugResources
+> Task :app:preDebugUnitTestBuild UP-TO-DATE
+> Task :app:javaPreCompileDebugUnitTest UP-TO-DATE
+> Task :app:generateDebugAssets UP-TO-DATE
+> Task :app:generateErrorsAsset UP-TO-DATE
+> Task :app:mergeDebugAssets UP-TO-DATE
+> Task :app:packageDebugUnitTestForUnitTest
+> Task :app:mergeDebugUnitTestManifest UP-TO-DATE
+> Task :app:processDebugUnitTestManifest UP-TO-DATE
+> Task :app:generateDebugUnitTestConfig
+> Task :app:kspDebugKotlin
+> Task :app:compileDebugKotlin
+w: file:///home/jade/sadad-t220/app/src/main/kotlin/com/sadad/app/feature/contacts/ContactDetailScreen.kt:220:27 'val sadadPalette: SadadPalette' is deprecated. Read MaterialTheme.colorScheme for common roles and sadadBrand for the brand ones; the mapping is in docs/ui-theme.md. Ticket 223 removes the last reads.
+w: file:///home/jade/sadad-t220/app/src/main/kotlin/com/sadad/app/feature/contacts/ContactDetailScreen.kt:225:27 'val sadadPalette: SadadPalette' is deprecated. Read MaterialTheme.colorScheme for common roles and sadadBrand for the brand ones; the mapping is in docs/ui-theme.md. Ticket 223 removes the last reads.
+w: file:///home/jade/sadad-t220/app/src/main/kotlin/com/sadad/app/feature/contacts/ContactDetailScreen.kt:247:59 'val sadadPalette: SadadPalette' is deprecated. Read MaterialTheme.colorScheme for common roles and sadadBrand for the brand ones; the mapping is in docs/ui-theme.md. Ticket 223 removes the last reads.
+w: file:///home/jade/sadad-t220/app/src/main/kotlin/com/sadad/app/feature/contacts/ContactDetailScreen.kt:459:11 'val sadadPalette: SadadPalette' is deprecated. Read MaterialTheme.colorScheme for common roles and sadadBrand for the brand ones; the mapping is in docs/ui-theme.md. Ticket 223 removes the last reads.
+w: file:///home/jade/sadad-t220/app/src/main/kotlin/com/sadad/app/feature/contacts/ContactDetailScreen.kt:535:11 'val sadadPalette: SadadPalette' is deprecated. Read MaterialTheme.colorScheme for common roles and sadadBrand for the brand ones; the mapping is in docs/ui-theme.md. Ticket 223 removes the last reads.
+w: file:///home/jade/sadad-t220/app/src/main/kotlin/com/sadad/app/feature/contacts/ContactDetailScreen.kt:589:11 'val sadadPalette: SadadPalette' is deprecated. Read MaterialTheme.colorScheme for common roles and sadadBrand for the brand ones; the mapping is in docs/ui-theme.md. Ticket 223 removes the last reads.
+w: file:///home/jade/sadad-t220/app/src/main/kotlin/com/sadad/app/feature/people/PeopleScreen.kt:266:3 'fun SearchBar(inputField: ComposableFunction0<Unit>, expanded: Boolean, onExpandedChange: (Boolean) -> Unit, modifier: Modifier = ..., shape: Shape = ..., colors: SearchBarColors = ..., tonalElevation: Dp = ..., shadowElevation: Dp = ..., windowInsets: WindowInsets = ..., content: ComposableFunction1<ColumnScope, Unit>): Unit' is deprecated. Use SearchBar with SearchBarState, and ExpandedFullScreenSearchBar or ExpandedDockedSearchBar to display results.
+w: file:///home/jade/sadad-t220/app/src/main/kotlin/com/sadad/app/feature/people/PeopleScreen.kt:268:27 'fun InputField(query: String, onQueryChange: (String) -> Unit, onSearch: (String) -> Unit, expanded: Boolean, onExpandedChange: (Boolean) -> Unit, modifier: Modifier = ..., enabled: Boolean = ..., placeholder: ComposableFunction0<Unit>? = ..., leadingIcon: ComposableFunction0<Unit>? = ..., trailingIcon: ComposableFunction0<Unit>? = ..., colors: TextFieldColors = ..., interactionSource: MutableInteractionSource? = ...): Unit' is deprecated. Use SearchBarDefaults.InputField with TextFieldState and SearchBarState.
+
+> Task :app:processDebugJavaRes UP-TO-DATE
+> Task :app:compileDebugJavaWithJavac UP-TO-DATE
+> Task :app:bundleDebugClassesToRuntimeJar
+> Task :app:bundleDebugClassesToCompileJar
+> Task :app:kspDebugUnitTestKotlin
+
+> Task :app:compileDebugUnitTestKotlin
+w: file:///home/jade/sadad-t220/app/src/test/kotlin/com/sadad/app/a11y/ContactA11yTest.kt:26:27 'fun createComposeRule(effectContext: CoroutineContext = ...): ComposeContentTestRule' is deprecated. Use `androidx.compose.ui.test.junit4.v2.createComposeRule` instead. The v2 APIs use StandardTestDispatcher instead of UnconfinedTestDispatcher, which aligns with standard coroutine behavior by queuing tasks rather than executing them immediately. Tests relying on immediate execution may require explicit synchronization. Please refer to the migration guide for more details.
+
+> Task :app:compileDebugUnitTestJavaWithJavac NO-SOURCE
+> Task :app:processDebugUnitTestJavaRes UP-TO-DATE
+> Task :app:copyRoomSchemas NO-SOURCE
+> Task :app:testDebugUnitTest
+
+[Incubating] Problems report is available at: file:///home/jade/sadad-t220/build/reports/problems/problems-report.html
+
+BUILD SUCCESSFUL in 2m 42s
+40 actionable tasks: 19 executed, 21 up-to-date
+Configuration cache entry stored.

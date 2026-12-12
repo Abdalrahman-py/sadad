@@ -1,0 +1,8 @@
+== feature.quickadd.QuickAddViewModelTest
+== feature.quickadd.QuickAddRestartTest
+== a11y.QuickAddA11yTest
+9 tests completed, 1 failed
+BUILD FAILED in 41s
+== ui.NavigationTest
+== feature.quickadd.QuickAddFakeSourceTest
+ALL-DONE
