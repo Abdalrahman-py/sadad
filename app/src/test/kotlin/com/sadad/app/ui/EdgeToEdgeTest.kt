@@ -146,7 +146,7 @@ class EdgeToEdgeTest {
 
   @Test
   fun historyClearsTheBars() =
-      inShellWithStore(Activity) { fixture ->
+      inShellWithStore(Activity()) { fixture ->
         awaiting { seedContacts(fixture) }
         val history = HistoryViewModel(fixture.graph.statementSource(), SavedStateHandle())
         fixture.closeWithStore(history.viewModelScope)
