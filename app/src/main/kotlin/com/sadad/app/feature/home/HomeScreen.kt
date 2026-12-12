@@ -176,26 +176,29 @@ fun HomeContent(
 
 @Composable
 private fun OfflineBanner(offline: HomeOffline) {
-  // shortcut: no cloud_off icon yet; it needs tools/icon.py + icons.tsv (outside ticket 210).
   Surface(
       color = MaterialTheme.colorScheme.secondaryContainer,
       shape = RoundedCornerShape(12.dp),
       modifier = Modifier.fillMaxWidth().testTag(HomeTags.OFFLINE),
   ) {
-    Column(
+    Row(
         Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-      Text(
-          stringResource(R.string.home_offline_title, entriesLabel(offline.queued)),
-          style = MaterialTheme.typography.titleSmall,
-      )
-      val until = offline.leaseEndsAt
-      Text(
-          if (until == null) stringResource(R.string.home_offline_body_no_time)
-          else stringResource(R.string.home_offline_body, clockTime(until.toEpochMilli())),
-          style = MaterialTheme.typography.bodySmall,
-      )
+      Icon(painterResource(R.drawable.ic_cloud_off), contentDescription = null)
+      Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(
+            stringResource(R.string.home_offline_title, entriesLabel(offline.queued)),
+            style = MaterialTheme.typography.titleSmall,
+        )
+        val until = offline.leaseEndsAt
+        Text(
+            if (until == null) stringResource(R.string.home_offline_body_no_time)
+            else stringResource(R.string.home_offline_body, clockTime(until.toEpochMilli())),
+            style = MaterialTheme.typography.bodySmall,
+        )
+      }
     }
   }
 }
