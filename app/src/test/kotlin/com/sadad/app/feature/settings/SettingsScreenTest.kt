@@ -7,9 +7,11 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.isSelected
+import androidx.compose.ui.test.isOff
+import androidx.compose.ui.test.isOn
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -202,9 +204,18 @@ class SettingsScreenTest {
       }
       assertEquals(ThemeChoice.DARK, runBlocking { kit.preferences.theme.first() })
       compose.waitUntil(timeoutMillis = 10_000) {
-        compose.onAllNodes(hasText("داكن") and isSelected()).fetchSemanticsNodes().isNotEmpty()
+        compose.onAllNodes(hasText("داكن") and isOn()).fetchSemanticsNodes().isNotEmpty()
       }
+      // One connected group: choosing «داكن» turns the other two off.
+      compose.onAllNodes(hasText("فاتح") and isOff()).assertCountEquals(1)
+      compose.onAllNodes(hasText("حسب النظام") and isOff()).assertCountEquals(1)
     }
+  }
+
+  @Test
+  fun theStoreTabHasNoSearchField() {
+    // Q26: the list is short, so there is nothing to search.
+    show { _, _, _ -> compose.onAllNodes(hasSetTextAction()).assertCountEquals(0) }
   }
 
   @Test
