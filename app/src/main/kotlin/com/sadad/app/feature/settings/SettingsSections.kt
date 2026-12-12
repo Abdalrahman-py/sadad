@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Badge
@@ -675,10 +676,13 @@ private fun SwitchItem(
     checked: Boolean,
     onChange: (Boolean) -> Unit,
 ) {
+  // Not the toggleable SegmentedListItem: it announces a checkbox and tints the row when on.
+  val shape = segmentShape(index, count)
   SegmentedListItem(
-      checked = checked,
-      onCheckedChange = onChange,
-      shapes = rowShapes(index, count),
+      shapes = ListItemDefaults.shapes(shape = shape),
+      modifier =
+          Modifier.clip(shape)
+              .toggleable(value = checked, role = Role.Switch, onValueChange = onChange),
       supportingContent = { Text(detail) },
       trailingContent = { Switch(checked = checked, onCheckedChange = null) },
       colors = rowColors(),
