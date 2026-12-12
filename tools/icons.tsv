@@ -18,6 +18,7 @@ ic_download	download	0	https://raw.githubusercontent.com/google/material-design-
 ic_eye	visibility	0	https://raw.githubusercontent.com/google/material-design-icons/10ecc14790612ca8fd164e3f4ffe9c16fc50d5b7/symbols/android/visibility/materialsymbolsrounded/visibility_24px.xml
 ic_eye_off	visibility_off	0	https://raw.githubusercontent.com/google/material-design-icons/10ecc14790612ca8fd164e3f4ffe9c16fc50d5b7/symbols/android/visibility_off/materialsymbolsrounded/visibility_off_24px.xml
 ic_filter	filter_list	0	https://raw.githubusercontent.com/google/material-design-icons/10ecc14790612ca8fd164e3f4ffe9c16fc50d5b7/symbols/android/filter_list/materialsymbolsrounded/filter_list_24px.xml
+ic_filter_alt	filter_alt	0	https://raw.githubusercontent.com/google/material-design-icons/10ecc14790612ca8fd164e3f4ffe9c16fc50d5b7/symbols/android/filter_alt/materialsymbolsrounded/filter_alt_24px.xml
 ic_fingerprint	fingerprint	0	https://raw.githubusercontent.com/google/material-design-icons/10ecc14790612ca8fd164e3f4ffe9c16fc50d5b7/symbols/android/fingerprint/materialsymbolsrounded/fingerprint_24px.xml
 ic_home	home	0	https://raw.githubusercontent.com/google/material-design-icons/10ecc14790612ca8fd164e3f4ffe9c16fc50d5b7/symbols/android/home/materialsymbolsrounded/home_24px.xml
 ic_home_fill	home	1	https://raw.githubusercontent.com/google/material-design-icons/10ecc14790612ca8fd164e3f4ffe9c16fc50d5b7/symbols/android/home/materialsymbolsrounded/home_fill1_24px.xml
