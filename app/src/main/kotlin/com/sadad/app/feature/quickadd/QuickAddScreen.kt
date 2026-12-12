@@ -877,6 +877,8 @@ private fun KeypadButton(
           haptics.performHapticFeedback(HapticFeedbackType.LongPress)
           long()
         }
+        // A cancelled press sends no click to clear the flag.
+        if (it is PressInteraction.Cancel) longPressed = false
       }
     }
   }
