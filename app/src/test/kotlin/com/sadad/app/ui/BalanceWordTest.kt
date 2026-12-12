@@ -3,6 +3,9 @@ package com.sadad.app.ui
 import com.sadad.app.ui.components.BalanceTone
 import com.sadad.app.ui.components.balanceWord
 import com.sadad.app.ui.components.formatShekels
+import com.sadad.app.ui.components.role
+import com.sadad.app.ui.theme.SadadDarkColors
+import com.sadad.app.ui.theme.SadadLightColors
 import com.sadad.ledger.Cents
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -53,5 +56,14 @@ class BalanceWordTest {
     assertEquals("₪ 1,234.5", formatShekels(Cents(123_450)))
     assertEquals("₪ 0.05", formatShekels(Cents(5)))
     assertEquals("₪ 1,000,000", formatShekels(Cents(100_000_000)))
+  }
+
+  @Test
+  fun eachBalanceWordTakesItsSchemeRole() {
+    for (scheme in listOf(SadadLightColors, SadadDarkColors)) {
+      assertEquals(scheme.error, balanceWord(25_000).tone.role(scheme))
+      assertEquals(scheme.tertiary, balanceWord(-25_000).tone.role(scheme))
+      assertEquals(scheme.onSurfaceVariant, balanceWord(0).tone.role(scheme))
+    }
   }
 }
