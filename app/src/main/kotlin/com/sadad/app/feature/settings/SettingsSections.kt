@@ -712,8 +712,7 @@ private fun Initials(name: String) {
 }
 
 /** The board's link colour: `--link`, the primary in light and the accent in dark. */
-@Composable
-internal fun linkColor(): Color = sadadBrand.link
+@Composable internal fun linkColor(): Color = sadadBrand.link
 
 // --- Text ------------------------------------------------------------------------------------
 
