@@ -14,6 +14,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -64,14 +65,12 @@ val LocalTopBarActions = staticCompositionLocalOf<TopBarActionsHolder?> { null }
 fun TopBarActions(content: @Composable RowScope.() -> Unit) {
   val holder = LocalTopBarActions.current ?: return
   val latest by rememberUpdatedState(content)
-  val mine: @Composable RowScope.() -> Unit = remember { { latest(this) } }
-  // Registered while composing, not from an effect: the bar draws its empty slot first, and an
-  // effect would leave that first frame without the actions (a test can read it before the next
-  // pass lands).
-  holder.content = mine
+  // The lambda itself, after every composition: a fixed wrapper that read the latest lambda never
+  // redrew the bar when the screen's state changed.
+  SideEffect { holder.content = content }
   DisposableEffect(holder) {
     // The next tab may have set its own actions before this one leaves; keep those.
-    onDispose { if (holder.content === mine) holder.content = null }
+    onDispose { if (holder.content === latest) holder.content = null }
   }
 }
 
