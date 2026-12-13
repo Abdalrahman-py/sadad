@@ -6,7 +6,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.sadad.app.R
-import com.sadad.app.data.ledger.paymentGroups
+import com.sadad.app.data.ledger.paymentMovements
 import com.sadad.app.export.MovementKind
 import com.sadad.app.export.StatementExport
 import com.sadad.app.export.StatementFormat
@@ -63,46 +63,34 @@ internal fun historyMovements(
 ): List<HistoryMovement> {
   val names = view.contacts.associate { it.id to it.name }
   val debts = view.debts.associateBy { it.id }
-  val credits =
-      view.debts
-          .filter { it.origin == DebtOrigin.OVERPAYMENT && it.amount > Cents.ZERO }
-          .associateBy { Triple(it.contactId, it.createdAt, it.createdBy) }
-  val pairedCredits = HashSet<String>()
   val rows = mutableListOf<HistoryMovement>()
-  for (parts in paymentGroups(view.payments.filter { !it.reversed }, debts)) {
-    val first = parts.first()
-    val direction = debts.getValue(first.debtId).direction
-    val credit =
-        credits[Triple(first.contactId, first.createdAt, first.createdBy)]?.takeIf {
-          direction == Direction.RECEIVABLE
-        }
-    credit?.let { pairedCredits += it.id }
-    if (first.createdAt !in bounds) continue
-    val name = names[first.contactId] ?: continue
+  for (payment in paymentMovements(view.payments.filter { !it.reversed }, debts)) {
+    if (payment.createdAt !in bounds) continue
+    val name = names[payment.contactId] ?: continue
     rows +=
         HistoryMovement(
-            id = first.id,
-            contactId = first.contactId,
+            id = payment.id,
+            contactId = payment.contactId,
             name = name,
             kind = MovementKind.PAYMENT,
-            direction = direction,
-            amount = parts.fold(credit?.amount ?: Cents.ZERO) { sum, part -> sum + part.amount },
-            createdAt = first.createdAt,
-            pending = parts.any { it.pending } || credit?.pending == true,
+            direction = payment.direction,
+            amount = payment.amount,
+            createdAt = payment.createdAt,
+            pending = payment.pending,
         )
   }
   for (debt in view.debts) {
-    // A Debt corrected to zero was deleted.
-    if (debt.amount == Cents.ZERO || debt.createdAt !in bounds || debt.id in pairedCredits) continue
+    // A Debt corrected to zero was deleted; a credit belongs to its payment.
+    if (debt.amount == Cents.ZERO || debt.origin == DebtOrigin.OVERPAYMENT) continue
+    if (debt.createdAt !in bounds) continue
     val name = names[debt.contactId] ?: continue
-    val creditOnly = debt.origin == DebtOrigin.OVERPAYMENT
     rows +=
         HistoryMovement(
             id = debt.id,
             contactId = debt.contactId,
             name = name,
-            kind = if (creditOnly) MovementKind.PAYMENT else MovementKind.DEBT,
-            direction = if (creditOnly) Direction.RECEIVABLE else debt.direction,
+            kind = MovementKind.DEBT,
+            direction = debt.direction,
             amount = debt.amount,
             createdAt = debt.createdAt,
             pending = debt.pending,

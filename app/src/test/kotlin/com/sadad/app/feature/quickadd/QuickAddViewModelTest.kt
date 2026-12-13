@@ -359,6 +359,29 @@ class QuickAddViewModelTest {
   }
 
   @Test
+  fun aPaymentOnAZeroBalanceKeepsTheOwnersNoteOnItsCredit() = runTest {
+    TestGraph.signedIn().use { fixture ->
+      val contact = fixture.settledContact("خالد")
+      val store = checkNotNull(fixture.graph.current.value)
+      val model = fixture.model(undoWindowMs = 50)
+      model.state.first { it.loaded && it.people.any { person -> person.id == contact } }
+      model.pick(contact)
+      model.toPayment()
+      for (key in listOf("3", "0", "0")) model.press(key)
+      model.onNoteChange("دفع عن أخيه")
+
+      model.save(context)
+      store.awaitOutbox(1)
+
+      val rows = store.outbox.snapshot()
+      assertEquals(listOf(CommandType.DEBT_CREATE), rows.map { it.type })
+      val credit = rows.single().command.payload() as DebtCreate
+      assertEquals(DebtOrigin.OVERPAYMENT, credit.origin)
+      assertEquals("دفع عن أخيه", credit.note)
+    }
+  }
+
+  @Test
   fun aDebtIsPaidFromTheCreditHeldAndThePreviewSaysWhatIsLeft() = runTest {
     TestGraph.signedIn().use { fixture ->
       val (contact, credit) = fixture.creditFor("خالد", 25_000)
