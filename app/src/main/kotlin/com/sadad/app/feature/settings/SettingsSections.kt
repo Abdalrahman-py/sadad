@@ -264,6 +264,7 @@ private fun StoreRow(store: SavedStore, onPick: () -> Unit) {
 @Composable
 private fun AddStoreRow(onAddStore: () -> Unit) {
   val link = linkColor()
+  val dashed = MaterialTheme.colorScheme.onSurfaceVariant
   Surface(
       onClick = onAddStore,
       shape = RoundedCornerShape(12.dp),
@@ -279,7 +280,7 @@ private fun AddStoreRow(onAddStore: () -> Unit) {
           Modifier.size(32.dp).drawBehind {
             val stroke = 1.5.dp.toPx()
             drawCircle(
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = dashed,
                 radius = size.minDimension / 2 - stroke / 2,
                 style =
                     Stroke(
