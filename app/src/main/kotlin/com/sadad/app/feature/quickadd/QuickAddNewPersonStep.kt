@@ -28,8 +28,7 @@ import com.sadad.app.feature.contactform.PersonFields
 import com.sadad.app.feature.contactpicker.rememberPhoneContactPicker
 import com.sadad.app.ui.components.SadadButton
 import com.sadad.app.ui.components.SadadButtonStyle
-import com.sadad.app.ui.components.SadadPageHeading
-import com.sadad.app.ui.theme.sadadPalette
+import com.sadad.app.ui.theme.sadadBrand
 
 /** Test tags of the new-person step and the picker's phone contacts. */
 object QuickAddNewPersonTags {
@@ -51,10 +50,6 @@ internal fun NewPersonStep(state: QuickAddState, model: QuickAddViewModel) {
       Modifier.fillMaxSize().padding(16.dp).testTag(QuickAddNewPersonTags.STEP),
       verticalArrangement = Arrangement.spacedBy(12.dp),
   ) {
-    SadadPageHeading(
-        title = stringResource(R.string.quickadd_new_person_title),
-        onBack = model::leaveNewPerson,
-    )
     Column(
         Modifier.weight(1f).verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -94,7 +89,7 @@ internal fun FromContactsRow(model: QuickAddViewModel) {
   val open = rememberPhoneContactPicker { contact -> contact?.let(model::pickPhoneContact) }
   Text(
       stringResource(R.string.quickadd_contacts_section),
-      color = if (sadadPalette.isDark) sadadPalette.accent else sadadPalette.primary,
+      color = sadadBrand.link,
       style = MaterialTheme.typography.labelLarge,
       modifier =
           Modifier.fillMaxWidth()

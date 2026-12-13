@@ -1,48 +1,42 @@
 package com.sadad.app.feature.notifications
 
 import androidx.compose.animation.animateContentSize
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarResult
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.sadad.app.R
 import com.sadad.app.SadadApplication
 import com.sadad.app.ui.LocalAppSnackbar
 import com.sadad.app.ui.components.EmptyState
+import com.sadad.app.ui.components.SegmentedGap
+import com.sadad.app.ui.components.SegmentedRow
 import com.sadad.app.ui.components.formatShekels
-import com.sadad.app.ui.theme.sadadPalette
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -76,19 +70,19 @@ fun NotificationsScreen(
   val snackbar = LocalAppSnackbar.current
   val dismissed = stringResource(R.string.reminder_dismissed)
   val undo = stringResource(R.string.reminder_undo)
-  val p = sadadPalette
+  val muted = MaterialTheme.colorScheme.onSurfaceVariant
   LaunchedEffect(storeUserId, events.map { it.id }) {
     if (storeUserId.isNotEmpty()) reminders.markAllRead(storeUserId)
   }
   LazyColumn(
       modifier.fillMaxSize(),
       contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
-      verticalArrangement = Arrangement.spacedBy(8.dp),
+      verticalArrangement = Arrangement.spacedBy(SegmentedGap),
   ) {
     item(key = "head") {
       Text(
           stringResource(R.string.reminder_channel),
-          color = p.muted,
+          color = muted,
           style = MaterialTheme.typography.titleSmall,
           modifier = Modifier.semantics { heading() },
       )
@@ -103,9 +97,11 @@ fun NotificationsScreen(
         )
       }
     } else {
-      items(events, key = { it.id }) { event ->
+      itemsIndexed(events, key = { _, it -> it.id }) { index, event ->
         ReminderRow(
             event = event,
+            index = index,
+            count = events.size,
             onDone = {
               // On the shared host: leaving the page does not lose the dismissal.
               snackbar?.show(dismissed, undo) {
@@ -119,70 +115,41 @@ fun NotificationsScreen(
     item(key = "foot") {
       Text(
           stringResource(R.string.reminders_footnote),
-          color = p.muted,
-          fontSize = 12.sp,
-          lineHeight = 18.sp,
+          color = muted,
+          style = MaterialTheme.typography.bodySmall,
           modifier = Modifier.padding(top = 12.dp),
       )
     }
   }
 }
 
+/** One reminder as a segmented row; an unread one carries a badge dot on its bell. */
 @Composable
-private fun ReminderRow(event: Reminder, onDone: () -> Unit, modifier: Modifier = Modifier) {
-  val p = sadadPalette
-  val link = if (p.isDark) p.accent else p.primary
-  Row(
-      modifier
-          .fillMaxWidth()
-          .alpha(if (event.read) 0.6f else 1f)
-          .background(p.card, RoundedCornerShape(12.dp))
-          .border(1.dp, p.line, RoundedCornerShape(12.dp))
-          .padding(horizontal = 16.dp, vertical = 12.dp)
-          .animateContentSize(),
-      verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(12.dp),
-  ) {
-    Box(Modifier.size(8.dp).background(if (event.read) p.line else AMBER, CircleShape))
-    Column(Modifier.weight(1f)) {
-      Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(
-            event.contactName,
-            color = p.text,
-            style = MaterialTheme.typography.titleSmall,
-        )
-        Text(
-            stringResource(R.string.reminder_owes, formatShekels(event.amountCents)),
-            color = p.owes,
-            style = MaterialTheme.typography.titleSmall,
-        )
-      }
-      Text(
+private fun ReminderRow(
+    event: Reminder,
+    index: Int,
+    count: Int,
+    onDone: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+  SegmentedRow(
+      index = index,
+      count = count,
+      headline = event.contactName,
+      supporting =
           stringResource(
               if (event.stage == "today") R.string.reminder_when_today
               else R.string.reminder_when_tomorrow,
               event.dueDate,
-          ),
-          color = if (event.stage == "today") p.credit else p.muted,
-          fontSize = 12.sp,
-          lineHeight = 18.sp,
-      )
-    }
-    Surface(
-        onClick = onDone,
-        color = p.surface,
-        contentColor = link,
-        shape = RoundedCornerShape(12.dp),
-        modifier = Modifier.heightIn(min = 40.dp),
-    ) {
-      Box(Modifier.padding(horizontal = 12.dp, vertical = 12.dp), Alignment.Center) {
-        Text(
-            stringResource(R.string.reminder_mark_done),
-            style = MaterialTheme.typography.labelLarge,
-        )
-      }
-    }
-  }
+          ) + " " + stringResource(R.string.reminder_owes, formatShekels(event.amountCents)),
+      leading = {
+        BadgedBox(badge = { if (!event.read) Badge() }) {
+          Icon(painterResource(R.drawable.ic_notifications), null, Modifier.size(24.dp))
+        }
+      },
+      trailing = {
+        TextButton(onClick = onDone) { Text(stringResource(R.string.reminder_mark_done)) }
+      },
+      modifier = modifier.alpha(if (event.read) 0.6f else 1f).animateContentSize(),
+  )
 }
-
-private val AMBER = Color(0xFFE0A23A)

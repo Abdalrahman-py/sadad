@@ -91,7 +91,6 @@ import com.sadad.app.ui.components.AppSnackbarHost
 import com.sadad.app.ui.components.sadadPageBackground
 import com.sadad.app.ui.theme.SadadTheme
 import com.sadad.app.ui.theme.sadadBrand
-import com.sadad.app.ui.theme.sadadPalette
 import kotlin.reflect.KClass
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOf
@@ -179,7 +178,6 @@ fun SadadApp(
                 // The contacts picker's result comes back through the form's own entry.
                 picked = entry.savedStateHandle.get<PickedContact>(PICKED),
                 onPickDelivered = { entry.savedStateHandle.remove<PickedContact>(PICKED) },
-                onBack = back,
                 onOpenPicker = { navController.navigate(ContactPicker) },
                 onOpenContact = { id ->
                   if (editing != null) {
@@ -215,7 +213,6 @@ fun SadadApp(
             QuickAddScreen(
                 contactId = route.contactId,
                 payment = route.payment,
-                onClose = back,
                 // A picked number of someone in the archive: they are restored from the trash.
                 onOpenTrash = {
                   navController.navigate(Trash) { popUpTo<QuickAdd> { inclusive = true } }
@@ -290,11 +287,10 @@ private fun UpdatePrompt(onOpen: () -> Unit) {
 /**
  * The bars and the padded content area every destination lives in. One stock top bar: a tab's
  * title, its actions and the bell on the four tabs, a title and back on the pushed pages listed in
- * [pushedTitle]; the rest still draw their own header. Edge-to-edge is on, so the Scaffold hands
- * the system-bar and keyboard insets to the content as padding; no screen handles them itself. The
- * one snackbar host sits above the bottom bar and the keyboard, and the screen transitions are set
- * here once. `internal` so the shell and inset tests can render real or stub destinations in the
- * real shell.
+ * [pushedTitle]. Edge-to-edge is on, so the Scaffold hands the system-bar and keyboard insets to
+ * the content as padding; no screen handles them itself. The one snackbar host sits above the
+ * bottom bar and the keyboard, and the screen transitions are set here once. `internal` so the
+ * shell and inset tests can render real or stub destinations in the real shell.
  */
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
@@ -320,9 +316,12 @@ internal fun SadadShell(
         else stringResource(res)
       }
   val pushedTitle =
-      pushedTitle(destination, navController.previousBackStackEntry != null)?.let {
-        stringResource(it)
-      }
+      // The contact's name heads its page, so its bar carries only back and the page's actions.
+      if (destination.isAny(listOf(ContactDetail::class))) ""
+      else
+          pushedTitle(entry, navController.previousBackStackEntry != null)?.let {
+            stringResource(it)
+          }
   // Each page starts with the bar at rest, not tinted by the last page's scroll.
   val barState = remember(entry?.id) { TopAppBarState(-Float.MAX_VALUE, 0f, 0f) }
   val barScroll = TopAppBarDefaults.pinnedScrollBehavior(barState)
@@ -337,7 +336,7 @@ internal fun SadadShell(
     Scaffold(
         modifier = Modifier.nestedScroll(barScroll.nestedScrollConnection).sadadPageBackground(),
         containerColor = Color.Transparent,
-        contentColor = sadadPalette.text,
+        contentColor = MaterialTheme.colorScheme.onBackground,
         topBar = {
           val title = tabTitle ?: pushedTitle
           if (title != null) {
@@ -346,7 +345,18 @@ internal fun SadadShell(
                 onOpenNotifications = {
                   navController.navigate(Notifications) { launchSingleTop = true }
                 },
-                onBack = if (tabTitle == null) ({ navController.navigateUp() }) else null,
+                onBack =
+                    if (tabTitle == null)
+                        ({
+                          // A Contact opened from a reminder is the first screen: back goes to
+                          // People.
+                          if (
+                              !navController.navigateUp() &&
+                                  destination.isAny(listOf(ContactDetail::class))
+                          )
+                              navController.navigateTab(People())
+                        })
+                    else null,
                 scrollBehavior = barScroll,
                 actions = { actions.content?.invoke(this) },
             )
@@ -442,19 +452,27 @@ private fun tabTitle(destination: NavDestination?): Int? =
     }
 
 /**
- * The title the bar shows, with back, on a pushed page. Null on pages that still draw their own
- * header (contact, form, picker, Quick Add) and on the entry gates. Login has a bar only when a
- * store is being added from المتجر, with a page to go back to.
+ * The title the bar shows, with back, on a pushed page; null on the entry gates. Login and the
+ * password change have a bar only when opened from المتجر, with a page to go back to.
  */
-private fun pushedTitle(destination: NavDestination?, hasPrevious: Boolean): Int? =
-    when {
-      destination.isAny(listOf(Notifications::class)) -> R.string.reminders_title
-      destination.isAny(listOf(Trash::class)) -> R.string.title_trash
-      destination.isAny(listOf(Recovery::class)) -> R.string.title_recovery
-      destination.isAny(listOf(AppUpdate::class)) -> R.string.updates_title
-      destination.isAny(listOf(Login::class)) && hasPrevious -> R.string.login_add_store
-      else -> null
-    }
+private fun pushedTitle(entry: NavBackStackEntry?, hasPrevious: Boolean): Int? {
+  val destination = entry?.destination
+  return when {
+    destination.isAny(listOf(ContactForm::class)) ->
+        if (entry?.toRoute<ContactForm>()?.contactId != null) R.string.contactform_edit_title
+        else R.string.contactform_add_title
+    destination.isAny(listOf(ContactPicker::class)) -> R.string.contactform_pick_contacts
+    destination.isAny(listOf(QuickAdd::class)) -> R.string.quickadd_title
+    destination.isAny(listOf(PasswordChange::class)) && hasPrevious ->
+        R.string.settings_change_password
+    destination.isAny(listOf(Notifications::class)) -> R.string.reminders_title
+    destination.isAny(listOf(Trash::class)) -> R.string.title_trash
+    destination.isAny(listOf(Recovery::class)) -> R.string.title_recovery
+    destination.isAny(listOf(AppUpdate::class)) -> R.string.updates_title
+    destination.isAny(listOf(Login::class)) && hasPrevious -> R.string.login_add_store
+    else -> null
+  }
+}
 
 private fun NavDestination?.isAny(routes: List<KClass<*>>) =
     this != null && routes.any { route -> hierarchy.any { it.hasRoute(route) } }

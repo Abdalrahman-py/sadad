@@ -36,7 +36,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -67,7 +66,7 @@ import com.sadad.app.ui.components.SegmentedGap
 import com.sadad.app.ui.components.SegmentedRow
 import com.sadad.app.ui.components.formatShekels
 import com.sadad.app.ui.components.sadadPageBackground
-import com.sadad.app.ui.theme.sadadPalette
+import com.sadad.app.ui.theme.sadadBrand
 import com.sadad.ledger.Cents
 import java.time.Instant
 import java.time.YearMonth
@@ -280,9 +279,10 @@ private fun FollowUpSection(
     onOpenContact: (String) -> Unit,
     onOpenPeople: (filter: String?) -> Unit,
 ) {
-  val p = sadadPalette
+  val scheme = MaterialTheme.colorScheme
+  val brand = sadadBrand
   val context = LocalContext.current
-  val link = if (p.isDark) p.accent else p.primary
+  val link = brand.link
   Column(
       Modifier.fillMaxWidth().testTag(HomeTags.FOLLOW),
       verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -299,17 +299,17 @@ private fun FollowUpSection(
         Text(
             stringResource(R.string.home_follow_title),
             style = MaterialTheme.typography.titleMedium,
-            color = p.text,
+            color = scheme.onSurface,
         )
         if (count > 0) {
-          Surface(color = p.owesSoft, shape = RoundedCornerShape(12.dp)) {
+          Surface(color = brand.owesSoft, shape = RoundedCornerShape(12.dp)) {
             Box(
                 Modifier.heightIn(min = 24.dp)
                     .widthIn(min = 24.dp)
                     .padding(horizontal = 8.dp, vertical = 1.dp),
                 contentAlignment = Alignment.Center,
             ) {
-              Text("$count", style = MaterialTheme.typography.bodySmall, color = p.owes)
+              Text("$count", style = MaterialTheme.typography.bodySmall, color = brand.owes)
             }
           }
         }
@@ -350,7 +350,7 @@ private fun FollowUpSection(
         stringResource(R.string.home_remind_note),
         fontSize = 12.sp,
         lineHeight = 18.sp,
-        color = p.muted,
+        color = scheme.onSurfaceVariant,
     )
   }
 }
@@ -397,7 +397,7 @@ private fun FollowUpRow(
 
 @Composable
 private fun EmptyStart(onRecord: () -> Unit) {
-  val p = sadadPalette
+  val scheme = MaterialTheme.colorScheme
   Column(
       Modifier.fillMaxWidth().padding(top = 48.dp),
       horizontalAlignment = Alignment.CenterHorizontally,
@@ -406,14 +406,14 @@ private fun EmptyStart(onRecord: () -> Unit) {
     Text(
         stringResource(R.string.home_empty_card_title),
         style = MaterialTheme.typography.titleLarge,
-        color = p.text,
+        color = scheme.onSurface,
         textAlign = TextAlign.Center,
     )
     Box(
         Modifier.fillMaxWidth()
             .height(52.dp)
             .clip(RoundedCornerShape(12.dp))
-            .background(p.primary)
+            .background(scheme.primary)
             .clickable(onClick = onRecord)
             .testTag(HomeTags.EMPTY_CTA)
             .semantics { role = Role.Button },
@@ -422,7 +422,7 @@ private fun EmptyStart(onRecord: () -> Unit) {
       Text(
           stringResource(R.string.home_empty_cta),
           style = MaterialTheme.typography.titleMedium,
-          color = Color.White,
+          color = scheme.onPrimary,
       )
     }
   }

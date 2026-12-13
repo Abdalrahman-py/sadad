@@ -1,7 +1,6 @@
 package com.sadad.app.ui.components
 
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -12,7 +11,6 @@ import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTouchInput
-import androidx.compose.ui.unit.dp
 import com.sadad.app.ui.UiTestApplication
 import com.sadad.app.ui.theme.SadadTheme
 import org.junit.Assert.assertEquals
@@ -22,16 +20,11 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/** The shared buttons sit on stock M3 parts with 12dp corners, and a press never shrinks them. */
+/** The shared buttons sit on stock M3 parts, and a press never shrinks them. */
 @RunWith(RobolectricTestRunner::class)
 @Config(application = UiTestApplication::class)
 class SadadComponentsTest {
   @get:Rule val compose = createComposeRule()
-
-  @Test
-  fun theButtonShapeIs12dp() {
-    assertEquals(RoundedCornerShape(12.dp), SadadButtonShape)
-  }
 
   @Test
   fun aPressedButtonKeepsItsSize() {

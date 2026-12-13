@@ -11,7 +11,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,12 +24,13 @@ import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -45,7 +45,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -57,7 +56,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -69,7 +67,6 @@ import com.sadad.app.requireGraph
 import com.sadad.app.ui.components.ConfirmDialog
 import com.sadad.app.ui.components.SadadButton
 import com.sadad.app.ui.components.SadadButtonStyle
-import com.sadad.app.ui.theme.sadadPalette
 import java.io.ByteArrayOutputStream
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -305,7 +302,7 @@ fun RecoveryContent(
     onPermit: () -> Unit = {},
     onRegisterAgain: () -> Unit = {},
 ) {
-  val p = sadadPalette
+  val scheme = MaterialTheme.colorScheme
   var adminOpen by rememberSaveable { mutableStateOf(false) }
   Column(
       modifier =
@@ -317,91 +314,76 @@ fun RecoveryContent(
   ) {
     Row(
         Modifier.fillMaxWidth()
-            .background(p.soft, RoundedCornerShape(12.dp))
+            .background(scheme.surfaceContainerHighest, CardDefaults.shape)
             .padding(horizontal = 16.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
       Icon(
           painterResource(R.drawable.ic_phone),
           null,
-          tint = if (p.isDark) p.accent else p.primary,
+          tint = scheme.primary,
           modifier = Modifier.size(20.dp),
       )
       Text(
           stringResource(R.string.recovery_explanation),
-          color = p.text,
-          fontSize = 14.sp,
-          lineHeight = 21.sp,
+          style = MaterialTheme.typography.bodyMedium,
       )
     }
     AnimatedVisibility(message != null, enter = fadeIn(), exit = fadeOut()) {
       Text(
           message.orEmpty(),
-          color = p.text,
-          fontSize = 14.sp,
-          lineHeight = 21.sp,
+          style = MaterialTheme.typography.bodyMedium,
           modifier =
               Modifier.fillMaxWidth()
-                  .background(p.creditSoft, RoundedCornerShape(12.dp))
+                  .background(scheme.surfaceContainerHighest, CardDefaults.shape)
                   .padding(horizontal = 16.dp, vertical = 12.dp)
                   .semantics { liveRegion = LiveRegionMode.Polite },
       )
     }
-    Column(
-        Modifier.fillMaxWidth()
-            .background(p.card, RoundedCornerShape(12.dp))
-            .border(1.dp, p.line, RoundedCornerShape(12.dp))
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-      Text(
-          stringResource(R.string.recovery_move_title),
-          color = p.text,
-          style = MaterialTheme.typography.titleMedium,
-          modifier = Modifier.semantics { heading() },
-      )
-      NumberedStep(
-          number = 1,
-          first = true,
-          title = stringResource(R.string.recovery_step_save_title),
-          detail = stringResource(R.string.recovery_step_save_detail),
-          action = stringResource(R.string.recovery_save_copy),
-          onAction = onExport,
-      )
-      NumberedStep(
-          number = 2,
-          first = false,
-          title = stringResource(R.string.recovery_step_import_title),
-          detail = stringResource(R.string.recovery_step_import_detail),
-          action = stringResource(R.string.recovery_import_copy),
-          onAction = onImport,
-      )
+    OutlinedCard(Modifier.fillMaxWidth()) {
+      Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Text(
+            stringResource(R.string.recovery_move_title),
+            style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.semantics { heading() },
+        )
+        NumberedStep(
+            number = 1,
+            first = true,
+            title = stringResource(R.string.recovery_step_save_title),
+            detail = stringResource(R.string.recovery_step_save_detail),
+            action = stringResource(R.string.recovery_save_copy),
+            onAction = onExport,
+        )
+        NumberedStep(
+            number = 2,
+            first = false,
+            title = stringResource(R.string.recovery_step_import_title),
+            detail = stringResource(R.string.recovery_step_import_detail),
+            action = stringResource(R.string.recovery_import_copy),
+            onAction = onImport,
+        )
+      }
     }
-    Column(
-        Modifier.fillMaxWidth()
-            .background(p.card, RoundedCornerShape(12.dp))
-            .border(1.dp, p.line, RoundedCornerShape(12.dp))
-            .animateContentSize(tween(220)),
-    ) {
+    OutlinedCard(Modifier.fillMaxWidth().animateContentSize(tween(220))) {
       val turn by animateFloatAsState(if (adminOpen) 180f else 0f, tween(220), label = "chevron")
       Row(
           Modifier.fillMaxWidth()
               .heightIn(min = 56.dp)
-              .clip(RoundedCornerShape(12.dp))
+              .clip(CardDefaults.outlinedShape)
               .toggleable(value = adminOpen, role = Role.Button) { adminOpen = it }
               .padding(horizontal = 16.dp),
           verticalAlignment = Alignment.CenterVertically,
       ) {
         Text(
             stringResource(R.string.recovery_admin_title),
-            color = p.text,
             style = MaterialTheme.typography.titleSmall,
             modifier = Modifier.weight(1f),
         )
         Icon(
             painterResource(R.drawable.ic_chevron_down_wide),
             null,
-            tint = p.muted,
+            tint = scheme.onSurfaceVariant,
             modifier = Modifier.size(20.dp).rotate(turn),
         )
       }
@@ -412,9 +394,8 @@ fun RecoveryContent(
         ) {
           Text(
               stringResource(R.string.recovery_admin_detail),
-              color = p.muted,
-              fontSize = 13.sp,
-              lineHeight = 20.sp,
+              color = scheme.onSurfaceVariant,
+              style = MaterialTheme.typography.bodyMedium,
           )
           SadadButton(
               text = stringResource(R.string.recovery_export_manifest),
@@ -434,37 +415,34 @@ fun RecoveryContent(
       }
     }
     val revoked = status == "revoked"
-    Column(
-        Modifier.fillMaxWidth().border(1.5.dp, p.line, RoundedCornerShape(12.dp)).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-      Text(
-          stringResource(R.string.recovery_register_title),
-          color = p.text,
-          style = MaterialTheme.typography.titleSmall,
-      )
-      Text(
-          stringResource(R.string.recovery_register_again_explanation),
-          color = p.muted,
-          fontSize = 13.sp,
-          lineHeight = 20.sp,
-      )
-      SadadButton(
-          text =
-              stringResource(
-                  if (revoked) R.string.recovery_register_again
-                  else R.string.recovery_register_not_needed
-              ),
-          onClick = onRegisterAgain,
-          enabled = revoked,
-          height = 44.dp,
-          modifier = Modifier.fillMaxWidth(),
-      )
+    OutlinedCard(Modifier.fillMaxWidth()) {
+      Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            stringResource(R.string.recovery_register_title),
+            style = MaterialTheme.typography.titleSmall,
+        )
+        Text(
+            stringResource(R.string.recovery_register_again_explanation),
+            color = scheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        SadadButton(
+            text =
+                stringResource(
+                    if (revoked) R.string.recovery_register_again
+                    else R.string.recovery_register_not_needed
+                ),
+            onClick = onRegisterAgain,
+            enabled = revoked,
+            height = 44.dp,
+            modifier = Modifier.fillMaxWidth(),
+        )
+      }
     }
   }
 }
 
-/** A numbered step: the green 1 is where to start, the next ones sit on `surface`. */
+/** A numbered step: the `primary` 1 is where to start, the next ones sit on `surfaceVariant`. */
 @Composable
 private fun NumberedStep(
     number: Int,
@@ -474,20 +452,19 @@ private fun NumberedStep(
     action: String,
     onAction: () -> Unit,
 ) {
-  val p = sadadPalette
-  val link = if (p.isDark) p.accent else p.primary
+  val scheme = MaterialTheme.colorScheme
   Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
     Box(
         // A minimum, not a fixed 28dp: at the largest font the digit is taller and wider than the
         // circle, and a fixed size squeezed it to a 1px sliver instead of letting the badge grow.
         Modifier.sizeIn(minWidth = 28.dp, minHeight = 28.dp)
-            .background(if (first) p.primary else p.surface, CircleShape)
+            .background(if (first) scheme.primary else scheme.surfaceVariant, CircleShape)
             .padding(horizontal = 8.dp, vertical = 4.dp),
         contentAlignment = Alignment.Center,
     ) {
       Text(
           "$number",
-          color = if (first) Color.White else link,
+          color = if (first) scheme.onPrimary else scheme.primary,
           style = MaterialTheme.typography.labelLarge,
           softWrap = false,
           maxLines = 1,
@@ -496,10 +473,13 @@ private fun NumberedStep(
     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
       Text(
           title,
-          color = p.text,
           style = MaterialTheme.typography.titleSmall,
       )
-      Text(detail, color = p.muted, fontSize = 13.sp, lineHeight = 20.sp)
+      Text(
+          detail,
+          color = scheme.onSurfaceVariant,
+          style = MaterialTheme.typography.bodyMedium,
+      )
       SadadButton(
           text = action,
           onClick = onAction,

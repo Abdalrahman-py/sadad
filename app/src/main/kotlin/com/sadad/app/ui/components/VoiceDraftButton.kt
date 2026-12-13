@@ -23,7 +23,6 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.sadad.app.R
-import com.sadad.app.ui.theme.sadadPalette
 
 /**
  * Launches the Arabic speech recognizer and hands the first result to [onText]. Hidden when the
@@ -68,20 +67,20 @@ fun VoiceDraftButton(
           onLaunch()
           launcher.launch(intent)
         },
-        color = sadadPalette.soft,
+        color = MaterialTheme.colorScheme.surfaceContainerHighest,
         shape = CircleShape,
         modifier = Modifier.size(56.dp),
     ) {
       Icon(
           painterResource(R.drawable.ic_mic),
           contentDescription = stringResource(R.string.voice_draft),
-          tint = if (sadadPalette.isDark) sadadPalette.text else sadadPalette.primary,
+          tint = MaterialTheme.colorScheme.primary,
           modifier = Modifier.padding(16.dp),
       )
     }
     Text(
         stringResource(R.string.voice_review_hint),
-        color = sadadPalette.muted,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
         style = MaterialTheme.typography.bodySmall,
         modifier = Modifier.padding(top = 12.dp),
     )

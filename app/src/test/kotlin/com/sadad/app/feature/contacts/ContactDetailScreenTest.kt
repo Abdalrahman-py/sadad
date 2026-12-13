@@ -19,6 +19,7 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -37,6 +38,7 @@ import com.sadad.app.ui.UiTestApplication
 import com.sadad.app.ui.WithAppSnackbar
 import com.sadad.app.ui.components.HERO_FIGURE_TAG
 import com.sadad.app.ui.components.HERO_LABEL_TAG
+import com.sadad.app.ui.components.WithTopBarActions
 import com.sadad.app.ui.components.formatShekels
 import com.sadad.app.ui.theme.SadadTheme
 import com.sadad.ledger.Cents
@@ -150,7 +152,10 @@ class ContactDetailScreenTest {
           .onNode(hasText(amount) and hasAnyAncestor(hasTestTag(ContactsTag.MOVEMENTS)))
           .performTouchInput { longClick(durationMillis = 2_100) }
       compose.onNodeWithText("حذف الدين").performClick()
-      compose.onNodeWithText("حذف الدين؟").assertIsDisplayed()
+      // The dialog can take a frame or two to be placed after the click.
+      compose.waitUntil(5_000) {
+        runCatching { compose.onNodeWithText("حذف الدين؟").assertIsDisplayed() }.isSuccess
+      }
       compose.onNodeWithText("حذف").performClick()
       compose.onNodeWithText("تراجع").performClick()
       compose.waitUntil(5_000) { model.state.value.undoMovement == null }
@@ -229,7 +234,9 @@ class ContactDetailScreenTest {
           ContactDetailViewModel(fixture.graph.contactDetailSource(), id, context).also {
             fixture.closeWithStore(it.viewModelScope)
           }
-      compose.setContent { SadadTheme { ContactDetailScreen(model, {}, {}, {}, {}) } }
+      compose.setContent {
+        SadadTheme { WithTopBarActions { ContactDetailScreen(model, {}, {}, {}, {}) } }
+      }
       compose.waitUntil(5_000) { model.state.value.syncFailure != null }
       val draft = context.getString(com.sadad.app.R.string.contacts_saved_draft)
       val reason =
@@ -277,13 +284,15 @@ class ContactDetailScreenTest {
                   }
           compose.setContent {
             SadadTheme {
-              ContactDetailScreen(
-                  viewModel = model,
-                  onBack = {},
-                  onRecordDebt = {},
-                  onRecordPayment = {},
-                  onEdit = {},
-              )
+              WithTopBarActions {
+                ContactDetailScreen(
+                    viewModel = model,
+                    onBack = {},
+                    onRecordDebt = {},
+                    onRecordPayment = {},
+                    onEdit = {},
+                )
+              }
             }
           }
           compose.waitUntil(10_000) {
@@ -323,9 +332,16 @@ class ContactDetailScreenTest {
               .also {
                 fixture.closeWithStore(it.viewModelScope)
               }
-      compose.setContent { SadadTheme { ContactDetailScreen(model, {}, {}, {}, {}) } }
+      compose.setContent {
+        SadadTheme { WithTopBarActions { ContactDetailScreen(model, {}, {}, {}, {}) } }
+      }
       compose.waitUntil(10_000) {
-        model.state.value.loaded && !model.state.value.canRegisterPayments
+        model.state.value.loaded &&
+            !model.state.value.canRegisterPayments &&
+            model.state.value.canDeleteContacts
+      }
+      compose.waitUntil(5_000) {
+        compose.onAllNodesWithTag(ContactsTag.MENU).fetchSemanticsNodes().isNotEmpty()
       }
       compose.onNodeWithTag(ContactsTag.MENU).performClick()
       compose.onNodeWithText("حذف").performClick()

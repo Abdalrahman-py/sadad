@@ -1,13 +1,15 @@
 package com.sadad.app.ui.components
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -18,11 +20,10 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.sadad.app.R
-import com.sadad.app.ui.theme.sadadPalette
 
 /**
- * The boards' empty card: an icon on a 72dp `soft` tile, a title and a muted hint, centred on a
- * white 16dp card.
+ * The boards' empty card: an icon on a 72dp `surfaceContainerHighest` tile, a title and a muted
+ * hint, centred on a stock card.
  */
 @Composable
 fun EmptyState(
@@ -31,38 +32,39 @@ fun EmptyState(
     modifier: Modifier = Modifier,
     icon: Int = R.drawable.ic_ledger,
 ) {
-  val p = sadadPalette
-  Column(
-      modifier =
-          modifier
-              .background(p.card, RoundedCornerShape(12.dp))
-              .border(1.dp, p.line, RoundedCornerShape(12.dp))
-              .padding(horizontal = 20.dp, vertical = 24.dp),
-      horizontalAlignment = Alignment.CenterHorizontally,
-      verticalArrangement = Arrangement.spacedBy(12.dp),
+  val scheme = MaterialTheme.colorScheme
+  Card(
+      modifier = modifier,
+      colors = CardDefaults.cardColors(containerColor = scheme.surfaceContainerLow),
   ) {
-    Box(
-        Modifier.size(72.dp).background(p.soft, RoundedCornerShape(24.dp)),
-        contentAlignment = Alignment.Center,
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-      Icon(
-          painterResource(icon),
-          contentDescription = null,
-          tint = if (p.isDark) p.accent else p.primary,
-          modifier = Modifier.size(36.dp),
+      Box(
+          Modifier.size(72.dp)
+              .background(scheme.surfaceContainerHighest, RoundedCornerShape(24.dp)),
+          contentAlignment = Alignment.Center,
+      ) {
+        Icon(
+            painterResource(icon),
+            contentDescription = null,
+            tint = scheme.primary,
+            modifier = Modifier.size(36.dp),
+        )
+      }
+      Text(
+          text = title,
+          style = MaterialTheme.typography.titleMedium,
+          textAlign = TextAlign.Center,
+      )
+      Text(
+          text = detail,
+          color = scheme.onSurfaceVariant,
+          style = MaterialTheme.typography.bodyMedium,
+          textAlign = TextAlign.Center,
       )
     }
-    Text(
-        text = title,
-        color = p.text,
-        style = MaterialTheme.typography.titleMedium,
-        textAlign = TextAlign.Center,
-    )
-    Text(
-        text = detail,
-        color = p.muted,
-        style = MaterialTheme.typography.bodyMedium,
-        textAlign = TextAlign.Center,
-    )
   }
 }
