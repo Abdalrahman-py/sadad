@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -22,7 +23,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.sadad.app.R
 import com.sadad.app.ui.components.SadadTextField
-import com.sadad.app.ui.theme.sadadPalette
 
 object FrequentItemsTags {
   const val EDITOR = "frequent-items:editor"
@@ -46,7 +46,6 @@ internal fun FrequentItemsEditor(
     onSave: (List<String>) -> Unit,
     onDismiss: () -> Unit,
 ) {
-  val p = sadadPalette
   var items by remember { mutableStateOf(initial) }
   var typed by remember { mutableStateOf("") }
   val added = FrequentItems.add(items, typed)
@@ -77,14 +76,18 @@ internal fun FrequentItemsEditor(
           if (items.size >= FrequentItems.MAX_ITEMS) {
             Text(
                 stringResource(R.string.quickadd_items_full, FrequentItems.MAX_ITEMS),
-                color = p.muted,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
           }
           // Twelve rows at most: a plain scrolling column is enough.
           Column(Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState())) {
             items.forEachIndexed { index, item ->
               Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(item, color = p.text, modifier = Modifier.weight(1f))
+                Text(
+                    item,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f),
+                )
                 TextButton(
                     enabled = index > 0,
                     onClick = { items = items.swap(index, index - 1) },

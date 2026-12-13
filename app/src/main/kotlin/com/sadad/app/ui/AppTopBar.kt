@@ -64,9 +64,12 @@ val LocalTopBarActions = staticCompositionLocalOf<TopBarActionsHolder?> { null }
 fun TopBarActions(content: @Composable RowScope.() -> Unit) {
   val holder = LocalTopBarActions.current ?: return
   val latest by rememberUpdatedState(content)
-  val mine: @Composable RowScope.() -> Unit = remember { { latest() } }
+  val mine: @Composable RowScope.() -> Unit = remember { { latest(this) } }
+  // Registered while composing, not from an effect: the bar draws its empty slot first, and an
+  // effect would leave that first frame without the actions (a test can read it before the next
+  // pass lands).
+  holder.content = mine
   DisposableEffect(holder) {
-    holder.content = mine
     // The next tab may have set its own actions before this one leaves; keep those.
     onDispose { if (holder.content === mine) holder.content = null }
   }

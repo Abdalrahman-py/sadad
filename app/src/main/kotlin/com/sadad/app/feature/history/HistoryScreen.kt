@@ -71,7 +71,6 @@ import com.sadad.app.ui.components.SegmentedRow
 import com.sadad.app.ui.components.formatDate
 import com.sadad.app.ui.components.sadadPageBackground
 import com.sadad.app.ui.components.toneColor
-import com.sadad.app.ui.theme.sadadPalette
 import com.sadad.ledger.Direction
 import java.time.LocalDate
 import java.time.ZoneId
@@ -167,8 +166,8 @@ fun HistoryContent(
               // an empty history.
               LinearProgressIndicator(
                   modifier = Modifier.fillMaxWidth().height(2.dp).testTag(HistoryTags.LOADING),
-                  color = sadadPalette.primary,
-                  trackColor = sadadPalette.line,
+                  color = MaterialTheme.colorScheme.primary,
+                  trackColor = MaterialTheme.colorScheme.outlineVariant,
               )
             } else {
               Text(
@@ -177,7 +176,7 @@ fun HistoryContent(
                       state.movements.size,
                       periodLabel(LocalContext.current, state.period),
                   ),
-                  color = sadadPalette.muted,
+                  color = MaterialTheme.colorScheme.onSurfaceVariant,
                   fontSize = 13.sp,
                   lineHeight = 20.sp,
               )

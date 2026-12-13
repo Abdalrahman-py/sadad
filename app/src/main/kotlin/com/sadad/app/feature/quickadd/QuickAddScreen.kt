@@ -1,6 +1,7 @@
 package com.sadad.app.feature.quickadd
 
 import android.content.Context
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -168,6 +169,8 @@ fun QuickAddScreen(
 ) {
   val state by viewModel.state.collectAsState()
   val context = LocalContext.current
+  // The shell's bar owns back; inside the flow, back returns to the picker.
+  BackHandler(enabled = state.step == QuickAddStep.NEW_PERSON) { viewModel.leaveNewPerson() }
   if (restartSignal != null) {
     val restart by
         remember(restartSignal) { restartSignal.getStateFlow(QUICK_ADD_RESTART, false) }

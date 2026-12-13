@@ -79,7 +79,7 @@ import com.sadad.app.feature.updates.UpdateState
 import com.sadad.app.ui.components.SegmentedGap
 import com.sadad.app.ui.components.formatCents
 import com.sadad.app.ui.components.segmentShape
-import com.sadad.app.ui.theme.sadadPalette
+import com.sadad.app.ui.theme.sadadBrand
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -103,7 +103,7 @@ internal fun LazyListScope.storeCard(
 ) {
   val open = store.accounts.firstOrNull { it.active }?.storeUserId
   item {
-    val p = sadadPalette
+    val scheme = MaterialTheme.colorScheme
     BoardCard(radius = 16.dp) {
       Row(
           modifier = Modifier.fillMaxWidth().padding(16.dp),
@@ -130,14 +130,14 @@ internal fun LazyListScope.storeCard(
                   store.storeName.ifBlank {
                     store.accounts.firstOrNull { it.active }?.username.orEmpty()
                   },
-              color = p.text,
+              color = scheme.onSurface,
               style = MaterialTheme.typography.titleMedium,
               maxLines = 1,
               overflow = TextOverflow.Ellipsis,
           )
           Text(
               text = stringResource(R.string.settings_user_line, store.userName),
-              color = p.muted,
+              color = scheme.onSurfaceVariant,
               fontSize = 13.sp,
               lineHeight = 20.sp,
               maxLines = 1,
@@ -151,7 +151,7 @@ internal fun LazyListScope.storeCard(
           Surface(
               onClick = onToggleStores,
               shape = RoundedCornerShape(12.dp),
-              color = p.surface,
+              color = scheme.surfaceVariant,
               contentColor = linkColor(),
               modifier = Modifier.heightIn(min = 48.dp).testTag(SettingsTags.SWITCHER),
           ) {
@@ -165,7 +165,7 @@ internal fun LazyListScope.storeCard(
         }
       }
       if (storesOpen) {
-        HorizontalDivider(color = p.line)
+        HorizontalDivider(color = scheme.outlineVariant)
         Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
           for (saved in store.accounts) {
             StoreRow(
@@ -191,7 +191,7 @@ internal fun LazyListScope.storeCard(
 /** The store's photo, or the shop glyph when it has none; tapping it opens the photo editor. */
 @Composable
 private fun StorePhoto(storeUserId: String?, onOpenPhoto: () -> Unit) {
-  val p = sadadPalette
+  val scheme = MaterialTheme.colorScheme
   val context = LocalContext.current
   val photos = remember(context) { PhotoStore.get(context) }
   val revision by photos.changes.collectAsState()
@@ -206,7 +206,7 @@ private fun StorePhoto(storeUserId: String?, onOpenPhoto: () -> Unit) {
       modifier =
           Modifier.size(48.dp)
               .clip(RoundedCornerShape(12.dp))
-              .background(p.primary)
+              .background(scheme.primary)
               .clickable(enabled = storeUserId != null, role = Role.Button) {
                 if (storeUserId != null) onOpenPhoto()
               }
@@ -226,7 +226,7 @@ private fun StorePhoto(storeUserId: String?, onOpenPhoto: () -> Unit) {
       Icon(
           painterResource(R.drawable.ic_store),
           contentDescription = null,
-          tint = Color.White,
+          tint = scheme.onPrimary,
           modifier = Modifier.size(24.dp),
       )
     }
@@ -236,7 +236,6 @@ private fun StorePhoto(storeUserId: String?, onOpenPhoto: () -> Unit) {
 /** One saved store in the expanded switcher: its 32 dp initials block, then its name. */
 @Composable
 private fun StoreRow(store: SavedStore, onPick: () -> Unit) {
-  val p = sadadPalette
   val name = store.storeName.ifBlank { store.username }
   Surface(
       onClick = onPick,
@@ -252,7 +251,7 @@ private fun StoreRow(store: SavedStore, onPick: () -> Unit) {
       Initials(name)
       Text(
           text = name,
-          color = p.text,
+          color = MaterialTheme.colorScheme.onSurface,
           fontSize = 15.sp,
           maxLines = 1,
           overflow = TextOverflow.Ellipsis,
@@ -264,7 +263,6 @@ private fun StoreRow(store: SavedStore, onPick: () -> Unit) {
 /** «إضافة متجر»: the board's dashed circle with a plus, then the link-coloured label. */
 @Composable
 private fun AddStoreRow(onAddStore: () -> Unit) {
-  val p = sadadPalette
   val link = linkColor()
   Surface(
       onClick = onAddStore,
@@ -281,7 +279,7 @@ private fun AddStoreRow(onAddStore: () -> Unit) {
           Modifier.size(32.dp).drawBehind {
             val stroke = 1.5.dp.toPx()
             drawCircle(
-                color = p.muted,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 radius = size.minDimension / 2 - stroke / 2,
                 style =
                     Stroke(
@@ -694,10 +692,14 @@ private fun SwitchItem(
 /** The 32 dp soft block with a store's initials, as the switcher draws each saved store. */
 @Composable
 private fun Initials(name: String) {
-  val p = sadadPalette
   val initials = name.trim().split(Regex("\\s+")).take(2).mapNotNull { it.firstOrNull() }
   Box(
-      modifier = Modifier.size(32.dp).background(p.soft, RoundedCornerShape(12.dp)),
+      modifier =
+          Modifier.size(32.dp)
+              .background(
+                  MaterialTheme.colorScheme.surfaceContainerHighest,
+                  RoundedCornerShape(12.dp),
+              ),
       contentAlignment = Alignment.Center,
   ) {
     Text(
@@ -710,10 +712,7 @@ private fun Initials(name: String) {
 
 /** The board's link colour: `--link`, the primary in light and the accent in dark. */
 @Composable
-internal fun linkColor(): Color {
-  val p = sadadPalette
-  return if (p.isDark) p.accent else p.primary
-}
+internal fun linkColor(): Color = sadadBrand.link
 
 // --- Text ------------------------------------------------------------------------------------
 
@@ -771,14 +770,17 @@ internal fun statusPhrase(line: SyncLine): String? =
 
 @Composable
 private fun statusColor(devices: DevicesSlice): Color {
-  val p = sadadPalette
+  val scheme = MaterialTheme.colorScheme
+  val brand = sadadBrand
   return when (devices.sync) {
     SyncLine.SignedOut,
     SyncLine.Revoked,
     SyncLine.Suspended,
     SyncLine.PasswordChangeRequired,
-    is SyncLine.Failed -> p.debt
-    else -> if (devices.unsent > 0 || devices.sync == SyncLine.Offline) p.warn else p.primary
+    is SyncLine.Failed -> brand.debt
+    else ->
+        if (devices.unsent > 0 || devices.sync == SyncLine.Offline) scheme.secondary
+        else scheme.primary
   }
 }
 
@@ -793,7 +795,7 @@ private fun ErrorLine(error: SettingsError) {
                 SettingsError.ACTION_FAILED -> R.string.settings_action_failed
               }
           ),
-      color = sadadPalette.debt,
+      color = sadadBrand.debt,
       fontSize = 12.sp,
   )
 }
