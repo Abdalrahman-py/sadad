@@ -106,8 +106,13 @@ class HistoryViewModel(
     private val source: StatementSource,
     private val saved: SavedStateHandle,
     private val clock: Clock = Clock.systemDefaultZone(),
-    /** The period a first open shows; once the user picks one, the saved filter wins. */
-    initialPeriod: Period = Period.Month(YearMonth.now(clock)),
+    /**
+     * The period a first open shows: today, or this month when the route's `period` is `month`.
+     * Once the user picks one, the saved filter wins, also across tab switches.
+     */
+    initialPeriod: Period =
+        if (saved.get<String>(ROUTE_PERIOD) == ROUTE_MONTH) Period.Month(YearMonth.now(clock))
+        else Period.Day(LocalDate.now(clock)),
 ) : ViewModel() {
   private val newestFirst = MutableStateFlow(saved.get<Boolean>(NEWEST_FIRST) ?: true)
   private val period =
@@ -219,8 +224,12 @@ class HistoryViewModel(
       val error: String? = null,
   )
 
-  private companion object {
-    const val NEWEST_FIRST = "history:newest-first"
-    const val PERIOD = "history:period"
+  companion object {
+    /** The `Activity` route's argument, read from its saved state. */
+    private const val ROUTE_PERIOD = "period"
+    /** The route value that opens this month, as Home's month card does. */
+    const val ROUTE_MONTH = "month"
+    private const val NEWEST_FIRST = "history:newest-first"
+    private const val PERIOD = "history:period"
   }
 }

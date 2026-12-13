@@ -49,14 +49,6 @@ class PreviewWordsTest {
   }
 
   @Test
-  fun theDoneLineDropsTheVerbTheTitleAlreadySays() {
-    assertEquals("₪50 على خالد", withoutVerb("سجّل ₪50 على خالد"))
-    assertEquals("دفعة ₪50 من خالد", withoutVerb("سجّل دفعة ₪50 من خالد"))
-    assertEquals("₪300 لمخبز الأمل", withoutVerb("سجّل ₪300 لمخبز الأمل"))
-    assertEquals("مسدد", withoutVerb("مسدد"))
-  }
-
-  @Test
   fun aPaymentThatSettlesTheBalanceExactlyEndsAtZero() {
     val words = previewWords(Cents(10_000), Cents(10_000), payment = true, supplier = false)
 

@@ -125,16 +125,19 @@ class QuickAddFakeSourceTest {
     }
   }
 
-  /** Types 85 for خالد and saves. */
-  private suspend fun savedDebt(undoWindowMs: Long = 100): Pair<FakeSource, QuickAddViewModel> {
-    val source =
-        FakeSource(jobs, listOf(summary(C1, "خالد", net = 0, openReceivable = 0, atHours = 1)))
+  /** Types 85 for خالد and saves; the entry waits in [pending] for its window. */
+  private suspend fun savedDebt(
+      pending: PendingEntries = PendingEntries(100),
+      contactId: String? = null,
+      source: FakeSource =
+          FakeSource(jobs, listOf(summary(C1, "خالد", net = 0, openReceivable = 0, atHours = 1))),
+  ): Pair<FakeSource, QuickAddViewModel> {
     val model =
-        QuickAddViewModel(source, null, false, SavedStateHandle(), undoWindowMs).also {
+        QuickAddViewModel(source, contactId, false, SavedStateHandle(), pending).also {
           viewModels.add(it)
         }
     model.state.first { it.loaded }
-    model.pick(C1)
+    if (contactId == null) model.pick(C1) else model.state.first { it.selected != null }
     model.press("8")
     model.press("5")
     model.save(context)
@@ -142,16 +145,33 @@ class QuickAddFakeSourceTest {
   }
 
   @Test
-  fun theSaveHoldsTheEntryBeforeTheDoneStepAndTheWindowsEndReleasesItOnce() = runBlocking {
+  fun aSaveGivesABlankPickerOnePendingEntryAndNothingQueued() = runBlocking {
     withTimeout(5_000) {
-      val (source, model) = savedDebt()
-      model.state.first { it.step == QuickAddStep.DONE }
-      val held = source.store.holds.single()
-      assertEquals("the done step shows only once the hold returned", 1, held.size)
+      val pending = PendingEntries(60_000)
+      val (source, model) = savedDebt(pending)
+      val entry = pending.current.first { it != null }!!
+      val blank = model.state.first { it.step == QuickAddStep.PICKER }
+      assertEquals(null, blank.selected)
+      assertEquals("", blank.amount)
+      assertEquals(1, source.store.holds.single().size)
+      assertEquals("سجّل ₪85 على خالد", entry.sentence)
+      Thread.sleep(200)
+      assertTrue("nothing reaches the outbox inside the window", source.store.releases.isEmpty())
+    }
+  }
 
-      val released = source.appended.await()
-      assertEquals(held, released)
-      model.leave(context)
+  @Test
+  fun theWindowsEndQueuesTheEntryOnceAndEmptiesTheHolder() = runBlocking {
+    withTimeout(5_000) {
+      val pending = PendingEntries(100)
+      val (source, _) = savedDebt(pending)
+      val held =
+          source.store.holds.let { holds ->
+            pending.current.first { it != null }
+            holds.single()
+          }
+      assertEquals(held, source.appended.await())
+      pending.current.first { it == null }
       Thread.sleep(200)
       assertEquals(listOf(held.map { it.operationId }), source.store.releases.toList())
       assertTrue(source.store.discards.isEmpty())
@@ -159,34 +179,75 @@ class QuickAddFakeSourceTest {
   }
 
   @Test
-  fun undoInsideTheWindowDiscardsTheHeldRowsAndGoesBackToTheAmount() = runBlocking {
+  fun undoInsideTheWindowQueuesNothingEver() = runBlocking {
     withTimeout(5_000) {
-      val (source, model) = savedDebt(undoWindowMs = 5_000)
-      model.state.first { it.step == QuickAddStep.DONE }
+      val pending = PendingEntries(300)
+      val (source, _) = savedDebt(pending)
+      val entry = pending.current.first { it != null }!!
       val ids = source.store.holds.single().map { it.operationId }
 
-      model.undo(context)
-      assertEquals(QuickAddStep.AMOUNT, model.state.value.step)
+      assertTrue(pending.undo(entry))
+      assertEquals(null, pending.current.value)
       val deadline = System.currentTimeMillis() + 3_000
       while (source.store.discards.isEmpty() && System.currentTimeMillis() < deadline) delay(10)
       assertEquals(listOf(ids), source.store.discards.toList())
+      Thread.sleep(600)
+      assertTrue("the window's end must not queue an undone entry", source.store.releases.isEmpty())
+      assertFalse("a late second undo does nothing", pending.undo(entry))
+      pending.commitAll()
+      Thread.sleep(100)
       assertTrue(source.store.releases.isEmpty())
     }
   }
 
   @Test
-  fun leaveAndAnotherInsideTheWindowReleaseAtOnce() = runBlocking {
+  fun aSecondSaveInsideTheWindowQueuesTheFirstOnceAndHoldsTheSecond() = runBlocking {
     withTimeout(5_000) {
-      val (left, leaving) = savedDebt(undoWindowMs = 60_000)
-      leaving.state.first { it.step == QuickAddStep.DONE }
-      leaving.leave(context)
-      assertEquals(left.store.holds.single(), left.appended.await())
+      val pending = PendingEntries(60_000)
+      val (source, model) = savedDebt(pending)
+      val first = pending.current.first { it != null }!!
+      model.state.first { it.step == QuickAddStep.PICKER }
+      model.pick(C1)
+      model.press("4")
+      model.save(context)
+      val second = pending.current.first { it != null && it !== first }!!
+      assertEquals("سجّل ₪4 على خالد", second.sentence)
+      val (a, b) = source.store.holds.toList()
+      assertEquals(a, source.appended.await())
+      assertFalse("undo of the first is too late now", pending.undo(first))
+      Thread.sleep(200)
+      assertEquals(listOf(a.map { it.operationId }), source.store.releases.toList())
+      assertTrue(b.isNotEmpty())
+      assertTrue(source.store.discards.isEmpty())
+    }
+  }
 
-      val (again, another) = savedDebt(undoWindowMs = 60_000)
-      another.state.first { it.step == QuickAddStep.DONE }
-      another.another(context)
-      assertEquals(again.store.holds.single(), again.appended.await())
-      assertEquals(QuickAddStep.PICKER, another.state.value.step)
+  @Test
+  fun stoppingTheAppQueuesThePendingEntryOnce() = runBlocking {
+    withTimeout(5_000) {
+      val pending = PendingEntries(60_000)
+      val (source, _) = savedDebt(pending)
+      val entry = pending.current.first { it != null }!!
+      // ON_STOP and a trim request both land here.
+      pending.commitAll()
+      pending.commitAll()
+      assertEquals(source.store.holds.single(), source.appended.await())
+      assertEquals(null, pending.current.value)
+      assertFalse(pending.undo(entry))
+      Thread.sleep(200)
+      assertEquals(1, source.store.releases.size)
+    }
+  }
+
+  @Test
+  fun aSaveFromAContactAsksToReturnToThatContact() = runBlocking {
+    withTimeout(5_000) {
+      val pending = PendingEntries(60_000)
+      val (_, model) = savedDebt(pending, contactId = C1)
+      pending.current.first { it != null }
+      assertEquals(C1, model.state.first { it.openContact != null }.openContact)
+      model.onContactOpened()
+      assertEquals(null, model.state.value.openContact)
     }
   }
 
@@ -212,7 +273,7 @@ class QuickAddFakeSourceTest {
   }
 
   private fun model(source: QuickAddSource, contactId: String? = null) =
-      QuickAddViewModel(source, contactId, false, SavedStateHandle(), undoWindowMs = 100).also {
+      QuickAddViewModel(source, contactId, false, SavedStateHandle(), PendingEntries(100)).also {
         viewModels.add(it)
       }
 
@@ -401,7 +462,6 @@ class QuickAddFakeSourceTest {
       assertFalse(source.appended.isCompleted)
 
       gate.complete(Unit)
-      model.state.first { it.step == QuickAddStep.DONE }
       val payload = source.appended.await().single().payload() as DebtCreate
       assertEquals(Cents(8_500), payload.amountCents)
       assertEquals(C1, payload.contactId)
@@ -437,7 +497,7 @@ class QuickAddFakeSourceTest {
                     null,
                     false,
                     SavedStateHandle(),
-                    100,
+                    PendingEntries(100),
                     personSearch,
                 )
                 .also { viewModels.add(it) }
