@@ -19,6 +19,7 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -151,7 +152,10 @@ class ContactDetailScreenTest {
           .onNode(hasText(amount) and hasAnyAncestor(hasTestTag(ContactsTag.MOVEMENTS)))
           .performTouchInput { longClick(durationMillis = 2_100) }
       compose.onNodeWithText("حذف الدين").performClick()
-      compose.onNodeWithText("حذف الدين؟").assertIsDisplayed()
+      // The dialog can take a frame or two to be placed after the click.
+      compose.waitUntil(5_000) {
+        runCatching { compose.onNodeWithText("حذف الدين؟").assertIsDisplayed() }.isSuccess
+      }
       compose.onNodeWithText("حذف").performClick()
       compose.onNodeWithText("تراجع").performClick()
       compose.waitUntil(5_000) { model.state.value.undoMovement == null }
@@ -332,7 +336,12 @@ class ContactDetailScreenTest {
         SadadTheme { WithTopBarActions { ContactDetailScreen(model, {}, {}, {}, {}) } }
       }
       compose.waitUntil(10_000) {
-        model.state.value.loaded && !model.state.value.canRegisterPayments
+        model.state.value.loaded &&
+            !model.state.value.canRegisterPayments &&
+            model.state.value.canDeleteContacts
+      }
+      compose.waitUntil(5_000) {
+        compose.onAllNodesWithTag(ContactsTag.MENU).fetchSemanticsNodes().isNotEmpty()
       }
       compose.onNodeWithTag(ContactsTag.MENU).performClick()
       compose.onNodeWithText("حذف").performClick()
