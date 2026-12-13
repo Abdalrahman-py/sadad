@@ -8,6 +8,7 @@ import com.sadad.ledger.Direction
 import com.sadad.ledger.LedgerCommand
 import com.sadad.ledger.LedgerState
 import com.sadad.ledger.LedgerView
+import com.sadad.ledger.Origin
 import com.sadad.ledger.PaymentMethod
 import com.sadad.ledger.view
 import java.time.Instant
@@ -23,9 +24,10 @@ class PaymentGroupsTest {
   private fun debt(cents: Long, direction: Direction) =
       Commands.debtCreate(Events.origin, start, contact.entityId, direction, Cents(cents))
 
-  private fun credit(cents: Long) =
+  /** [origin] is the installation that saved it; the view names only this one's author. */
+  private fun credit(cents: Long, origin: Origin = Events.origin) =
       Commands.debtCreate(
-          Events.origin,
+          origin,
           at,
           contact.entityId,
           Direction.PAYABLE,
@@ -37,18 +39,9 @@ class PaymentGroupsTest {
   private fun pay(debtId: String, cents: Long) =
       Commands.paymentCreate(Events.origin, at, debtId, Cents(cents), PaymentMethod.CASH)
 
-  /** [byOther] commands are saved by a second user of the store. */
-  private fun view(
-      vararg commands: LedgerCommand,
-      byOther: Set<LedgerCommand> = emptySet(),
-  ): LedgerView =
+  private fun view(vararg commands: LedgerCommand): LedgerView =
       LedgerState.EMPTY.apply(
-              Events.page(
-                  commands.mapIndexed { i, command ->
-                    val event = Events.accepted(command, i + 1L)
-                    if (command in byOther) event.copy(userId = "other-user") else event
-                  }
-              )
+              Events.page(commands.mapIndexed { i, command -> Events.accepted(command, i + 1L) })
           )
           .view(emptyList(), emptySet(), Events.INSTALLATION_ID, "أحمد")
 
@@ -73,9 +66,9 @@ class PaymentGroupsTest {
   fun aCreditSavedByAnotherUserAtTheSameInstantIsItsOwnPaymentNotLost() {
     val owed = debt(20000, Direction.RECEIVABLE)
     val part = pay(owed.entityId, 20000)
-    val left = credit(10000)
+    val left = credit(10000, Events.origin.copy(installationId = "another-phone"))
 
-    val all = movements(view(contact, owed, part, left, byOther = setOf(left)))
+    val all = movements(view(contact, owed, part, left))
 
     assertEquals(listOf(part.entityId, left.entityId), all.map { it.id })
     assertNull(all[0].credit)
