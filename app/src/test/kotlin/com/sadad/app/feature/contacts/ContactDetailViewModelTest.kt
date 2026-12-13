@@ -651,7 +651,9 @@ class ContactDetailViewModelTest {
       model.undoMovementDelete()
       model.commitMovementDelete()
 
-      assertNull(model.state.first { it.undoMovement == null }.deleting)
+      // State is combined on its own coroutine, so wait for it to settle, not for the first
+      // emission without an undo: that can still be the one from the second ask.
+      model.state.first { it.undoMovement == null && it.deleting == null }
       assertTrue(outboxRows(fixture).isEmpty())
     }
   }
