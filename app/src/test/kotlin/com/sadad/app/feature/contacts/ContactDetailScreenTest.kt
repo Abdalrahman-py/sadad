@@ -340,12 +340,19 @@ class ContactDetailScreenTest {
             !model.state.value.canRegisterPayments &&
             model.state.value.canDeleteContacts
       }
-      compose.waitUntil(5_000) {
+      // Bar actions go to the holder from a SideEffect, which runs after the frame that drew them,
+      // so the row needs one more recomposition before the menu exists.
+      compose.waitForIdle()
+      compose.waitUntil(10_000) {
         compose.onAllNodesWithTag(ContactsTag.MENU).fetchSemanticsNodes().isNotEmpty()
       }
       compose.onNodeWithTag(ContactsTag.MENU).performClick()
       compose.onNodeWithText("حذف").performClick()
+      // The bar row follows the action slot by a recomposition, and the click's state comes back a
+      // frame later: without an idle wait both find the tree from before the state the test read.
+      compose.waitForIdle()
       compose.waitUntil(10_000) { model.state.value.settleFirst != null }
+      compose.waitForIdle()
       compose.onNodeWithText("لا يمكن حذف السجل").assertIsDisplayed()
       compose.onNodeWithText("استلام دفعة").assertDoesNotExist()
     }
