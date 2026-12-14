@@ -189,6 +189,12 @@ tasks.withType<Test>().configureEach {
   // (stack trace: FileDescriptorInterceptor.setInt, "Failed to interact with raw FileDescriptor
   // internals"). This is the one opening Robolectric's own build gives its tests for that.
   jvmArgs("--add-opens=java.base/jdk.internal.access=ALL-UNNAMED")
+  // ScreenshotTest writes PNGs only when given a folder (ui-screenshots.yml); hardware PixelCopy
+  // draws elevation shadows the way a phone does.
+  providers.gradleProperty("sadadScreenshots").orNull?.let {
+    systemProperty("sadad.screenshots", it)
+    systemProperty("robolectric.pixelCopyRenderMode", "hardware")
+  }
 }
 
 // `contract/errors.json` is the one source; the app reads it as the `errors.json` asset.

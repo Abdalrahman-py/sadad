@@ -1,0 +1,304 @@
+package com.sadad.app.screenshots
+
+import android.graphics.Bitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isRoot
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
+import androidx.test.core.app.ApplicationProvider
+import com.sadad.app.AppGraph
+import com.sadad.app.R
+import com.sadad.app.SadadApplication
+import com.sadad.app.feature.quickadd.QuickAddTags
+import com.sadad.app.testing.TestGraph
+import com.sadad.app.testing.seedContactPayment
+import com.sadad.app.testing.seedDebt
+import com.sadad.app.ui.AwaitingApproval
+import com.sadad.app.ui.ContactDetail
+import com.sadad.app.ui.ContactForm
+import com.sadad.app.ui.Home
+import com.sadad.app.ui.Login
+import com.sadad.app.ui.Notifications
+import com.sadad.app.ui.PasswordChange
+import com.sadad.app.ui.QuickAdd
+import com.sadad.app.ui.SadadApp
+import com.sadad.app.ui.ScreenTag
+import com.sadad.app.ui.Store
+import com.sadad.app.ui.Trash
+import com.sadad.ledger.Cents
+import com.sadad.ledger.ContactKind
+import java.io.File
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import org.junit.After
+import org.junit.Assume.assumeTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/** The real app, its graph handed in: [SadadApp] builds every screen's ViewModel from it. */
+class ShotApplication : SadadApplication() {
+  // The real onCreate arms StrictMode, WorkManager and the update check; screenshots need none.
+  override fun onCreate() {}
+
+  override fun createGraph(): AppGraph = checkNotNull(supplied)
+
+  companion object {
+    @Volatile var supplied: AppGraph? = null
+  }
+}
+
+/**
+ * Not a check: PNGs of every screen for a person to look at, light and dark, written to the folder
+ * the `sadadScreenshots` Gradle property names. Without that property every test is skipped.
+ * ui-screenshots.yml runs it and uploads the folder.
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(application = ShotApplication::class, qualifiers = "w411dp-h891dp-xhdpi")
+open class ScreenshotTest {
+  @get:Rule val compose = createComposeRule()
+  private var fixture: TestGraph? = null
+  private val outDir: File? = System.getProperty("sadad.screenshots")?.let(::File)
+
+  @Before fun needsFolder() = assumeTrue("no sadadScreenshots folder given", outDir != null)
+
+  @After
+  fun tearDown() {
+    fixture?.close()
+    ShotApplication.supplied = null
+  }
+
+  @Test
+  fun signIn() = both { dark ->
+    unsigned()
+    app(Login, dark)
+    shot("01-login", dark)
+  }
+
+  @Test
+  fun passwordChange() = both { dark ->
+    empty()
+    app(PasswordChange, dark)
+    shot("02-password-change", dark)
+  }
+
+  @Test
+  fun awaitingApproval() = both { dark ->
+    fixture = awaiting { TestGraph.unsigned().also { it.signIn() } }
+    app(AwaitingApproval, dark)
+    shot("03-awaiting-approval", dark)
+  }
+
+  @Test
+  fun firstTimeEmptyStore() = both { dark ->
+    empty()
+    app(Home, dark)
+    shot("10-empty-home", dark)
+    tab(ScreenTag.NAV_PEOPLE)
+    shot("11-empty-people", dark)
+    tab(ScreenTag.NAV_ACTIVITY)
+    shot("12-empty-history", dark)
+    tab(ScreenTag.NAV_RECORD)
+    shot("13-empty-record", dark)
+  }
+
+  @Test
+  fun storeWithPeople() = both { dark ->
+    val people = seeded()
+    app(Home, dark)
+    shot("20-home", dark)
+    scrollDown()
+    shot("21-home-scrolled", dark)
+    tab(ScreenTag.NAV_PEOPLE)
+    shot("22-people", dark)
+    tab(ScreenTag.NAV_ACTIVITY)
+    shot("23-history", dark)
+    tab(ScreenTag.NAV_STORE)
+    shot("24-settings", dark)
+    scrollDown()
+    shot("25-settings-scrolled", dark)
+    scrollDown()
+    shot("26-settings-bottom", dark)
+    tab(ScreenTag.NAV_RECORD)
+    shot("27-record-pick-person", dark)
+    check(people.isNotEmpty())
+  }
+
+  @Test
+  fun contactPage() = both { dark ->
+    val people = seeded()
+    app(ContactDetail(people.first()), dark)
+    shot("30-contact", dark)
+    scrollDown()
+    shot("31-contact-scrolled", dark)
+  }
+
+  @Test
+  fun addPerson() = both { dark ->
+    seeded()
+    app(ContactForm(), dark)
+    shot("32-add-person", dark)
+  }
+
+  @Test
+  fun recordDebtAndItsSnackbar() = both { dark ->
+    val people = seeded()
+    app(QuickAdd(people.first()), dark)
+    shot("40-debt-empty", dark)
+    type("250")
+    shot("41-debt-typed", dark)
+    saveAndCatchSnackbar("42-debt-saved-snackbar", dark)
+  }
+
+  @Test
+  fun recordPaymentAndItsSnackbar() = both { dark ->
+    val people = seeded()
+    app(QuickAdd(people.first(), payment = true), dark)
+    shot("43-payment-empty", dark)
+    type("50")
+    shot("44-payment-typed", dark)
+    saveAndCatchSnackbar("45-payment-saved-snackbar", dark)
+  }
+
+  @Test
+  fun notifications() = both { dark ->
+    seeded()
+    app(Notifications, dark)
+    shot("50-notifications", dark)
+  }
+
+  @Test
+  fun trash() = both { dark ->
+    empty()
+    app(Trash, dark)
+    shot("51-trash-empty", dark)
+  }
+
+  @Test
+  fun storeSettingsEmpty() = both { dark ->
+    empty()
+    app(Store, dark)
+    shot("52-settings-new-store", dark)
+  }
+
+  // --- fixtures ---
+
+  private fun unsigned() {
+    fixture = TestGraph.unsigned()
+  }
+
+  private fun empty() {
+    fixture = awaiting { TestGraph.signedIn() }
+  }
+
+  /** Five people with debts and part payments, one of them a supplier the store owes. */
+  private fun seeded(): List<String> = awaiting {
+    val graph = TestGraph.signedIn().also { fixture = it }
+    val scope = checkNotNull(graph.graph.current.value)
+    val ids =
+        listOf(
+                Triple("مريم حسن", "0599123456", ContactKind.CUSTOMER),
+                Triple("أحمد سالم", "0598765432", ContactKind.CUSTOMER),
+                Triple("خالد يوسف", null, ContactKind.CUSTOMER),
+                Triple("ليلى عمر", "0597111222", ContactKind.CUSTOMER),
+                Triple("مخبز الأمل", "0592333444", ContactKind.SUPPLIER),
+            )
+            .map { (name, phone, kind) ->
+              scope.repository.addContact(name, phone, null, null, null, kind).getOrThrow()
+            }
+    graph.settleAll()
+    val amounts = listOf(112_000L, 25_000L, 7_500L, 48_000L, 90_000L)
+    ids.zip(amounts).forEachIndexed { index, (id, amount) ->
+      val kind = if (index == 4) ContactKind.SUPPLIER else ContactKind.CUSTOMER
+      scope.seedDebt(id, kind.debtDirection, Cents(amount), note = "خبز وحليب")
+      graph.settleAll()
+      scope.seedDebt(id, kind.debtDirection, Cents(amount / 4))
+      graph.settleAll()
+    }
+    scope.seedContactPayment(ids[0], Cents(30_000))
+    scope.seedContactPayment(ids[3], Cents(48_000))
+    graph.settleAll()
+    ids
+  }
+
+  // --- driving the app ---
+
+  private fun app(start: Any, dark: Boolean) {
+    ShotApplication.supplied = checkNotNull(fixture).graph
+    compose.setContent { SadadApp(startDestination = start, dark = dark) }
+    settle()
+  }
+
+  private fun tab(tag: String) {
+    compose.onNode(hasTestTag(tag)).performClick()
+    settle()
+  }
+
+  private fun type(digits: String) {
+    digits.forEach { compose.onNode(hasTestTag(QuickAddTags.key(it.toString()))).performClick() }
+    settle()
+  }
+
+  private fun scrollDown() {
+    runCatching { compose.onAllNodes(hasScrollAction())[0].performTouchInput { swipeUp() } }
+    settle()
+  }
+
+  /** The undo snackbar lives for its undo window; the clock is held so it is still up. */
+  private fun saveAndCatchSnackbar(name: String, dark: Boolean) {
+    val undo =
+        ApplicationProvider.getApplicationContext<SadadApplication>()
+            .getString(R.string.quickadd_undo)
+    compose.mainClock.autoAdvance = false
+    compose.onNode(hasTestTag(QuickAddTags.SAVE)).performClick()
+    repeat(100) {
+      if (compose.onAllNodes(hasText(undo)).fetchSemanticsNodes().isNotEmpty()) return@repeat
+      compose.mainClock.advanceTimeBy(100)
+      Thread.sleep(50)
+    }
+    // Let the snackbar's enter animation and the page behind it finish.
+    repeat(10) {
+      compose.mainClock.advanceTimeBy(100)
+      Thread.sleep(30)
+    }
+    shot(name, dark)
+    compose.mainClock.autoAdvance = true
+  }
+
+  /** Screens load from Room off main; a few idle rounds let them land. */
+  private fun settle() {
+    repeat(8) {
+      compose.waitForIdle()
+      Thread.sleep(150)
+    }
+  }
+
+  private fun shot(name: String, dark: Boolean) {
+    if (compose.mainClock.autoAdvance) settle()
+    val bitmap = compose.onAllNodes(isRoot())[0].captureToImage().asAndroidBitmap()
+    val file = File(checkNotNull(outDir), "$name-${if (dark) "dark" else "light"}.png")
+    file.parentFile?.mkdirs()
+    file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+  }
+
+  /** A rule sets its content once, so light and dark are two classes: this one and the dark one. */
+  private fun both(body: (Boolean) -> Unit) = body(this is DarkScreenshotTest)
+
+  private fun <T> awaiting(block: suspend () -> T): T = runBlocking {
+    withTimeout(20_000) { block() }
+  }
+}
+
+/** Every screen again in the dark theme. */
+class DarkScreenshotTest : ScreenshotTest()
