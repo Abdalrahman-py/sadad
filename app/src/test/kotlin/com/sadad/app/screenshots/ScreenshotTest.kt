@@ -267,10 +267,12 @@ open class ScreenshotTest {
       compose.mainClock.advanceTimeBy(100)
       Thread.sleep(50)
     }
-    // Let the snackbar's enter animation and the page behind it finish.
-    repeat(10) {
+    // Let the snackbar's enter animation finish and the page behind it load from Room, which
+    // runs on real threads: 2 s of the 8 s undo window, in small steps with real time between.
+    repeat(20) {
       compose.mainClock.advanceTimeBy(100)
-      Thread.sleep(30)
+      compose.waitForIdle()
+      Thread.sleep(150)
     }
     shot(name, dark)
     compose.mainClock.autoAdvance = true
