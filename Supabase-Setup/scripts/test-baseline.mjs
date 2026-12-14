@@ -791,9 +791,12 @@ try {
       const p = command('payment.create', { debtId:d.entityId, amountCents:100, method:'cash' });
       assert.equal((await apply(p)).status, 'accepted');
       assert.equal((await apply(command('contact.archive', {contactId:c.entityId,reason:'سلة'}, {expectedVersion:1}))).status,'accepted');
-      assert.equal((await apply(command('payment.reverse', {paymentId:p.entityId,reason:'عكس أثناء السلة'}))).status,'accepted');
-      assert.equal((await apply(command('contact.delete', {contactId:c.entityId,reason:'مرفوض'}, {expectedVersion:2}))).code,'contact_has_balance');
+      // The trash is hidden from every total, so nothing reopens a balance there.
+      assert.equal((await apply(command('payment.reverse', {paymentId:p.entityId,reason:'عكس أثناء السلة'}))).code,'contact_unavailable');
+      assert.equal((await apply(command('debt.correct', {debtId:d.entityId,amountCents:200,reason:'رفع أثناء السلة'}, {expectedVersion:1}))).code,'contact_unavailable');
+      assert.equal((await apply(command('debt.correct', {debtId:d.entityId,amountCents:100,reason:'تصحيح بلا رصيد'}, {expectedVersion:1}))).status,'accepted');
       assert.equal((await apply(command('contact.restore', {contactId:c.entityId,reason:'استعادة'}, {expectedVersion:2}))).status,'accepted');
+      assert.equal((await apply(command('payment.reverse', {paymentId:p.entityId,reason:'عكس بعد الاستعادة'}))).status,'accepted');
       assert.equal((await apply(command('payment.create', {debtId:d.entityId,amountCents:100,method:'cash'}))).status,'accepted');
       assert.equal((await apply(command('contact.archive', {contactId:c.entityId,reason:'سلة'}, {expectedVersion:3}))).status,'accepted');
       const del = command('contact.delete', {contactId:c.entityId,reason:'حذف نهائي'}, {expectedVersion:4, entityId:c.entityId});
@@ -1334,8 +1337,8 @@ try {
       assert.equal(cents(afterSupplierLedger.receivableCents) - cents(beforeSupplierLedger.receivableCents), 0);
       assert.equal(cents(afterSupplierLedger.payableCents) - cents(beforeSupplierLedger.payableCents), 50);
 
-      // An archived person with an open receivable is not counted. The balance reopens with a
-      // payment reversal after the archive, the one path the guards allow.
+      // An archived person with an open receivable is not counted. No command reopens a balance in
+      // the trash any more, so the reversal is written the way a row from before that rule was.
       const beforeArchived = await summaries();
       const beforeArchivedLedger = await ledgerTotals();
       const trashed = command('contact.create', { kind: 'customer', name: 'مؤرشف', phone: '' });
@@ -1359,8 +1362,13 @@ try {
       );
       assert.equal(
         (await apply(command('payment.reverse', { paymentId: trashedPayment.entityId, reason: 'عكس أثناء السلة' })))
-          .status,
-        'accepted',
+          .code,
+        'contact_unavailable',
+      );
+      await db.exec('reset role');
+      await db.query(
+        "insert into public.sadid_reversals(store_id, id, payment_id, reason, operation_id) values (1, gen_random_uuid(), $1, 'قديم', gen_random_uuid())",
+        [trashedPayment.entityId],
       );
       assert.equal(await personNet(trashed.entityId), 200);
       const afterArchived = await summaries();
