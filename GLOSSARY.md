@@ -29,9 +29,15 @@ plus the number without its leading 0.
 contact owes the store, `Direction.PAYABLE` / `payable` = the store owes the contact; `sadid_debts`,
 `DebtRow`, `DebtView`). Money is integer cents (`Cents`, `amount_cents`).
 
-**Payment** (`دفعة`) — a settlement against a debt (`sadid_payments`, `PaymentRow`, `PaymentView`).
-Can be reversed (`sadid_reversals`); a reversed payment stays listed but stops counting toward the
-debt's remaining balance.
+**Payment** (`دفعة`) — the money a contact hands over in one go, shown as one Movement. It is made
+of **payment parts**, each settling one Debt (`sadid_payments`, `PaymentRow`, `PaymentView`), plus
+any Credit left over. A payment made when nothing is owed is credit only: it has no parts. A part
+can be reversed (`sadid_reversals`); a reversed part stays listed but stops counting toward the
+Debt's remaining balance.
+_Avoid_: calling one part a payment.
+
+**Settled Debt** (`مسدد`) — a Debt with nothing left on it, whether payment parts or Credit covered
+it. A Debt with something paid and something left is **partly paid** (`باقي X من Y`).
 
 **Credit** (`رصيد له`) — money the store holds for a customer because they paid more than they owed.
 It is a `payable` Debt whose `origin` is `overpayment` (`DebtOrigin.OVERPAYMENT`, `sadid_debts.origin`,
