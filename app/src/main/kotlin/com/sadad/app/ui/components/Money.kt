@@ -3,14 +3,64 @@ package com.sadad.app.ui.components
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextDirection
+import com.sadad.app.feature.settings.ThemePreference
 import com.sadad.ledger.Cents
 
 /** The shekel symbol, spelled in one place. */
 const val SHEKEL = "₪"
+
+/**
+ * What the sign on an amount means. [DEFAULT]: − the contact owes the store, + the store owes the
+ * contact. [FLIPPED]: the reverse. Device-local, display only.
+ */
+enum class SignChoice(val key: String) {
+  DEFAULT("default"),
+  FLIPPED("flipped"),
+}
+
+/** The choice every screen reads; null means the screen reads the saved setting itself. */
+val LocalSignChoice = staticCompositionLocalOf<SignChoice?> { null }
+
+/** The sign setting as it is saved on this phone, read live so a change needs no restart. */
+@Composable
+fun currentSignChoice(): SignChoice {
+  LocalSignChoice.current?.let {
+    return it
+  }
+  val context = LocalContext.current
+  val flow = remember(context) { ThemePreference.get(context.applicationContext).sign }
+  return flow.collectAsState(SignChoice.DEFAULT).value
+}
+
+/**
+ * The sign an amount carries for [x], where x is what the store owes the person (positive = the
+ * store owes them more). [SignChoice.DEFAULT] follows x; [SignChoice.FLIPPED] reverses it. Empty
+ * for zero.
+ */
+fun signOf(x: Cents, choice: SignChoice): String {
+  if (x.value == 0L) return ""
+  val positive = if (choice == SignChoice.DEFAULT) x.value > 0 else x.value < 0
+  return if (positive) "+" else "−"
+}
+
+/**
+ * The one signed-amount display: the shekel first, then the sign touching the digits: «₪ −250», «₪
+ * +1,234.5», «₪ 0». [x] is what the store owes the person (positive = the store owes them more);
+ * [SignChoice.DEFAULT] takes the sign of x and [SignChoice.FLIPPED] reverses it.
+ */
+fun formatSignedAmount(x: Cents, choice: SignChoice): String {
+  if (x.value == 0L) return "$SHEKEL 0"
+  val magnitude = Cents(Math.abs(x.value))
+  return "$SHEKEL ${signOf(x, choice)}${formatAmount(magnitude)}"
+}
 
 /** [formatAmount] with the symbol after it: «1,234.5 ₪». */
 fun formatCents(cents: Cents): String = "${formatAmount(cents)} $SHEKEL"

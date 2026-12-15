@@ -88,7 +88,8 @@ import com.sadad.app.ui.components.SadadButton
 import com.sadad.app.ui.components.SadadButtonStyle
 import com.sadad.app.ui.components.SegmentedGap
 import com.sadad.app.ui.components.StickyActions
-import com.sadad.app.ui.components.balanceWord
+import com.sadad.app.ui.components.balanceSign
+import com.sadad.app.ui.components.currentSignChoice
 import com.sadad.app.ui.components.formatCents
 import com.sadad.app.ui.components.formatDate
 import com.sadad.app.ui.components.formatShekels
@@ -185,6 +186,7 @@ internal fun ContactDetailScreen(
   // A supplier is whoever the store owes or has paid out to; the labels follow that side.
   val supplier = state.isSupplier
   val net = state.balance.value - state.payable.value
+  val signChoice = currentSignChoice()
   val viewConfiguration = LocalViewConfiguration.current
   val movementPressConfiguration =
       remember(viewConfiguration) {
@@ -357,8 +359,8 @@ internal fun ContactDetailScreen(
             stringResource(
                 R.string.contacts_delete_entry_message,
                 formatCents(movement.amount),
-                balanceWord(net).spoken,
-                balanceWord(state.netAfterDeleting(movement)).spoken,
+                balanceSign(net, signChoice).spoken,
+                balanceSign(state.netAfterDeleting(movement), signChoice).spoken,
             ),
         confirmText = stringResource(R.string.contacts_delete),
         dismissText = stringResource(R.string.contacts_cancel),
@@ -505,12 +507,15 @@ private fun Identity(state: ContactDetailState, supplier: Boolean) {
   }
 }
 
-/** The shared hero box: «عليه / له / مسدد», the amount, and why a supplier's balance is theirs. */
+/** The shared hero box: the signed balance amount, and why a supplier's balance is theirs. */
 @Composable
 private fun Hero(net: Long, supplier: Boolean) {
+  val balance = balanceSign(net, currentSignChoice())
   HeroBox(
-      label = balanceWord(net).word,
-      figure = formatShekels(Cents(Math.abs(net))),
+      label =
+          if (balance.amount == null) balance.word
+          else stringResource(R.string.contacts_balance_label),
+      figure = balance.amount ?: formatShekels(Cents.ZERO),
       line = if (supplier && net < 0) stringResource(R.string.contacts_supplier_explain) else null,
   )
 }
@@ -658,7 +663,7 @@ private fun MovementRow(
           }
       ) + (movement.method?.let { " · " + methodLabel(it) } ?: "")
   val meta = listOf(formatDate(movement.createdAt), movement.note).filter { it.isNotBlank() }
-  val afterWord = balanceWord(afterNet)
+  val afterWord = balanceSign(afterNet, currentSignChoice())
   val shapes = ListItemDefaults.shapes(shape = segmentShape(index, count))
   val colors = ListItemDefaults.segmentedColors(containerColor = scheme.surfaceContainerLow)
   val leading: @Composable () -> Unit = {
@@ -729,7 +734,7 @@ private fun MovementRow(
         PendingBadge()
       } else {
         Text(
-            listOfNotNull(afterWord.word, afterWord.amount).joinToString(" "),
+            afterWord.amount ?: afterWord.word,
             color = toneColor(afterWord.tone),
             style = MaterialTheme.typography.bodySmall,
             modifier = Modifier.semantics { contentDescription = afterWord.spoken },

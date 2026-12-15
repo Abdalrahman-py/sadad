@@ -52,6 +52,9 @@ object SettingsTags {
   const val RECOVERY = "settings:recovery"
   const val TRASH = "settings:trash"
   const val THEME = "settings:theme"
+  const val SIGN = "settings:sign"
+  const val SIGN_DEFAULT = "settings:sign-default"
+  const val SIGN_FLIPPED = "settings:sign-flipped"
   const val NOTIFICATIONS = "settings:notifications"
   const val SUPPORT = "settings:support"
   const val SIGN_OUT = "settings:sign-out"
@@ -179,7 +182,7 @@ fun StoreScreen(
         dataSection(state.data, navigation)
         devicesSection(state.devices, navigation)
         securitySection(state.security, settingsViewModel.security, navigation)
-        appearanceSection(state.theme, settingsViewModel.appearance, context)
+        appearanceSection(state.theme, state.sign, settingsViewModel.appearance, context)
         accountSection(settingsViewModel.account, state.busy, state.error)
         supportItem(context)
         if (update != null) updateItem(update, onOpenUpdates)

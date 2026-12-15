@@ -46,14 +46,15 @@ class SettingsViewModel(
       combine(
               combine(store.state, devices.state, security.state) { a, b, c -> Triple(a, b, c) },
               combine(data.state, appearance.state, ui.state) { a, b, c -> Triple(a, b, c) },
-          ) { (storeSlice, devicesSlice, securitySlice), (dataSlice, theme, shared) ->
+          ) { (storeSlice, devicesSlice, securitySlice), (dataSlice, appearance, shared) ->
             SettingsState(
                 loaded = true,
                 store = storeSlice,
                 devices = devicesSlice,
                 security = securitySlice,
                 data = dataSlice,
-                theme = theme,
+                theme = appearance.theme,
+                sign = appearance.sign,
                 busy = shared.busy,
                 pending = shared.pending,
                 pinError = shared.pinError,
