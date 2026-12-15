@@ -170,13 +170,6 @@ class PersonSearchTest {
   /* ------------------------------------------------- row strings (ticket 176) */
 
   @Test
-  fun thePickerInitialsTakeTwoLettersForOneWord() {
-    assertEquals("خي", person("خالد يوسف").initials)
-    assertEquals("سا", person("سامي").initials)
-    assertEquals("؟", person("   ").initials)
-  }
-
-  @Test
   fun aSettledPickerRowHasNoAmount() {
     val found = person("سارة محمود", net = 0L)
     assertEquals("مسدد", found.balance.word)
@@ -201,7 +194,7 @@ class PersonSearchTest {
   }
 
   @Test
-  fun aSupplierPickerRowCarriesItsInitialsAndCredit() {
+  fun aSupplierPickerRowCarriesItsCredit() {
     val found =
         QuickAddPerson(
             id = "s1",
@@ -212,7 +205,6 @@ class PersonSearchTest {
             lastActivity = null,
             asOf = now,
         )
-    assertEquals("أر", found.initials)
     assertEquals("له", found.balance.word)
     assertEquals("₪ 1,240", found.balance.amount)
     assertEquals("له 1,240 شيكل", found.balance.spoken)
