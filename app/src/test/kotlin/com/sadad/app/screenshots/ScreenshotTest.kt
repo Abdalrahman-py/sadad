@@ -16,6 +16,7 @@ import com.sadad.app.AppGraph
 import com.sadad.app.R
 import com.sadad.app.SadadApplication
 import com.sadad.app.feature.quickadd.QuickAddTags
+import com.sadad.app.testing.STORE_A
 import com.sadad.app.testing.TestGraph
 import com.sadad.app.testing.seedContactPayment
 import com.sadad.app.testing.seedDebt
@@ -98,6 +99,20 @@ open class ScreenshotTest {
     fixture = awaiting { TestGraph.unsigned().also { it.signIn() } }
     app(AwaitingApproval, dark)
     shot("03-awaiting-approval", dark)
+  }
+
+  @Test
+  fun awaitingOwnerApproval() = both { dark ->
+    fixture = awaiting {
+      TestGraph.unsigned().also {
+        it.signIn()
+        it.graph.accounts.update(STORE_A) { account ->
+          account.copy(staffName = "هاتف الكاشير", label = "هاتف الكاشير")
+        }
+      }
+    }
+    app(AwaitingApproval, dark)
+    shot("03b-awaiting-approval-waiting", dark)
   }
 
   @Test

@@ -3,7 +3,6 @@ package com.sadad.app
 import android.content.ComponentCallbacks2
 import android.content.Context
 import android.content.res.Configuration
-import android.os.Build
 import android.provider.Settings
 import com.sadad.app.data.crypto.DataKey
 import com.sadad.app.data.db.LedgerDatabase
@@ -23,6 +22,7 @@ import com.sadad.app.data.session.KeystoreInstallations
 import com.sadad.app.data.session.SessionHost
 import com.sadad.app.data.session.Sessions
 import com.sadad.app.data.session.StoreScope
+import com.sadad.app.data.session.deviceName
 import com.sadad.app.data.sync.AutomaticSync
 import com.sadad.app.data.sync.LeaseStore
 import com.sadad.app.data.sync.SyncEngine
@@ -386,7 +386,7 @@ internal constructor(
           openDatabase = { LedgerDatabase.open(context, it) },
           deleteDatabase = { context.deleteDatabase("ledger-$it.db") },
           online = { internetAvailable(context) },
-          deviceLabel = Build.MODEL,
+          deviceLabel = deviceName(context),
           scope = scope,
           syncScheduler = SyncScheduler(context),
           leaseDirectory = context.filesDir,
