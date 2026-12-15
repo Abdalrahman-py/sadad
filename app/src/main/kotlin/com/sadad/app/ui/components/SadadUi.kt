@@ -49,6 +49,7 @@ import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsPropertyKey
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.error
@@ -203,6 +204,9 @@ enum class SadadButtonStyle {
   /** No fill: a link-weight action such as «إلغاء». */
   TEXT,
 }
+
+/** The example a text field shows while empty; screen tests require every field to carry one. */
+val SadadFieldHint = SemanticsPropertyKey<String>("SadadFieldHint")
 
 /** A read-only outlined field that opens its options in an M3 exposed dropdown menu. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -392,6 +396,7 @@ private fun OutlinedField(
           modifier.semantics {
             if (label != null) text = AnnotatedString(label)
             if (isError && supportingText != null) error(supportingText)
+            if (!placeholder.isNullOrBlank()) this[SadadFieldHint] = placeholder
           },
       enabled = enabled,
       readOnly = readOnly,

@@ -31,7 +31,7 @@
 
     <!-- The picker. -->
     <string name="quickadd_picker_title">تسجيل لمن؟</string>
-    <string name="quickadd_search_hint">ابحث بالاسم أو رقم الهاتف</string>
+    <string name="quickadd_search_hint">مثال: مريم حسن</string>
     <string name="quickadd_clear_search">مسح البحث</string>
     <string name="quickadd_recent">الأحدث والأكثر تعاملًا</string>
     <string name="quickadd_supplier_badge">مورد</string>
@@ -55,12 +55,12 @@
     <string name="quickadd_due_on">يستحق %1$s</string>
     <string name="quickadd_due_confirm">تم</string>
     <string name="quickadd_due_clear">إزالة</string>
-    <string name="quickadd_note_hint">مثلا: كولا و حاجات</string>
+    <string name="quickadd_note_hint">خبز وحليب</string>
     <string name="quickadd_note_save">حفظ</string>
     <!-- The frequent items editor the note dialog opens; the list is kept on this phone only. -->
     <string name="quickadd_items_edit">تعديل</string>
     <string name="quickadd_items_title">الأصناف المتكررة</string>
-    <string name="quickadd_items_hint">صنف جديد</string>
+    <string name="quickadd_items_hint">مثال: خبز</string>
     <string name="quickadd_items_add">إضافة</string>
     <string name="quickadd_items_up">أعلى</string>
     <string name="quickadd_items_down">أسفل</string>

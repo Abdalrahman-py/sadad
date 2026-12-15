@@ -91,7 +91,6 @@ fun NotificationsScreen(
       item(key = "empty") {
         EmptyState(
             title = stringResource(R.string.reminders_empty),
-            detail = stringResource(R.string.reminders_subtitle),
             icon = R.drawable.ic_notifications,
             modifier = Modifier.fillMaxWidth(),
         )
