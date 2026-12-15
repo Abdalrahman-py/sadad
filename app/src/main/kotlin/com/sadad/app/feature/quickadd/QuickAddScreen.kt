@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.Arrangement
@@ -23,6 +24,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -132,6 +134,8 @@ object QuickAddTags {
   const val ERROR = "quickadd:error"
   const val DUE_CHIP = "quickadd:due-chip"
   const val NOTE_CHIP = "quickadd:note-chip"
+  const val NOTE_NONE = "quickadd:note-none"
+  const val NOTE_ROW = "quickadd:note-row"
   const val DUE_DIALOG = "quickadd:due-dialog"
   const val NOTE_DIALOG = "quickadd:note-dialog"
   const val NOTE_EDIT_ITEMS = "quickadd:note-edit-items"
@@ -144,6 +148,8 @@ object QuickAddTags {
   const val RESTART = "quickadd:restart"
 
   fun person(id: String) = "quickadd:person-$id"
+
+  fun noteItem(item: String) = "quickadd:note-item-$item"
 
   fun key(label: String) = "quickadd:key-$label"
 
@@ -522,6 +528,8 @@ private fun AmountStep(
   val scheme = MaterialTheme.colorScheme
   var choosingDue by rememberSaveable { mutableStateOf(false) }
   var writingNote by rememberSaveable { mutableStateOf(false) }
+  val loadedItems by frequentItems.items.collectAsState(null)
+  val suggestions = loadedItems.orEmpty()
   val person = state.selected
   val supplier = person?.kind == ContactKind.SUPPLIER
   Column(Modifier.fillMaxSize().padding(start = 16.dp, end = 16.dp, bottom = 20.dp)) {
@@ -627,8 +635,37 @@ private fun AmountStep(
       }
     }
 
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-      if (!state.payment) {
+    if (!state.payment) {
+      // One scrollable row: «بدون بيان», «بيان آخر», the frequent items, then «الاستحقاق».
+      val tokens = noteTokens(state.note)
+      val customNote =
+          state.note.isNotBlank() && tokens.any { token -> suggestions.none { it == token } }
+      Row(
+          Modifier.fillMaxWidth()
+              .horizontalScroll(rememberScrollState())
+              .testTag(QuickAddTags.NOTE_ROW),
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+      ) {
+        Chip(
+            label = stringResource(R.string.quickadd_note_none),
+            active = state.noNote && state.note.isBlank(),
+            onClick = model::chooseNoNote,
+            tag = QuickAddTags.NOTE_NONE,
+        )
+        Chip(
+            label = stringResource(R.string.quickadd_note_other),
+            active = customNote,
+            onClick = { writingNote = true },
+            tag = QuickAddTags.NOTE_CHIP,
+        )
+        for (item in suggestions) {
+          Chip(
+              label = item,
+              active = tokens.contains(item),
+              onClick = { model.tapFrequentItem(item) },
+              tag = QuickAddTags.noteItem(item),
+          )
+        }
         // A due date belongs to what a customer owes; a supplier's goods have none.
         if (supplier != true) {
           Chip(
@@ -640,15 +677,9 @@ private fun AmountStep(
               tag = QuickAddTags.DUE_CHIP,
           )
         }
-        Chip(
-            label =
-                state.note.takeIf { it.isNotBlank() }?.let { it.trim().take(NOTE_CHIP_CHARS) }
-                    ?: stringResource(R.string.quickadd_note),
-            active = state.note.isNotEmpty(),
-            onClick = { writingNote = true },
-            tag = QuickAddTags.NOTE_CHIP,
-        )
-      } else {
+      }
+    } else {
+      Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         for (method in QUICK_METHODS) {
           Chip(
               label = methodLabel(method),
@@ -657,8 +688,8 @@ private fun AmountStep(
               tag = QuickAddTags.method(method),
           )
         }
+        Spacer(Modifier.weight(1f))
       }
-      Spacer(Modifier.weight(1f))
     }
     Spacer(Modifier.height(12.dp))
 
@@ -1009,7 +1040,6 @@ private fun NoteDialog(
 }
 
 private const val NOTE_MAX_CHARS = 200
-private const val NOTE_CHIP_CHARS = 14
 
 /** The stock save button: `error` for a debt, `primary` for a payment. */
 @Composable

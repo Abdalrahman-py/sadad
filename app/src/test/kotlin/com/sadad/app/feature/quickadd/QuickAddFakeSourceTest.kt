@@ -140,6 +140,7 @@ class QuickAddFakeSourceTest {
     if (contactId == null) model.pick(C1) else model.state.first { it.selected != null }
     model.press("8")
     model.press("5")
+    model.chooseNoNote()
     model.save(context)
     return source to model
   }
@@ -209,6 +210,7 @@ class QuickAddFakeSourceTest {
       model.state.first { it.step == QuickAddStep.PICKER }
       model.pick(C1)
       model.press("4")
+      model.chooseNoNote()
       model.save(context)
       val second = pending.current.first { it != null && it !== first }!!
       assertEquals("سجّل ₪4 على خالد", second.sentence)
@@ -263,6 +265,7 @@ class QuickAddFakeSourceTest {
       model.press("8")
       model.press("5")
 
+      model.chooseNoNote()
       model.save(context)
       val failed = model.state.first { it.error != null }
       assertEquals(context.getString(com.sadad.app.R.string.quickadd_failed), failed.error)
@@ -311,6 +314,7 @@ class QuickAddFakeSourceTest {
       model.press("5")
       assertFalse("nothing is appended while the amount is on screen", source.appended.isCompleted)
 
+      model.chooseNoNote()
       model.save(context)
       val command = source.appended.await().single()
 
@@ -347,6 +351,7 @@ class QuickAddFakeSourceTest {
       assertEquals(listOf("12"), model.state.value.terms)
       assertEquals("30.5", model.state.value.amount)
 
+      model.chooseNoNote()
       model.save(context)
       val payload = source.appended.await().single().payload() as DebtCreate
       assertEquals(Cents(4_250), payload.amountCents)
@@ -453,6 +458,7 @@ class QuickAddFakeSourceTest {
       model.press("8")
       model.press("5")
 
+      model.chooseNoNote()
       model.save(context)
       assertEquals(
           "the save returns at once and waits for the view",

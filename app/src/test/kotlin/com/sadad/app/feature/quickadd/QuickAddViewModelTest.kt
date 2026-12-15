@@ -79,6 +79,7 @@ class QuickAddViewModelTest {
       model.press("2")
       model.press("5")
       model.press("8")
+      model.chooseNoNote()
       model.save(context)
       store.awaitOutbox(2)
       val rows = store.outbox.snapshot()
@@ -125,6 +126,7 @@ class QuickAddViewModelTest {
           store.outbox.snapshot().isEmpty(),
       )
 
+      model.chooseNoNote()
       model.save(context)
       // The save waits off the main thread for the person's own view when it has not landed yet.
       assertEquals("سجّل ₪85 على خالد", pendingEntry().sentence)
@@ -238,6 +240,7 @@ class QuickAddViewModelTest {
       model.pick(contact)
       model.press("8")
       model.press("5")
+      model.chooseNoNote()
       model.save(context)
 
       assertTrue(pending.undo(pendingEntry()))
@@ -260,6 +263,7 @@ class QuickAddViewModelTest {
       model.press("0")
       model.press("0")
       assertEquals("سجّل ₪300 لمخبز الأمل", model.sentence(context))
+      model.chooseNoNote()
       model.save(context)
       store.awaitOutbox(1)
 
@@ -397,6 +401,7 @@ class QuickAddViewModelTest {
 
       assertEquals("يُخصم من رصيده ₪ 100 · يبقى له ₪ 150", model.preview(context))
 
+      model.chooseNoNote()
       model.save(context)
       store.awaitOutbox(2)
 
@@ -448,12 +453,14 @@ class QuickAddViewModelTest {
       model.pick(contact)
 
       for (key in listOf("4", "9", "9", "9", ".", "9", "9")) model.press(key)
+      model.chooseNoNote()
       model.save(context)
       pendingEntry()
 
       model.state.first { it.step == QuickAddStep.PICKER }
       model.pick(contact)
       for (key in listOf("5", "0", "0", "0")) model.press(key)
+      model.chooseNoNote()
       model.save(context)
 
       assertEquals(Cents(500_000), model.state.value.anomaly)
@@ -501,6 +508,7 @@ class QuickAddViewModelTest {
       model.press("4")
       model.press("0")
 
+      model.chooseNoNote()
       assertTrue(model.state.value.canSave)
       model.save(context)
       store.awaitOutbox(1)
@@ -560,6 +568,7 @@ class QuickAddViewModelTest {
       model.pick(contact)
       model.press("7")
       model.press("5")
+      model.chooseNoNote()
       model.save(context)
       val lastEntry = pending.current.first { it != null }
       store.awaitOutbox(1)
@@ -584,11 +593,13 @@ class QuickAddViewModelTest {
       model.pick(contact)
       model.press("4")
       model.press("0")
+      model.chooseNoNote()
       model.save(context)
       val first = pendingEntry()
       model.state.first { it.step == QuickAddStep.PICKER }
       model.pick(contact)
       model.press("9")
+      model.chooseNoNote()
       model.save(context)
       pending.current.first { it != null && it !== first }
 
@@ -617,6 +628,7 @@ class QuickAddViewModelTest {
       model.pick(contact)
       model.press("6")
       model.press("5")
+      model.chooseNoNote()
       model.save(context)
       pendingEntry()
 
@@ -679,6 +691,7 @@ class QuickAddViewModelTest {
       model.press("5")
       model.press("0")
       model.press("0")
+      model.chooseNoNote()
       model.save(context)
 
       assertTrue(pending.undo(pendingEntry()))
@@ -695,6 +708,7 @@ class QuickAddViewModelTest {
       model.press("5")
       model.press("0")
       model.press("0")
+      model.chooseNoNote()
       model.save(context)
       store.awaitOutbox(2)
 
@@ -814,6 +828,115 @@ class QuickAddViewModelTest {
       }
     } finally {
       jobs.cancel()
+    }
+  }
+
+  @Test
+  fun aDebtNeedsANoteOrDeliberateNoNoteWhileAPaymentDoesNot() = runTest {
+    TestGraph.signedIn().use { fixture ->
+      val contact = fixture.settledContact("خالد")
+      val store = checkNotNull(fixture.graph.current.value)
+      val model = fixture.model(undoWindowMs = 50)
+      model.state.first { it.loaded }
+      model.pick(contact)
+      model.press("8")
+      model.press("5")
+
+      assertFalse(
+          "a Debt without a note or «بدون بيان» cannot be saved",
+          model.state.value.canSave,
+      )
+      model.save(context)
+      assertTrue("the refused save queues nothing", store.outbox.snapshot().isEmpty())
+
+      model.chooseNoNote()
+      assertTrue("«بدون بيان» is a deliberate empty note", model.state.value.canSave)
+      model.save(context)
+      store.awaitOutbox(1)
+      val debt = store.outbox.snapshot().single().command.payload() as DebtCreate
+      assertEquals("«بدون بيان» is stored as an empty note", null, debt.note)
+
+      // A Payment's note stays optional.
+      model.state.first { it.step == QuickAddStep.PICKER }
+      model.pick(contact)
+      model.toPayment()
+      model.press("1")
+      model.press("0")
+      assertTrue("a Payment needs no note", model.state.value.canSave)
+    }
+  }
+
+  @Test
+  fun frequentItemsSetAndAppendTheNoteAndTheSentenceNamesIt() = runTest {
+    TestGraph.signedIn().use { fixture ->
+      val contact = fixture.settledContact("خالد")
+      val model = fixture.model()
+      model.state.first { it.loaded }
+      model.pick(contact)
+      model.press("2")
+      model.press("5")
+
+      model.tapFrequentItem("خبز")
+      assertEquals("خبز", model.state.value.note)
+      assertTrue(model.state.value.canSave)
+      model.tapFrequentItem("حليب")
+      assertEquals("خبز، حليب", model.state.value.note)
+      model.tapFrequentItem("خبز")
+      assertEquals("the same item is not added twice", "خبز، حليب", model.state.value.note)
+      assertEquals("سجّل ₪25 على خالد: خبز، حليب", model.sentence(context))
+
+      model.chooseNoNote()
+      assertEquals("", model.state.value.note)
+      assertTrue(model.state.value.noNote)
+      assertEquals("سجّل ₪25 على خالد", model.sentence(context))
+
+      // Picking an item again replaces the deliberate empty note with that item.
+      model.tapFrequentItem("خبز")
+      assertFalse(model.state.value.noNote)
+      assertEquals("خبز", model.state.value.note)
+    }
+  }
+
+  @Test
+  fun theNoteChoiceIsKeptForProcessDeathAndClearedWithTheEntry() = runTest {
+    TestGraph.signedIn().use { fixture ->
+      val contact = fixture.settledContact("خالد")
+      val saved = SavedStateHandle()
+      val model =
+          QuickAddViewModel(
+                  fixture.graph.quickAddSource(),
+                  null,
+                  false,
+                  saved,
+                  PendingEntries(100),
+              )
+              .also { fixture.closeWithStore(it.viewModelScope) }
+      model.state.first { it.loaded }
+      model.pick(contact)
+      model.press("5")
+      model.chooseNoNote()
+      assertEquals(true, saved.get<Boolean>("quickadd:no-note"))
+
+      val again =
+          QuickAddViewModel(
+                  fixture.graph.quickAddSource(),
+                  null,
+                  false,
+                  saved,
+                  PendingEntries(100),
+              )
+              .also { fixture.closeWithStore(it.viewModelScope) }
+      val restored = again.state.first { it.loaded }
+      assertTrue("the process-death state keeps «بدون بيان»", restored.noNote)
+      again.pick(contact)
+      assertTrue(again.state.value.noNote)
+      again.press("5")
+      assertTrue(again.state.value.canSave)
+      again.chooseNoNote()
+      again.requestRestart()
+      again.confirmRestart()
+      assertEquals(false, saved.get<Boolean>("quickadd:no-note"))
+      assertFalse(again.state.value.noNote)
     }
   }
 
