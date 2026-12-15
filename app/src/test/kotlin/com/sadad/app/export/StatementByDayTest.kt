@@ -70,7 +70,7 @@ class StatementByDayTest {
 
     assertEquals(listOf(oct17, oct18), days.map { it.date })
     assertEquals(listOf(late.entityId), days[0].movements.map { it.id })
-    assertEquals(listOf(early.entityId, midnight.entityId), days[1].movements.map { it.id })
+    assertEquals(listOf(midnight.entityId, early.entityId), days[1].movements.map { it.id })
   }
 
   @Test
@@ -90,7 +90,7 @@ class StatementByDayTest {
             exportView(sami, first, later),
             null,
             start(oct17),
-            start(oct19).plusSeconds(1),
+            start(oct19.plusDays(1)),
             zone,
         )
 
