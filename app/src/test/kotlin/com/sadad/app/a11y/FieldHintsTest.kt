@@ -42,6 +42,7 @@ import com.sadad.app.ui.components.SadadFieldHint
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
@@ -70,8 +71,7 @@ class FieldHintsTest {
   private val context: Context = ApplicationProvider.getApplicationContext()
   private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-  @After
-  fun close() = runBlocking { scope.coroutineContext[kotlin.coroutines.Job]?.cancelAndJoin() }
+  @After fun close() = runBlocking { scope.coroutineContext[Job]?.cancelAndJoin() }
 
   @Test
   fun contactFormFieldsHaveHints() = compose.withStore { fixture ->
