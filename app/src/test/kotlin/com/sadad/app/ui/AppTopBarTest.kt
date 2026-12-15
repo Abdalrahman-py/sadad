@@ -156,7 +156,7 @@ class AppTopBarTest {
     for ((route, title) in
         listOf(
             Notifications to "الإشعارات",
-            Trash to "المحذوفات",
+            Trash to "المحذوفات: أشخاص وتذكيرات",
             Recovery to "الاستعادة",
             AppUpdate to "تحديث التطبيق",
             Login to "إضافة متجر",

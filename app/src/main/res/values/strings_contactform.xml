@@ -5,13 +5,13 @@
     <string name="contactform_edit_title">تعديل بيانات الشخص</string>
     <string name="contactform_subtitle">الاسم ورقم الهاتف يساعدان على وضوح الكشوفات</string>
     <string name="contactform_name">اسم الشخص</string>
-    <string name="contactform_name_hint">الاسم الكامل</string>
+    <string name="contactform_name_hint">مثال: مريم حسن</string>
     <string name="contactform_prefix">مقدمة الواتساب</string>
     <string name="contactform_pick_contacts">من جهات الاتصال</string>
     <string name="contactform_prefix_970">فلسطين (+970)</string>
     <string name="contactform_prefix_972">إسرائيل (+972)</string>
     <string name="contactform_phone">رقم الواتساب</string>
-    <string name="contactform_phone_hint">رقم الواتساب، مثال 0599123456</string>
+    <string name="contactform_phone_hint">059…</string>
     <string name="contactform_phone_invalid">أدخل رقم جوال من 10 أرقام يبدأ بـ05.</string>
     <string name="contactform_phone_prefix_mismatch">مقدمة الرقم لا تطابق الاختيار.</string>
     <string name="contactform_kind">النوع</string>
@@ -42,7 +42,7 @@
     <string name="contactform_details_expanded">مفتوحة</string>
     <string name="contactform_details_collapsed">مطوية</string>
     <string name="contactform_note">ملاحظات</string>
-    <string name="contactform_note_hint">ملاحظات اختيارية</string>
+    <string name="contactform_note_hint">خبز وحليب</string>
     <string name="contactform_save_record">حفظ وتسجيل دين</string>
     <string name="contactform_save_only">حفظ فقط</string>
     <string name="contactform_save_edit">حفظ التعديلات</string>

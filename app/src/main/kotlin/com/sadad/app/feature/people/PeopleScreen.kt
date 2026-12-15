@@ -60,6 +60,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.sadad.app.R
 import com.sadad.app.requireGraph
 import com.sadad.app.ui.components.BalanceWord
+import com.sadad.app.ui.components.SadadFieldHint
 import com.sadad.app.ui.components.SegmentedGap
 import com.sadad.app.ui.components.SegmentedRow
 import com.sadad.app.ui.components.sadadPageBackground
@@ -287,6 +288,7 @@ private fun PeopleSearch(
             modifier =
                 Modifier.fillMaxWidth().testTag(PeopleTags.SEARCH).semantics {
                   contentDescription = hint
+                  this[SadadFieldHint] = hint
                 },
         )
       },
