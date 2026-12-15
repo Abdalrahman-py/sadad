@@ -1,6 +1,8 @@
 package com.sadad.app.feature.auth
 
 import android.content.Context
+import android.os.Build
+import android.provider.Settings
 import androidx.test.core.app.ApplicationProvider
 import com.sadad.app.data.sync.SyncStatus
 import com.sadad.app.testing.STORE_A
@@ -22,8 +24,47 @@ class AwaitingApprovalViewModelTest {
 
   private val context: Context = ApplicationProvider.getApplicationContext()
 
+  private fun setPhoneName(name: String?) =
+      Settings.Global.putString(context.contentResolver, Settings.Global.DEVICE_NAME, name)
+
   @Test
-  fun anEmptyStaffNameIsRefusedWithoutSavingOrSyncing() = runTest {
+  fun theFieldIsPrefilledFromThePhonesGivenName() = runTest {
+    setPhoneName("Mike's S22 Ultra")
+    TestGraph.unsigned().use { fixture ->
+      fixture.signIn(STORE_A)
+      val model =
+          AwaitingApprovalViewModel(
+              fixture.graph.authSource(),
+              context,
+              statusFor = { MutableStateFlow(SyncStatus.AwaitingApproval) },
+              sync = {},
+          )
+      val state = model.state.first { !it.loading }
+
+      assertEquals("Mike's S22 Ultra", state.deviceName)
+    }
+  }
+
+  @Test
+  fun withoutAGivenNameTheModelIsPrefilled() = runTest {
+    setPhoneName(null)
+    TestGraph.unsigned().use { fixture ->
+      fixture.signIn(STORE_A)
+      val model =
+          AwaitingApprovalViewModel(
+              fixture.graph.authSource(),
+              context,
+              statusFor = { MutableStateFlow(SyncStatus.AwaitingApproval) },
+              sync = {},
+          )
+      val state = model.state.first { !it.loading }
+
+      assertEquals(Build.MODEL, state.deviceName)
+    }
+  }
+
+  @Test
+  fun anEmptyDeviceNameIsRefusedWithoutSavingOrSyncing() = runTest {
     TestGraph.unsigned().use { fixture ->
       fixture.signIn(STORE_A)
       var syncs = 0
@@ -35,18 +76,19 @@ class AwaitingApprovalViewModelTest {
               sync = { syncs++ },
           )
       model.state.first { !it.loading }
+      model.onDeviceNameChange("   ")
 
       model.save()
 
       val state = model.state.first { !it.busy && it.error != null }
-      assertEquals("اكتب اسم الشخص على هذا الجهاز.", state.error)
+      assertEquals("اكتب اسم الجهاز.", state.error)
       assertEquals("", fixture.graph.accounts.account(STORE_A)!!.staffName)
       assertEquals(0, syncs)
     }
   }
 
   @Test
-  fun aStaffNameLongerThanEightyCharactersIsRefused() = runTest {
+  fun aDeviceNameLongerThanEightyCharactersIsRefused() = runTest {
     TestGraph.unsigned().use { fixture ->
       fixture.signIn(STORE_A)
       val model =
@@ -57,17 +99,17 @@ class AwaitingApprovalViewModelTest {
               sync = {},
           )
       model.state.first { !it.loading }
-      model.onStaffNameChange("ا".repeat(81))
+      model.onDeviceNameChange("ا".repeat(81))
 
       model.save()
 
       val state = model.state.first { !it.busy && it.error != null }
-      assertEquals("اسم الشخص أطول من 80 حرفًا.", state.error)
+      assertEquals("اسم الجهاز أطول من 80 حرفًا.", state.error)
     }
   }
 
   @Test
-  fun savingTheStaffNameUpdatesTheAccountThenSyncs() = runTest {
+  fun savingTheDeviceNameUpdatesBothTheStaffNameAndTheLabelThenSyncs() = runTest {
     TestGraph.unsigned().use { fixture ->
       fixture.signIn(STORE_A)
       var syncs = 0
@@ -79,14 +121,13 @@ class AwaitingApprovalViewModelTest {
               sync = { syncs++ },
           )
       model.state.first { !it.loading }
-      model.onStaffNameChange("سامي")
-      model.onDeviceLabelChange("هاتف المتجر")
+      model.onDeviceNameChange("هاتف المتجر")
 
       model.save()
 
       model.state.first { !it.busy && !it.needsDetails }
       val account = fixture.graph.accounts.account(STORE_A)!!
-      assertEquals("سامي", account.staffName)
+      assertEquals("هاتف المتجر", account.staffName)
       assertEquals("هاتف المتجر", account.label)
       assertEquals(1, syncs)
     }

@@ -6,6 +6,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.sadad.app.R
 import com.sadad.app.data.net.ApiException
+import com.sadad.app.data.session.deviceName
 import com.sadad.app.data.sync.SyncStatus
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
@@ -143,8 +144,7 @@ class PasswordChangeViewModel(
 data class AwaitingApprovalState(
     val loading: Boolean = true,
     val needsDetails: Boolean = false,
-    val staffName: String = "",
-    val deviceLabel: String = "",
+    val deviceName: String = "",
     val busy: Boolean = false,
     val error: String? = null,
     val status: SyncStatus? = null,
@@ -157,6 +157,7 @@ class AwaitingApprovalViewModel(
     private val context: Context,
     private val statusFor: (String) -> StateFlow<SyncStatus> = source::syncStatus,
     private val sync: suspend (String) -> Unit = { source.syncStore(it) },
+    private val phoneDeviceName: () -> String = { deviceName(context) },
 ) : ViewModel() {
   private val mutable = MutableStateFlow(AwaitingApprovalState())
   val state: StateFlow<AwaitingApprovalState> = mutable.asStateFlow()
@@ -173,12 +174,12 @@ class AwaitingApprovalViewModel(
               }
       storeUserId = id
       val account = source.accounts.account(id)
+      val needsDetails = account == null || account.staffName.isBlank()
       mutable.update {
         it.copy(
             loading = false,
-            needsDetails = account == null || account.staffName.isBlank(),
-            staffName = account?.staffName.orEmpty(),
-            deviceLabel = account?.label.orEmpty(),
+            needsDetails = needsDetails,
+            deviceName = if (needsDetails) phoneDeviceName() else account?.staffName.orEmpty(),
         )
       }
       if (account == null) return@launch
@@ -186,21 +187,17 @@ class AwaitingApprovalViewModel(
     }
   }
 
-  fun onStaffNameChange(value: String) = mutable.update { it.copy(staffName = value, error = null) }
-
-  fun onDeviceLabelChange(value: String) = mutable.update {
-    it.copy(deviceLabel = value, error = null)
+  fun onDeviceNameChange(value: String) = mutable.update {
+    it.copy(deviceName = value, error = null)
   }
 
   fun save() {
     if (mutable.value.busy) return
-    val staff = mutable.value.staffName.trim()
-    val label = mutable.value.deviceLabel.trim()
+    val name = mutable.value.deviceName.trim()
     val invalid =
         when {
-          staff.isEmpty() -> context.getString(R.string.error_staff_name_required)
-          staff.length > STAFF_NAME_MAX -> context.getString(R.string.error_staff_name_long)
-          label.length > DEVICE_LABEL_MAX -> context.getString(R.string.error_device_label_long)
+          name.isEmpty() -> context.getString(R.string.error_device_name_required)
+          name.length > DEVICE_NAME_MAX -> context.getString(R.string.error_device_name_long)
           else -> null
         }
     if (invalid != null) {
@@ -210,7 +207,7 @@ class AwaitingApprovalViewModel(
     val id = storeUserId ?: return
     viewModelScope.launch {
       mutable.update { it.copy(busy = true, error = null) }
-      source.accounts.update(id) { it.copy(staffName = staff, label = label) }
+      source.accounts.update(id) { it.copy(staffName = name, label = name) }
       val synced = runSync(id)
       mutable.update { it.copy(busy = false, needsDetails = !synced) }
     }
@@ -261,7 +258,6 @@ class AwaitingApprovalViewModel(
       }
 
   private companion object {
-    const val STAFF_NAME_MAX = 80
-    const val DEVICE_LABEL_MAX = 120
+    const val DEVICE_NAME_MAX = 80
   }
 }

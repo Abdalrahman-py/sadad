@@ -15,14 +15,14 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
@@ -63,6 +63,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sadad.app.R
+import com.sadad.app.data.sync.SyncStatus
 import com.sadad.app.ui.components.SadadBrand
 import com.sadad.app.ui.components.SadadButton
 import com.sadad.app.ui.components.SadadButtonStyle
@@ -78,13 +79,13 @@ object AuthTags {
   const val PASSWORD_NEW = "auth:password-new"
   const val PASSWORD_CONFIRM = "auth:password-confirm"
   const val PASSWORD_SAVE = "auth:password-save"
-  const val STAFF_NAME = "auth:staff-name"
-  const val DEVICE_LABEL = "auth:device-label"
+  const val DEVICE_NAME = "auth:device-name"
   const val APPROVAL_SAVE = "auth:approval-save"
   const val APPROVAL_CHECK_AGAIN = "auth:approval-check-again"
 }
 
 /** The Auth board: the brand block, the sign-in panel, then support and the device footnote. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun LoginScreen(
     modifier: Modifier = Modifier,
@@ -117,12 +118,9 @@ fun LoginScreen(
                 ),
         verticalArrangement = Arrangement.spacedBy(28.dp),
     ) {
-      SadadBrand()
+      SadadBrand(tagline = false)
       SadadPanel {
-        StepIntro(
-            title = stringResource(R.string.title_login),
-            subtitle = stringResource(R.string.login_subtitle),
-        )
+        StepIntro(title = stringResource(R.string.title_login))
         SadadField(
             label = stringResource(R.string.login_username),
             value = state.username,
@@ -157,24 +155,31 @@ fun LoginScreen(
           horizontalAlignment = Alignment.CenterHorizontally,
           verticalArrangement = Arrangement.spacedBy(8.dp),
       ) {
-        Text(
-            stringResource(R.string.login_no_account),
-            color = scheme.onSurfaceVariant,
-            fontSize = 13.sp,
-        )
-        SadadButton(
-            text = stringResource(R.string.login_support),
-            onClick = { openSupport(context) },
-            style = SadadButtonStyle.TEXT,
-            height = 44.dp,
-        )
+        FlowRow(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.Center,
+            verticalArrangement = Arrangement.Center,
+        ) {
+          Text(
+              stringResource(R.string.login_no_account),
+              color = scheme.onSurfaceVariant,
+              fontSize = 13.sp,
+              modifier = Modifier.align(Alignment.CenterVertically),
+          )
+          SadadButton(
+              text = stringResource(R.string.login_support),
+              onClick = { openSupport(context) },
+              style = SadadButtonStyle.TEXT,
+              height = 44.dp,
+          )
+        }
         Text(
             stringResource(R.string.login_footnote),
             color = scheme.onSurfaceVariant,
             fontSize = 12.sp,
             lineHeight = 19.sp,
             textAlign = TextAlign.Center,
-            modifier = Modifier.padding(top = 8.dp, start = 28.dp, end = 28.dp),
+            modifier = Modifier.padding(top = 8.dp),
         )
       }
     }
@@ -218,7 +223,6 @@ fun PasswordChangeScreen(
     StepIntro(
         eyebrow = stringResource(R.string.password_step),
         title = stringResource(R.string.title_password_change),
-        subtitle = stringResource(R.string.password_change_hint),
     )
     SadadPanel(
         contentPadding = androidx.compose.foundation.layout.PaddingValues(20.dp),
@@ -337,35 +341,26 @@ fun AwaitingApprovalScreen(
       StepIntro(
           eyebrow = stringResource(R.string.approval_step),
           title = stringResource(R.string.title_awaiting_approval),
-          subtitle = stringResource(R.string.approval_subtitle),
       )
-      ApprovalSteps(
-          needsDetails = state.needsDetails,
-          ownerSub = state.statusText ?: stringResource(R.string.approval_step_owner_sub),
-      )
+      ApprovalSteps(needsDetails = state.needsDetails)
+      val status = state.statusText
+      if (status != null && state.status != SyncStatus.AwaitingApproval) {
+        Text(
+            status,
+            color = scheme.onSurfaceVariant,
+            fontSize = 12.sp,
+            lineHeight = 18.sp,
+        )
+      }
       if (state.needsDetails) {
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-          SadadField(
-              label = stringResource(R.string.approval_staff_name),
-              value = state.staffName,
-              onValueChange = viewModel::onStaffNameChange,
-              enabled = !state.busy,
-              fieldModifier = Modifier.testTag(AuthTags.STAFF_NAME),
-          )
-          SadadField(
-              label = stringResource(R.string.approval_device_label),
-              value = state.deviceLabel,
-              onValueChange = viewModel::onDeviceLabelChange,
-              enabled = !state.busy,
-              fieldModifier = Modifier.testTag(AuthTags.DEVICE_LABEL),
-          )
-          Text(
-              stringResource(R.string.approval_details_hint),
-              color = scheme.onSurfaceVariant,
-              fontSize = 12.sp,
-              lineHeight = 18.sp,
-          )
-        }
+        SadadField(
+            label = stringResource(R.string.approval_device_name),
+            value = state.deviceName,
+            onValueChange = viewModel::onDeviceNameChange,
+            placeholder = stringResource(R.string.approval_device_name_hint),
+            enabled = !state.busy,
+            fieldModifier = Modifier.testTag(AuthTags.DEVICE_NAME),
+        )
       }
       AuthError(state.error, TextAlign.Center)
     }
@@ -398,42 +393,36 @@ fun AwaitingApprovalScreen(
 
 /** The numbered steps card: done steps filled `primary`, the current one ringed in `secondary`. */
 @Composable
-private fun ApprovalSteps(needsDetails: Boolean, ownerSub: String) {
-  val scheme = MaterialTheme.colorScheme
+private fun ApprovalSteps(needsDetails: Boolean) {
   val description = stringResource(R.string.approval_steps)
   OutlinedCard(Modifier.fillMaxWidth()) {
-    Column(Modifier.padding(16.dp).semantics { contentDescription = description }) {
+    Column(
+        Modifier.padding(horizontal = 16.dp, vertical = 10.dp).semantics {
+          contentDescription = description
+        },
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
       StepRow(
           label = stringResource(R.string.approval_step_signed_in),
-          sub = null,
           done = true,
           current = false,
-          line = true,
       )
       StepRow(
           label = stringResource(R.string.approval_step_registered),
-          sub =
-              stringResource(
-                  if (needsDetails) R.string.approval_step_details_sub
-                  else R.string.approval_step_registered_sub
-              ),
           done = !needsDetails,
           current = needsDetails,
-          line = true,
       )
       StepRow(
           label = stringResource(R.string.approval_step_owner),
-          sub = ownerSub,
           done = false,
           current = !needsDetails,
-          line = false,
       )
     }
   }
 }
 
 @Composable
-private fun StepRow(label: String, sub: String?, done: Boolean, current: Boolean, line: Boolean) {
+private fun StepRow(label: String, done: Boolean, current: Boolean) {
   val scheme = MaterialTheme.colorScheme
   val ring by
       animateColorAsState(
@@ -445,34 +434,30 @@ private fun StepRow(label: String, sub: String?, done: Boolean, current: Boolean
           tween(300),
           label = "stepRing",
       )
-  Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-      Box(
-          Modifier.size(28.dp)
-              .background(if (done) scheme.primary else scheme.surfaceContainerLowest, CircleShape)
-              .border(2.dp, ring, CircleShape),
-          contentAlignment = Alignment.Center,
-      ) {
-        if (done) {
-          Icon(
-              painterResource(R.drawable.ic_check),
-              null,
-              tint = scheme.onPrimary,
-              modifier = Modifier.size(16.dp),
-          )
-        }
+  Row(
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(10.dp),
+  ) {
+    Box(
+        Modifier.size(20.dp)
+            .background(if (done) scheme.primary else scheme.surfaceContainerLowest, CircleShape)
+            .border(2.dp, ring, CircleShape),
+        contentAlignment = Alignment.Center,
+    ) {
+      if (done) {
+        Icon(
+            painterResource(R.drawable.ic_check),
+            null,
+            tint = scheme.onPrimary,
+            modifier = Modifier.size(12.dp),
+        )
       }
-      if (line) Box(Modifier.width(2.dp).height(28.dp).background(scheme.outlineVariant))
     }
-    Column(Modifier.padding(top = 4.dp, bottom = 12.dp)) {
-      Text(
-          label,
-          color = if (done || current) scheme.onSurface else scheme.onSurfaceVariant,
-          style = MaterialTheme.typography.titleSmall,
-      )
-      if (sub != null)
-          Text(sub, color = scheme.onSurfaceVariant, fontSize = 12.sp, lineHeight = 18.sp)
-    }
+    Text(
+        label,
+        color = if (done || current) scheme.onSurface else scheme.onSurfaceVariant,
+        style = MaterialTheme.typography.titleSmall,
+    )
   }
 }
 
@@ -526,6 +511,7 @@ private fun PasswordField(
       label = label,
       value = value,
       onValueChange = onValueChange,
+      placeholder = "••••••••",
       enabled = enabled,
       keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
       visualTransformation =
