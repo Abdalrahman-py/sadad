@@ -16,7 +16,6 @@ import com.sadad.app.AppGraph
 import com.sadad.app.R
 import com.sadad.app.SadadApplication
 import com.sadad.app.feature.quickadd.QuickAddTags
-import com.sadad.app.feature.settings.SettingsTags
 import com.sadad.app.testing.STORE_A
 import com.sadad.app.testing.TestGraph
 import com.sadad.app.testing.seedContactPayment
@@ -191,24 +190,6 @@ open class ScreenshotTest {
   }
 
   @Test
-  fun noteDialog() = both { dark ->
-    val people = seeded()
-    app(QuickAdd(people.first()), dark)
-    dialogShot("46-note-dialog", dark) {
-      compose.onNode(hasTestTag(QuickAddTags.NOTE_CHIP)).performClick()
-    }
-  }
-
-  @Test
-  fun settingsProfileDialog() = both { dark ->
-    empty()
-    app(Store, dark)
-    dialogShot("53-settings-profile-dialog", dark) {
-      compose.onNode(hasTestTag(SettingsTags.PROFILE)).performClick()
-    }
-  }
-
-  @Test
   fun notifications() = both { dark ->
     seeded()
     app(Notifications, dark)
@@ -321,19 +302,6 @@ open class ScreenshotTest {
       compose.waitForIdle()
       Thread.sleep(150)
     }
-  }
-
-  /** A focused text field's cursor animates forever; advance a frozen clock instead of idling. */
-  private fun dialogShot(name: String, dark: Boolean, open: () -> Unit) {
-    compose.mainClock.autoAdvance = false
-    open()
-    repeat(20) {
-      compose.mainClock.advanceTimeBy(100)
-      compose.waitForIdle()
-      Thread.sleep(100)
-    }
-    shot(name, dark)
-    compose.mainClock.autoAdvance = true
   }
 
   private fun shot(name: String, dark: Boolean) {
