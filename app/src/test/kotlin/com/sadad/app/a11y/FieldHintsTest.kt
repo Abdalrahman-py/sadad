@@ -71,7 +71,10 @@ class FieldHintsTest {
   private val context: Context = ApplicationProvider.getApplicationContext()
   private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-  @After fun close() = runBlocking { scope.coroutineContext[Job]?.cancelAndJoin() }
+  @After
+  fun close() {
+    runBlocking { scope.coroutineContext[Job]?.cancelAndJoin() }
+  }
 
   @Test
   fun contactFormFieldsHaveHints() = compose.withStore { fixture ->
