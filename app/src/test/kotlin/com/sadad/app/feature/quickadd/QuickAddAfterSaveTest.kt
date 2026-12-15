@@ -18,6 +18,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.test.core.app.ApplicationProvider
 import com.sadad.app.LocalGraph
 import com.sadad.app.R
+import com.sadad.app.a11y.PHONE_QUALIFIERS
 import com.sadad.app.feature.auth.MainDispatcherRule
 import com.sadad.app.testing.TestGraph
 import com.sadad.app.ui.QuickAdd
@@ -36,7 +37,7 @@ import org.robolectric.annotation.Config
 
 /** Saving lands on the picker: the last person first, tagged «الآن», with undo over the picker. */
 @RunWith(RobolectricTestRunner::class)
-@Config(application = UiTestApplication::class)
+@Config(application = UiTestApplication::class, qualifiers = PHONE_QUALIFIERS)
 class QuickAddAfterSaveTest {
   @get:Rule val compose = createComposeRule()
   @get:Rule val main = MainDispatcherRule()
