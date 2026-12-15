@@ -16,6 +16,7 @@ import com.sadad.app.AppGraph
 import com.sadad.app.R
 import com.sadad.app.SadadApplication
 import com.sadad.app.feature.quickadd.QuickAddTags
+import com.sadad.app.feature.settings.SettingsTags
 import com.sadad.app.testing.TestGraph
 import com.sadad.app.testing.seedContactPayment
 import com.sadad.app.testing.seedDebt
@@ -149,6 +150,9 @@ open class ScreenshotTest {
     seeded()
     app(ContactForm(), dark)
     shot("32-add-person", dark)
+    compose.onNode(hasText("تفاصيل أكثر")).performClick()
+    settle()
+    shot("33-add-person-details", dark)
   }
 
   @Test
@@ -169,6 +173,24 @@ open class ScreenshotTest {
     type("50")
     shot("44-payment-typed", dark)
     saveAndCatchSnackbar("45-payment-saved-snackbar", dark)
+  }
+
+  @Test
+  fun noteDialog() = both { dark ->
+    val people = seeded()
+    app(QuickAdd(people.first()), dark)
+    compose.onNode(hasTestTag(QuickAddTags.NOTE_CHIP)).performClick()
+    settle()
+    shot("46-note-dialog", dark)
+  }
+
+  @Test
+  fun settingsProfileDialog() = both { dark ->
+    empty()
+    app(Store, dark)
+    compose.onNode(hasTestTag(SettingsTags.PROFILE)).performClick()
+    settle()
+    shot("53-settings-profile-dialog", dark)
   }
 
   @Test

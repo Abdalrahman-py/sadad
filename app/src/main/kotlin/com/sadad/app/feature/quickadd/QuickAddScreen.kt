@@ -105,6 +105,7 @@ import com.sadad.app.ui.components.BalanceWord
 import com.sadad.app.ui.components.Chip as ComponentChip
 import com.sadad.app.ui.components.ChipFlow
 import com.sadad.app.ui.components.SHEKEL
+import com.sadad.app.ui.components.SadadFieldHint
 import com.sadad.app.ui.components.SadadTextField
 import com.sadad.app.ui.components.balanceWord
 import com.sadad.app.ui.components.formatAmount
@@ -387,6 +388,7 @@ private fun SearchField(query: String, onQuery: (String) -> Unit, onClear: () ->
           modifier =
               Modifier.weight(1f).focusRequester(focus).testTag(QuickAddTags.SEARCH).semantics {
                 contentDescription = hint
+                this[SadadFieldHint] = hint
               },
           decorationBox = { inner ->
             Box(Modifier.fillMaxWidth()) {
