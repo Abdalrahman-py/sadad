@@ -242,14 +242,23 @@ class QuickAddFakeSourceTest {
   }
 
   @Test
-  fun aSaveFromAContactAsksToReturnToThatContact() = runBlocking {
+  fun aSaveFromAContactReturnsToThePickerWithThatPersonFirst() = runBlocking {
     withTimeout(5_000) {
       val pending = PendingEntries(60_000)
-      val (_, model) = savedDebt(pending, contactId = C1)
+      val source =
+          FakeSource(
+              jobs,
+              listOf(
+                  summary(C2, "سارة", net = 0, openReceivable = 0, atHours = 2),
+                  summary(C1, "خالد", net = 0, openReceivable = 0, atHours = 1),
+              ),
+          )
+      val (_, model) = savedDebt(pending, contactId = C1, source = source)
       pending.current.first { it != null }
-      assertEquals(C1, model.state.first { it.openContact != null }.openContact)
-      model.onContactOpened()
-      assertEquals(null, model.state.value.openContact)
+      val picker = model.state.first { it.step == QuickAddStep.PICKER }
+      assertEquals(null, picker.selected)
+      assertEquals(C1, picker.recentId)
+      assertEquals(listOf(C1, C2), picker.people.map { it.id })
     }
   }
 
