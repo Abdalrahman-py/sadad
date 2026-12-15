@@ -44,7 +44,7 @@
     <string name="contactform_note">ملاحظات</string>
     <string name="contactform_note_hint">خبز وحليب</string>
     <string name="contactform_save_record">حفظ وتسجيل دين</string>
-    <string name="contactform_save_only">حفظ فقط</string>
+    <string name="contactform_save_only">حفظ</string>
     <string name="contactform_save_edit">حفظ التعديلات</string>
     <string name="contactform_duplicate_title">رقم الهاتف مستخدم مسبقاً</string>
     <string name="contactform_duplicate_message">هذا الرقم مسجل باسم %1$s. سيتم فتح ملفه لمراجعة بياناته، ولن تتم إضافة شخص جديد بهذا الرقم.</string>

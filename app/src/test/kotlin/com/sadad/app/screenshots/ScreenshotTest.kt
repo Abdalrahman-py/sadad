@@ -4,11 +4,13 @@ import android.graphics.Bitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.test.core.app.ApplicationProvider
@@ -164,9 +166,25 @@ open class ScreenshotTest {
     seeded()
     app(ContactForm(), dark)
     shot("32-add-person", dark)
-    compose.onNode(hasText("تفاصيل أكثر")).performClick()
+    val name = compose.onNode(hasText("اسم الشخص") and hasSetTextAction())
+    name.performClick()
+    name.performTextInput("سامي حسن")
+    val phone = compose.onNode(hasText("رقم الواتساب") and hasSetTextAction())
+    phone.performClick()
+    phone.performTextInput("0599123456")
     settle()
-    shot("33-add-person-details", dark)
+    shot("33-add-person-filled", dark)
+  }
+
+  @Test
+  fun editPersonSupplier() = both { dark ->
+    val people = seeded()
+    app(ContactForm(people.last()), dark)
+    compose.waitUntil(10_000) {
+      compose.onAllNodes(hasText("مخبز الأمل")).fetchSemanticsNodes().isNotEmpty()
+    }
+    settle()
+    shot("34-edit-person-supplier", dark)
   }
 
   @Test
