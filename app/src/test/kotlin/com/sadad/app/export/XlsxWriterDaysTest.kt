@@ -4,6 +4,7 @@ import com.sadad.app.data.db.Events
 import com.sadad.ledger.Cents
 import com.sadad.ledger.Commands
 import com.sadad.ledger.Direction
+import com.sadad.ledger.LedgerCommand
 import com.sadad.ledger.PaymentMethod
 import java.io.ByteArrayOutputStream
 import java.time.Instant
@@ -22,7 +23,7 @@ class XlsxWriterDaysTest {
   private fun local(date: LocalDate, hour: Int, minute: Int = 0): Instant =
       date.atStartOfDay(zone).toInstant().plusSeconds(hour * 3600L + minute * 60L)
 
-  private fun daysFor(vararg commands: com.sadad.app.ledger.LedgerCommand): List<DayStatement> =
+  private fun daysFor(vararg commands: LedgerCommand): List<DayStatement> =
       Statement.buildByDay(exportView(*commands), null, null, null, zone)
 
   private fun sheetNames(entries: Map<String, String>): List<String> {
@@ -34,37 +35,48 @@ class XlsxWriterDaysTest {
   fun aStoreExportOpensOnASummaryThenOneSheetPerDayWithMovements() {
     val sami = Commands.contactCreate(Events.origin, local(oct17, 8), "سامي", entityId = "c1")
     val laila = Commands.contactCreate(Events.origin, local(oct17, 8), "ليلى", entityId = "c2")
-    val samiDebt = Commands.debtCreate(
-        Events.origin,
-        local(oct17, 9, 15),
-        sami.entityId,
-        Direction.RECEIVABLE,
-        Cents(10000),
-        "خبز",
-        entityId = "d1",
-    )
-    val samiPayment = Commands.paymentCreate(
-        Events.origin,
-        local(oct17, 11, 30),
-        samiDebt.entityId,
-        Cents(3000),
-        PaymentMethod.CASH,
-        "نقدًا",
-        entityId = "p1",
-    )
+    val samiDebt =
+        Commands.debtCreate(
+            Events.origin,
+            local(oct17, 9, 15),
+            sami.entityId,
+            Direction.RECEIVABLE,
+            Cents(10000),
+            "خبز",
+            entityId = "d1",
+        )
+    val samiPayment =
+        Commands.paymentCreate(
+            Events.origin,
+            local(oct17, 11, 30),
+            samiDebt.entityId,
+            Cents(3000),
+            PaymentMethod.CASH,
+            "نقدًا",
+            entityId = "p1",
+        )
     // No movements on the 18th: the day is skipped.
-    val lailaDebt = Commands.debtCreate(
-        Events.origin,
-        local(oct19, 10, 0),
-        laila.entityId,
-        Direction.RECEIVABLE,
-        Cents(5000),
-        "حليب",
-        entityId = "d2",
-    )
+    val lailaDebt =
+        Commands.debtCreate(
+            Events.origin,
+            local(oct19, 10, 0),
+            laila.entityId,
+            Direction.RECEIVABLE,
+            Cents(5000),
+            "حليب",
+            entityId = "d2",
+        )
     val out = ByteArrayOutputStream()
     XlsxWriter(testLabels())
-        .writeDays(daysFor(sami, laila, samiDebt, samiPayment, lailaDebt), "متجر", "مالك", "أكتوبر", false, out, zone = zone)
+        .writeDays(
+            daysFor(sami, laila, samiDebt, samiPayment, lailaDebt),
+            "متجر",
+            "مالك",
+            "أكتوبر",
+            false,
+            out,
+            zone = zone,
+        )
     val entries = unzip(out.toByteArray())
 
     assertEquals(listOf("الملخص", "2026-10-17", "2026-10-19"), sheetNames(entries))
@@ -98,22 +110,24 @@ class XlsxWriterDaysTest {
   @Test
   fun aOneDayExportHasOnlyThatDaysSheet() {
     val sami = Commands.contactCreate(Events.origin, local(oct17, 8), "سامي", entityId = "c1")
-    val debt = Commands.debtCreate(
-        Events.origin,
-        local(oct17, 9, 15),
-        sami.entityId,
-        Direction.RECEIVABLE,
-        Cents(2500),
-        "خبز",
-        entityId = "d1",
-    )
-    val days = Statement.buildByDay(
-        exportView(sami, debt),
-        null,
-        oct17.atStartOfDay(zone).toInstant(),
-        oct17.plusDays(1).atStartOfDay(zone).toInstant(),
-        zone,
-    )
+    val debt =
+        Commands.debtCreate(
+            Events.origin,
+            local(oct17, 9, 15),
+            sami.entityId,
+            Direction.RECEIVABLE,
+            Cents(2500),
+            "خبز",
+            entityId = "d1",
+        )
+    val days =
+        Statement.buildByDay(
+            exportView(sami, debt),
+            null,
+            oct17.atStartOfDay(zone).toInstant(),
+            oct17.plusDays(1).atStartOfDay(zone).toInstant(),
+            zone,
+        )
     val out = ByteArrayOutputStream()
     XlsxWriter(testLabels()).writeDays(days, "متجر", "مالك", "اليوم", true, out)
     val entries = unzip(out.toByteArray())

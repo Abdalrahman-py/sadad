@@ -15,6 +15,7 @@ import org.junit.Test
 
 class StatementByDayTest {
   private val zone: ZoneId = ZoneId.of("Asia/Gaza")
+  private val oct16 = LocalDate.of(2026, 10, 16)
   private val oct17 = LocalDate.of(2026, 10, 17)
   private val oct18 = LocalDate.of(2026, 10, 18)
   private val oct19 = LocalDate.of(2026, 10, 19)
@@ -51,7 +52,8 @@ class StatementByDayTest {
     // 21:00Z is 00:00 local on the 18th (UTC+3 in October), so it belongs to the 18th.
     val midnight = debt(Instant.parse("2026-10-17T21:00:00Z"), sami.entityId, 3000)
 
-    val days = Statement.buildByDay(exportView(sami, laila, late, early, midnight), null, null, null, zone)
+    val days =
+        Statement.buildByDay(exportView(sami, laila, late, early, midnight), null, null, null, zone)
 
     assertEquals(listOf(oct17, oct18), days.map { it.date })
     assertEquals(listOf(late.entityId), days[0].movements.map { it.id })
@@ -125,7 +127,10 @@ class StatementByDayTest {
 
     val first = days[0]
     assertEquals(oct17, first.date)
-    assertEquals(listOf(samiDebt.entityId, lailaDebt.entityId, samiPayment.entityId), first.movements.map { it.id })
+    assertEquals(
+        listOf(samiDebt.entityId, lailaDebt.entityId, samiPayment.entityId),
+        first.movements.map { it.id },
+    )
     assertEquals(Cents(14000), first.totalDebt)
     assertEquals(Cents(3000), first.totalPaid)
     assertEquals(Cents(11000), first.net)
