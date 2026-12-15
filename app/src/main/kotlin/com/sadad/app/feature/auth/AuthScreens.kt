@@ -397,7 +397,7 @@ private fun ApprovalSteps(needsDetails: Boolean) {
   val description = stringResource(R.string.approval_steps)
   OutlinedCard(Modifier.fillMaxWidth()) {
     Column(
-        Modifier.padding(horizontal = 16.dp, vertical = 10.dp).semantics {
+        Modifier.padding(horizontal = 16.dp, vertical = 12.dp).semantics {
           contentDescription = description
         },
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -436,7 +436,7 @@ private fun StepRow(label: String, done: Boolean, current: Boolean) {
       )
   Row(
       verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(10.dp),
+      horizontalArrangement = Arrangement.spacedBy(8.dp),
   ) {
     Box(
         Modifier.size(20.dp)
