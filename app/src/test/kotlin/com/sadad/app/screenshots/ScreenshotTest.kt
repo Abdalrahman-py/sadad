@@ -182,6 +182,24 @@ open class ScreenshotTest {
   }
 
   @Test
+  fun pickerAfterSave() = both { dark ->
+    val people = seeded()
+    app(QuickAdd(), dark)
+    val chosen = people.last()
+    compose.waitUntil(5_000) {
+      compose.onAllNodes(hasTestTag(QuickAddTags.person(chosen))).fetchSemanticsNodes().isNotEmpty()
+    }
+    compose.onNode(hasTestTag(QuickAddTags.person(chosen))).performClick()
+    compose.waitUntil(5_000) {
+      compose.onAllNodes(hasTestTag(QuickAddTags.key("2"))).fetchSemanticsNodes().isNotEmpty()
+    }
+    type("75")
+    compose.onNode(hasTestTag(QuickAddTags.NOTE_NONE)).performClick()
+    settle()
+    saveAndCatchSnackbar("49-picker-after-save", dark)
+  }
+
+  @Test
   fun recordPaymentAndItsSnackbar() = both { dark ->
     val people = seeded()
     app(QuickAdd(people.first(), payment = true), dark)

@@ -217,7 +217,6 @@ fun SadadApp(
                 onOpenTrash = {
                   navController.navigate(Trash) { popUpTo<QuickAdd> { inclusive = true } }
                 },
-                onOpenContact = navController::returnToContact,
             )
           }
           composable<Activity> {
@@ -673,17 +672,6 @@ internal fun NavHostController.openSavedContact(id: String) {
 internal fun NavHostController.openFirstDebtRecording(id: String) {
   navigate(QuickAdd(contactId = id)) {
     popUpTo<ContactForm> { inclusive = true }
-    launchSingleTop = true
-  }
-}
-
-/**
- * A save from a Contact's «دين / دفعة»: Quick Add leaves the stack and that Contact shows, the one
- * underneath when it came from there (single top), not a second copy.
- */
-internal fun NavHostController.returnToContact(id: String) {
-  navigate(ContactDetail(id)) {
-    popUpTo<QuickAdd> { inclusive = true }
     launchSingleTop = true
   }
 }

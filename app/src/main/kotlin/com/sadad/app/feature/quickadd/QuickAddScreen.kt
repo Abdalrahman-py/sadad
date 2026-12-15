@@ -146,6 +146,7 @@ object QuickAddTags {
   const val PAY = "quickadd:mode-pay"
   const val ANOMALY = "quickadd:anomaly"
   const val RESTART = "quickadd:restart"
+  const val NOW = "quickadd:now"
 
   fun person(id: String) = "quickadd:person-$id"
 
@@ -167,7 +168,7 @@ const val QUICK_ADD_RESTART = "quickadd:restart-signal"
 fun QuickAddScreen(
     contactId: String?,
     payment: Boolean,
-    onOpenContact: (String) -> Unit,
+    onOpenContact: (String) -> Unit = {},
     onOpenTrash: () -> Unit,
     viewModel: QuickAddViewModel = quickAddViewModel(contactId, payment),
     frequentItems: FrequentItems = FrequentItems.get(LocalContext.current),
@@ -190,13 +191,6 @@ fun QuickAddScreen(
       }
     }
   }
-  // Saved from a Contact's «دين / دفعة»: back to them, the undo snackbar shows there.
-  LaunchedEffect(state.openContact) {
-    state.openContact?.let { id ->
-      viewModel.onContactOpened()
-      onOpenContact(id)
-    }
-  }
   // A picked phone number of someone in the archive: they are restored from the trash, not here.
   LaunchedEffect(state.openTrash) {
     if (state.openTrash) {
@@ -214,7 +208,7 @@ fun QuickAddScreen(
               state,
               viewModel,
               context,
-              fromContact = contactId != null,
+              fromContact = state.fromContact,
               frequentItems = frequentItems,
           )
     }
@@ -340,6 +334,7 @@ private fun PickerStep(state: QuickAddState, model: QuickAddViewModel) {
             person = person,
             index = index,
             count = state.people.size,
+            recent = person.id == state.recentId,
             onClick = { model.pick(person.id) },
         )
       }
@@ -463,19 +458,46 @@ private fun QuickAddPersonRow(
     person: QuickAddPerson,
     index: Int,
     count: Int,
+    recent: Boolean,
     onClick: () -> Unit,
 ) {
-  SharedPersonRow(
-      name = person.name,
-      phone = person.phone,
-      balance = person.balance,
-      index = index,
-      count = count,
-      supplier = person.kind == ContactKind.SUPPLIER,
-      onClick = onClick,
-      modifier = Modifier.testTag(QuickAddTags.person(person.id)),
-  )
+  val row: @Composable (Modifier) -> Unit = { modifier ->
+    SharedPersonRow(
+        name = person.name,
+        phone = person.phone,
+        balance = person.balance,
+        index = index,
+        count = count,
+        supplier = person.kind == ContactKind.SUPPLIER,
+        onClick = onClick,
+        modifier = modifier,
+    )
+  }
+  if (!recent) {
+    row(Modifier.testTag(QuickAddTags.person(person.id)))
+    return
+  }
+  Box(Modifier.fillMaxWidth()) {
+    row(Modifier.fillMaxWidth().testTag(QuickAddTags.person(person.id)))
+    Surface(
+        color = MaterialTheme.colorScheme.primary,
+        contentColor = MaterialTheme.colorScheme.onPrimary,
+        shape = RoundedCornerShape(8.dp),
+        modifier =
+            Modifier.align(Alignment.TopEnd)
+                .padding(top = 4.dp, end = 8.dp)
+                .testTag(QuickAddTags.NOW),
+    ) {
+      Text(
+          NOW_TAG,
+          style = MaterialTheme.typography.labelSmall,
+          modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+      )
+    }
+  }
 }
+
+private const val NOW_TAG = "الآن"
 
 @Composable
 private fun AddNewRow(name: String, onClick: () -> Unit) {

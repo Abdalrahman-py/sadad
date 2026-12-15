@@ -249,7 +249,7 @@ class NavigationTest {
   }
 
   @Test
-  fun aSaveFromAContactReturnsToThatContactNotASecondCopy() {
+  fun aQuickAddFromAContactLeavesBackToThatContactNotASecondCopy() {
     showShell()
     compose.onNodeWithTag(ScreenTag.NAV_PEOPLE).performClick()
     compose.runOnIdle {
@@ -258,7 +258,7 @@ class NavigationTest {
     }
     compose.onNodeWithText("stub-quick-add").assertIsDisplayed()
 
-    compose.runOnIdle { nav.returnToContact("c1") }
+    compose.runOnIdle { nav.navigateUp() }
     compose.onNodeWithText("stub-contact").assertIsDisplayed()
     compose.runOnIdle {
       assertEquals(ContactDetail("c1"), nav.currentBackStackEntry?.toRoute<ContactDetail>())
@@ -268,7 +268,7 @@ class NavigationTest {
   }
 
   @Test
-  fun aSaveFromAFirstDebtFormReturnsToTheNewContact() {
+  fun aFirstDebtQuickAddLeavesBackToThePeopleList() {
     showShell()
     compose.onNodeWithTag(ScreenTag.NAV_PEOPLE).performClick()
     compose.runOnIdle {
@@ -277,9 +277,7 @@ class NavigationTest {
     }
     compose.onNodeWithText("stub-quick-add").assertIsDisplayed()
 
-    compose.runOnIdle { nav.returnToContact("c2") }
-    compose.onNodeWithText("stub-contact").assertIsDisplayed()
-    compose.runOnIdle { nav.popBackStack() }
+    compose.runOnIdle { nav.navigateUp() }
     compose.onNodeWithText("stub-people").assertIsDisplayed()
   }
 
