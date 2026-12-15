@@ -118,7 +118,8 @@ class AuthScreensTest {
       }
 
       compose.onAllNodes(hasSetTextAction()).assertCountEquals(1)
-      compose.onNodeWithTag(AuthTags.DEVICE_NAME)
+      compose
+          .onNodeWithTag(AuthTags.DEVICE_NAME)
           .assertTextEquals(
               context.getString(R.string.approval_device_name),
               "Mike's S22 Ultra",
@@ -137,7 +138,7 @@ class AuthScreensTest {
         }
       }
 
-      val account = fixture.graph.accounts.account(STORE_A)!!
+      val account = runBlocking { fixture.graph.accounts.account(STORE_A)!! }
       org.junit.Assert.assertEquals("هاتف الكاشير", account.staffName)
       org.junit.Assert.assertEquals("هاتف الكاشير", account.label)
     }
