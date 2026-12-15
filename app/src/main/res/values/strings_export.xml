@@ -26,4 +26,9 @@
     <string name="export_registered_by">سجّلها</string>
     <string name="export_page">صفحة</string>
     <string name="export_share">مشاركة كشف الحساب</string>
+    <string name="export_summary">الملخص</string>
+    <string name="export_collected">المحصّل ₪</string>
+    <string name="export_net">الصافي ₪</string>
+    <string name="export_time">الوقت</string>
+    <string name="export_amount">المبلغ ₪</string>
 </resources>

@@ -85,6 +85,10 @@ _Avoid_: مدين / دائن, debtor / creditor.
 **Movement** (`حركة`) — one dated Debt or Payment as the owner sees it in a list.
 _Avoid_: transaction, entry (in lists).
 
+**Day** — a calendar day in the phone's time zone, midnight to midnight. Home's «today», the
+Statement's «اليوم» and an export's day sheets all use it; there is no business-day cut-off and no
+"close the day" action (`Statement.buildByDay`). _Avoid_: business day, closing day.
+
 **Statement** (`الحركات`) — the Movements of a chosen period, shown in the «الحركات» tab and exported
 as a file (`HistoryScreen`, `StatementSource`). It opens on today.
 _Avoid_: Activity, history (in prose), transactions.
