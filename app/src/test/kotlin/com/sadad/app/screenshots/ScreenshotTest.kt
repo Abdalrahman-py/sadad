@@ -177,6 +177,8 @@ open class ScreenshotTest {
     shot("40-debt-empty", dark)
     type("250")
     shot("41-debt-typed", dark)
+    compose.onNode(hasTestTag(QuickAddTags.NOTE_NONE)).performClick()
+    settle()
     saveAndCatchSnackbar("42-debt-saved-snackbar", dark)
   }
 
@@ -197,6 +199,31 @@ open class ScreenshotTest {
     dialogShot("46-note-dialog", dark) {
       compose.onNode(hasTestTag(QuickAddTags.NOTE_CHIP)).performClick()
     }
+  }
+
+  @Test
+  fun debtNoteChipsWithANote() = both { dark ->
+    val people = seeded()
+    app(QuickAdd(people.first()), dark)
+    type("250")
+    compose.waitUntil(5_000) {
+      compose.onAllNodes(hasText("كولا")).fetchSemanticsNodes().isNotEmpty()
+    }
+    compose.onNode(hasText("كولا")).performClick()
+    settle()
+    compose.onNode(hasText("اندومي")).performClick()
+    settle()
+    shot("47-debt-note-chips", dark)
+  }
+
+  @Test
+  fun debtWithoutANoteChosen() = both { dark ->
+    val people = seeded()
+    app(QuickAdd(people.first()), dark)
+    type("250")
+    compose.onNode(hasTestTag(QuickAddTags.NOTE_NONE)).performClick()
+    settle()
+    shot("48-debt-no-note", dark)
   }
 
   @Test

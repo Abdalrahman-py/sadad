@@ -1,9 +1,13 @@
 package com.sadad.app.feature.quickadd
 
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNode
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performSemanticsAction
@@ -84,13 +88,17 @@ class QuickAddNoteDialogTest {
         ) {
           it()
         }
+        val inDialog = hasText("خبز") and hasAnyAncestor(hasTestTag(QuickAddTags.NOTE_DIALOG))
         compose.waitUntil(5_000) {
-          compose.onAllNodesWithText("خبز").fetchSemanticsNodes().isNotEmpty()
+          compose.onAllNodes(inDialog).fetchSemanticsNodes().isNotEmpty()
         }
-        compose.onNodeWithText("حليب").assertExists()
+        compose.onNode(inDialog).assertExists()
+        compose
+            .onNode(hasText("حليب") and hasAnyAncestor(hasTestTag(QuickAddTags.NOTE_DIALOG)))
+            .assertExists()
         assertTrue(compose.onAllNodesWithText("كولا").fetchSemanticsNodes().isEmpty())
 
-        compose.onNodeWithText("خبز").performSemanticsAction(SemanticsActions.OnClick) { it() }
+        compose.onNode(inDialog).performSemanticsAction(SemanticsActions.OnClick) { it() }
         compose.onNodeWithText("حفظ").performSemanticsAction(SemanticsActions.OnClick) { it() }
 
         compose.runOnIdle { assertEquals("خبز", model.state.value.note) }

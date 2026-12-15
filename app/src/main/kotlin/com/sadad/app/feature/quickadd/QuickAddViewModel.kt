@@ -77,6 +77,8 @@ data class QuickAddState(
     /** `yyyy-MM-dd`, exactly as the wire carries it. */
     val dueDate: String? = null,
     val note: String = "",
+    /** «بدون بيان» was chosen: an empty note is deliberate, so a Debt may be saved without one. */
+    val noNote: Boolean = false,
     /** An unusually large amount waiting for «المبلغ صحيح، احفظ»; nothing is queued yet. */
     val anomaly: Cents? = null,
     /** The selected Contact's open Debts: a payment above this is refused inline. */
@@ -106,14 +108,16 @@ data class QuickAddState(
     get() = (terms + amount).joinToString("+")
 
   /**
-   * Whether the amount on screen may be saved: a positive amount, and a supplier payment within the
-   * debt. A customer's payment above what is open becomes credit instead of being refused.
+   * Whether the amount on screen may be saved: a positive amount, a Debt with a note or a
+   * deliberate «بدون بيان», and a supplier payment within the debt. A customer's payment above what
+   * is open becomes credit instead of being refused; a Payment's note stays optional.
    */
   val canSave: Boolean
     get() {
       val value = total
       if (value <= Cents.ZERO) return false
       if (blocked) return false
+      if (!payment && note.isBlank() && !noNote) return false
       if (payment && value > overBalance && selected?.kind != ContactKind.CUSTOMER) return false
       return true
     }
@@ -148,6 +152,7 @@ class QuickAddViewModel(
               amount = saved.get<String>(AMOUNT).orEmpty(),
               terms = saved.get<String>(TERMS)?.split(',')?.filter { it.isNotEmpty() }.orEmpty(),
               note = saved.get<String>(NOTE).orEmpty(),
+              noNote = saved.get<Boolean>(NO_NOTE) ?: false,
               dueDate = saved.get<String>(DUE),
               method = saved.get<String>(METHOD)?.let(::methodOf) ?: PaymentMethod.CASH,
           )
@@ -516,7 +521,35 @@ class QuickAddViewModel(
 
   fun onNoteChange(value: String) {
     saved[NOTE] = value
-    mutable.update { it.copy(note = value) }
+    saved[NO_NOTE] = false
+    mutable.update { it.copy(note = value, noNote = false) }
+  }
+
+  /** «بدون بيان»: an empty note on purpose, so a Debt may be saved without one. */
+  fun chooseNoNote() {
+    saved[NOTE] = ""
+    saved[NO_NOTE] = true
+    mutable.update { it.copy(note = "", noNote = true) }
+  }
+
+  /**
+   * One frequent-item chip: sets the note when it is empty, and appends with «، » when a note is
+   * already there. Tapping an item already in the note changes nothing.
+   */
+  fun tapFrequentItem(item: String) {
+    val word = item.trim()
+    if (word.isEmpty()) return
+    val current = mutable.value
+    val text = current.note.trim()
+    val next =
+        when {
+          text.isEmpty() -> word
+          noteTokens(text).contains(word) -> text
+          else -> "$text، $word".take(NOTE_MAX_CHARS)
+        }
+    saved[NOTE] = next
+    saved[NO_NOTE] = false
+    mutable.update { it.copy(note = next, noNote = false) }
   }
 
   fun onDueDateChange(value: String?) {
@@ -621,6 +654,7 @@ class QuickAddViewModel(
     saved[AMOUNT] = ""
     saved[TERMS] = ""
     saved[NOTE] = ""
+    saved[NO_NOTE] = false
     saved[DUE] = null
     mutable.update {
       QuickAddState(
@@ -643,6 +677,7 @@ class QuickAddViewModel(
         current.amount.isNotEmpty() ||
             current.terms.isNotEmpty() ||
             current.note.isNotBlank() ||
+            current.noNote ||
             current.dueDate != null
     if (typed) {
       mutable.update { it.copy(restartAsk = true, anomaly = null) }
@@ -663,14 +698,26 @@ class QuickAddViewModel(
     val name = current.personName
     val amount = formatAmount(current.total)
     val supplier = current.selected?.kind == ContactKind.SUPPLIER
+    val note = current.note.trim()
     val template =
         when {
-          supplier && !current.payment -> R.string.quickadd_sentence_supplier_debt
-          supplier -> R.string.quickadd_sentence_supplier_payment
-          current.payment -> R.string.quickadd_sentence_payment
+          supplier && !current.payment ->
+              if (note.isEmpty()) R.string.quickadd_sentence_supplier_debt
+              else R.string.quickadd_sentence_supplier_debt_note
+          supplier ->
+              if (note.isEmpty()) R.string.quickadd_sentence_supplier_payment
+              else R.string.quickadd_sentence_supplier_payment_note
+          current.payment ->
+              if (note.isEmpty()) R.string.quickadd_sentence_payment
+              else R.string.quickadd_sentence_payment_note
+          note.isNotEmpty() -> R.string.quickadd_sentence_debt_note
           else -> R.string.quickadd_sentence_debt
         }
-    return context.getString(template, amount, name)
+    return if (note.isEmpty()) {
+      context.getString(template, amount, name)
+    } else {
+      context.getString(template, amount, name, note)
+    }
   }
 
   /** The line under the amount that states what the entry does to the balance. */
@@ -944,9 +991,15 @@ class QuickAddViewModel(
     private const val MAX_TERMS = 30
     private const val METHOD = "quickadd:method"
     private const val NOTE = "quickadd:note"
+    private const val NO_NOTE = "quickadd:no-note"
+    private const val NOTE_MAX_CHARS = 200
     private const val DUE = "quickadd:due-date"
   }
 }
+
+/** The note's chips: the words of a note joined with «، ». */
+internal fun noteTokens(note: String): List<String> =
+    note.split('،').map { it.trim() }.filter { it.isNotEmpty() }
 
 private fun newId(): String = UUID.randomUUID().toString()
 

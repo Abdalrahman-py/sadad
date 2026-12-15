@@ -10,6 +10,10 @@
     <string name="quickadd_sentence_payment">سجّل دفعة ₪%1$s من %2$s</string>
     <string name="quickadd_sentence_supplier_debt">سجّل ₪%1$s ل%2$s</string>
     <string name="quickadd_sentence_supplier_payment">سجّل دفع ₪%1$s ل%2$s</string>
+    <string name="quickadd_sentence_debt_note">سجّل ₪%1$s على %2$s: %3$s</string>
+    <string name="quickadd_sentence_payment_note">سجّل دفعة ₪%1$s من %2$s: %3$s</string>
+    <string name="quickadd_sentence_supplier_debt_note">سجّل ₪%1$s ل%2$s: %3$s</string>
+    <string name="quickadd_sentence_supplier_payment_note">سجّل دفع ₪%1$s ل%2$s: %3$s</string>
 
     <!-- The line under the amount that states what the entry does to the balance. -->
     <string name="quickadd_preview_empty">اكتب المبلغ</string>
@@ -50,8 +54,10 @@
     <string name="quickadd_pay_customer">استلام دفعة</string>
     <string name="quickadd_debt_supplier">بضاعة بالدين</string>
     <string name="quickadd_pay_supplier">دفع للمورد</string>
-    <string name="quickadd_due">موعد الاستحقاق</string>
+    <string name="quickadd_due">الاستحقاق</string>
     <string name="quickadd_note">ملاحظة</string>
+    <string name="quickadd_note_none">بدون بيان</string>
+    <string name="quickadd_note_other">بيان آخر</string>
     <string name="quickadd_due_on">يستحق %1$s</string>
     <string name="quickadd_due_confirm">تم</string>
     <string name="quickadd_due_clear">إزالة</string>

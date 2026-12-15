@@ -136,6 +136,7 @@ class QuickAddA11yTest {
     compose.waitForIdle()
     compose.onNodeWithTag(QuickAddTags.key("2")).performClick()
     compose.onNodeWithTag(QuickAddTags.key("5")).performClick()
+    compose.onNodeWithTag(QuickAddTags.NOTE_NONE).performClick()
     compose.onNodeWithTag(QuickAddTags.SAVE).performClick()
     // The snackbar shows once the outbox holds the entry (ticket 181), off the main thread.
     compose.waitUntil(5_000) {
