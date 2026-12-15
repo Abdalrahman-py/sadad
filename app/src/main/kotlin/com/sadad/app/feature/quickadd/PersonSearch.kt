@@ -30,9 +30,6 @@ data class QuickAddPerson(
   /** The phone's digits, taken once when the person is built: what the phone search compares. */
   val phoneDigits: String = phone.filter { it.isDigit() }
 
-  /** Ready-made row strings, built where the person is built and read by the row unchanged. */
-  val initials: String = PersonSearch.initials(name)
-
   val balance: BalanceWordText = balanceWord(net.value)
 
   val detailLine: String = PersonSearch.detailLine(this, asOf)
@@ -112,16 +109,6 @@ internal object PersonSearch {
                 .thenBy { it.id }
         )
         .take(limit)
-  }
-
-  /** The picker's tile: the first letters of the first two words, two letters for one word. */
-  fun initials(name: String): String {
-    val words = name.trim().split(' ').filter { it.isNotEmpty() }
-    return when {
-      words.size > 1 -> "${words[0].first()}${words[1].first()}"
-      words.size == 1 -> words[0].take(2)
-      else -> "؟"
-    }
   }
 
   /** «…342 · اليوم»: the phone's last three digits and when the store last dealt with them. */

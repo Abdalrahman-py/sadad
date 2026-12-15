@@ -331,7 +331,6 @@ class PeopleViewModelTest {
   fun aRowWithNoPhoneShowsOnlyTheCategory() {
     val found = row(phone = "")
     assertEquals("عميل دائم", found.identityLine)
-    assertEquals("خي", found.initials)
     assertEquals("عليه", found.balance.word)
     assertEquals("₪ 85", found.balance.amount)
     assertEquals("عليه 85 شيكل", found.balance.spoken)
@@ -341,7 +340,6 @@ class PeopleViewModelTest {
   fun aRowWithNoCategoryHasNoIdentityLine() {
     val found = row(category = "")
     assertEquals("", found.identityLine)
-    assertEquals("خي", found.initials)
     assertEquals("عليه 85 شيكل", found.balance.spoken)
   }
 
@@ -351,10 +349,9 @@ class PeopleViewModelTest {
   }
 
   @Test
-  fun aSupplierRowCarriesItsInitialsAndCredit() {
+  fun aSupplierRowCarriesItsCredit() {
     val found =
         row(name = "أبو رامي للخضار", phone = "0595118076", supplier = true, net = -124_000L)
-    assertEquals("أر", found.initials)
     assertEquals("له", found.balance.word)
     assertEquals("₪ 1,240", found.balance.amount)
     assertEquals("له 1,240 شيكل", found.balance.spoken)
@@ -386,14 +383,8 @@ class PeopleViewModelTest {
   }
 
   @Test
-  fun aSingleWordNameHasOnePeopleInitial() {
-    assertEquals("س", row(name = "سامي").initials)
-  }
-
-  @Test
   fun theBoardRowsCarryTheirReadyMadeStrings() {
     val rows = state().rows.associateBy { it.name }
-    assertEquals("خي", rows.getValue("خالد يوسف").initials)
     assertEquals("عليه 85 شيكل", rows.getValue("خالد يوسف").balance.spoken)
     assertEquals("مسدد", rows.getValue("سارة محمود").balance.word)
     assertNull(rows.getValue("سارة محمود").balance.amount)

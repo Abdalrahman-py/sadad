@@ -59,10 +59,9 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.sadad.app.R
 import com.sadad.app.requireGraph
-import com.sadad.app.ui.components.BalanceWord
+import com.sadad.app.ui.components.PersonRow as SharedPersonRow
 import com.sadad.app.ui.components.SadadFieldHint
 import com.sadad.app.ui.components.SegmentedGap
-import com.sadad.app.ui.components.SegmentedRow
 import com.sadad.app.ui.components.sadadPageBackground
 
 /** Stable handles the people tests find the screen's parts by. */
@@ -323,7 +322,7 @@ private fun PeopleList(state: PeopleState, list: LazyListState, onOpenContact: (
   }
 }
 
-/** One person: initials, name, when they last moved (or how late they are), and the balance. */
+/** One person: the shared person row (icon, name, phone tail and balance). */
 @Composable
 private fun PeopleRowItem(
     row: PeopleRow,
@@ -331,29 +330,14 @@ private fun PeopleRowItem(
     count: Int,
     onOpenContact: (String) -> Unit,
 ) {
-  SegmentedRow(
+  SharedPersonRow(
+      name = row.name,
+      phone = row.phone,
+      balance = row.balance,
       index = index,
       count = count,
-      headline = row.name,
-      leading = { Text(row.initials, style = MaterialTheme.typography.titleMedium) },
-      supporting = row.activity,
-      trailing = {
-        Column(
-            horizontalAlignment = Alignment.End,
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-          if (row.supplier) Badge { Text(stringResource(R.string.people_supplier)) }
-          if (row.syncFailed) {
-            Text(
-                stringResource(R.string.contacts_saved_draft),
-                color = MaterialTheme.colorScheme.error,
-                style = MaterialTheme.typography.labelMedium,
-            )
-          } else {
-            BalanceWord(row.balance)
-          }
-        }
-      },
+      supplier = row.supplier,
+      syncFailed = row.syncFailed,
       onClick = { onOpenContact(row.id) },
       modifier = Modifier.testTag(PeopleTags.row(row.id)),
   )

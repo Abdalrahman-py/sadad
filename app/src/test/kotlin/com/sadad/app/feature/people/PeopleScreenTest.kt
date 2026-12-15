@@ -163,7 +163,7 @@ class PeopleScreenTest {
   }
 
   @Test
-  fun aRowSaysTheNameTheLastMovementAndTheBalance() {
+  fun aRowSaysTheNameThePhoneTailAndTheBalance() {
     val phone = "05****3456"
     val person = contact("سامي", contactId(1), phone = phone)
     val fixture = runBlocking {
@@ -180,9 +180,10 @@ class PeopleScreenTest {
       compose.waitUntil(10_000) { model.state.value.loaded && model.state.value.rows.size == 1 }
 
       compose.onNodeWithText("سامي").assertIsDisplayed()
-      // The second line is when they last moved; the phone stays searchable but is not shown.
-      compose.onNodeWithText(model.state.value.rows.single().activity).assertIsDisplayed()
+      // The shared person row shows the phone tail, never the full phone or initials.
+      compose.onNodeWithText("…456").assertIsDisplayed()
       compose.onNodeWithText(phone).assertDoesNotExist()
+      compose.onNodeWithText("س").assertDoesNotExist()
       // BalanceWord speaks its figure, so the row reads «عليه 125 شيكل» aloud.
       compose.onNodeWithContentDescription("عليه 125 شيكل").assertIsDisplayed()
     }

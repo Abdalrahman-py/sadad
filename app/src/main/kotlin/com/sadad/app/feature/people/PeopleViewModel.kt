@@ -97,23 +97,11 @@ data class PeopleRow(
     get() = if (phone.isBlank()) "" else phone.filter(Char::isDigit).takeLast(3)
 
   /** Ready-made row strings, built where the row is built and read by the row unchanged. */
-  val initials: String = initialsOf(name)
-
   val balance: BalanceWordText = balanceWord(net.value)
 
-  /** The category as the row's identity line shows it; "" when there is none. */
+  /** The category as the row's identity line shows it; empty when there is none. */
   val identityLine: String = if (category.isBlank()) "" else category
 }
-
-/** The first letter of the first two words, as the board's «خ ي» tiles. */
-internal fun initialsOf(name: String): String =
-    name
-        .trim()
-        .split(' ')
-        .filter { it.isNotEmpty() }
-        .take(2)
-        .joinToString("") { it.take(1) }
-        .ifEmpty { "؟" }
 
 data class PeopleState(
     val loaded: Boolean = false,

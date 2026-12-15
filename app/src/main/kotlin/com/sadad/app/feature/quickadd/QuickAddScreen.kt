@@ -2,7 +2,6 @@ package com.sadad.app.feature.quickadd
 
 import android.content.Context
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -23,7 +22,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -101,12 +100,14 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.navigation.NavBackStackEntry
 import com.sadad.app.R
 import com.sadad.app.requireGraph
-import com.sadad.app.ui.components.BalanceWord
 import com.sadad.app.ui.components.Chip as ComponentChip
 import com.sadad.app.ui.components.ChipFlow
+import com.sadad.app.ui.components.PersonAvatar
+import com.sadad.app.ui.components.PersonRow as SharedPersonRow
 import com.sadad.app.ui.components.SHEKEL
 import com.sadad.app.ui.components.SadadFieldHint
 import com.sadad.app.ui.components.SadadTextField
+import com.sadad.app.ui.components.SegmentedGap
 import com.sadad.app.ui.components.balanceWord
 import com.sadad.app.ui.components.formatAmount
 import com.sadad.app.ui.components.sadadPageBackground
@@ -326,10 +327,15 @@ private fun PickerStep(state: QuickAddState, model: QuickAddViewModel) {
     LazyColumn(
         Modifier.fillMaxWidth().weight(1f).testTag(QuickAddTags.PEOPLE),
         contentPadding = PaddingValues(bottom = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(SegmentedGap),
     ) {
-      items(state.people, key = { it.id }) { person ->
-        PersonRow(person, onClick = { model.pick(person.id) })
+      itemsIndexed(state.people, key = { _, person -> person.id }) { index, person ->
+        QuickAddPersonRow(
+            person = person,
+            index = index,
+            count = state.people.size,
+            onClick = { model.pick(person.id) },
+        )
       }
       if (state.query.isNotBlank() && state.people.isEmpty()) {
         item {
@@ -447,55 +453,22 @@ private fun BlockedCard() {
 }
 
 @Composable
-private fun PersonRow(person: QuickAddPerson, onClick: () -> Unit) {
-  val scheme = MaterialTheme.colorScheme
-  val supplier = person.kind == ContactKind.SUPPLIER
-  Surface(
-      color = scheme.surfaceContainerLowest,
-      shape = RoundedCornerShape(12.dp),
-      border = BorderStroke(1.dp, scheme.outlineVariant),
-      modifier =
-          Modifier.fillMaxWidth()
-              .heightIn(min = 64.dp)
-              .testTag(QuickAddTags.person(person.id))
-              .clip(RoundedCornerShape(12.dp))
-              .clickable(onClick = onClick)
-              .semantics { role = Role.Button },
-  ) {
-    Row(
-        Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-      Initials(person.initials, supplier)
-      Column(Modifier.weight(1f)) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-          Text(person.name, style = MaterialTheme.typography.titleSmall, color = scheme.onSurface)
-          if (supplier) SupplierBadge()
-        }
-        if (person.detailLine.isNotEmpty()) {
-          Text(person.detailLine, fontSize = 12.sp, color = scheme.onSurfaceVariant)
-        }
-      }
-      BalanceWord(person.balance)
-    }
-  }
-}
-
-@Composable
-private fun SupplierBadge() {
-  val scheme = MaterialTheme.colorScheme
-  Surface(color = scheme.surfaceVariant, shape = RoundedCornerShape(8.dp)) {
-    Text(
-        stringResource(R.string.quickadd_supplier_badge),
-        color = scheme.onSurfaceVariant,
-        style = MaterialTheme.typography.bodySmall,
-        modifier = Modifier.padding(horizontal = 8.dp, vertical = 1.dp),
-    )
-  }
+private fun QuickAddPersonRow(
+    person: QuickAddPerson,
+    index: Int,
+    count: Int,
+    onClick: () -> Unit,
+) {
+  SharedPersonRow(
+      name = person.name,
+      phone = person.phone,
+      balance = person.balance,
+      index = index,
+      count = count,
+      supplier = person.kind == ContactKind.SUPPLIER,
+      onClick = onClick,
+      modifier = Modifier.testTag(QuickAddTags.person(person.id)),
+  )
 }
 
 @Composable
@@ -566,7 +539,7 @@ private fun AmountStep(
           )
         }
       }
-      Initials(person?.initials ?: "؟", supplier == true)
+      PersonAvatar(supplier = supplier == true)
       Column(Modifier.weight(1f)) {
         Text(
             person?.name.orEmpty(),
@@ -1058,22 +1031,6 @@ private fun SaveButton(text: String, payment: Boolean, enabled: Boolean, onClick
 }
 
 /* --------------------------------------------------------- small parts */
-
-@Composable
-private fun Initials(initials: String, supplier: Boolean) {
-  val scheme = MaterialTheme.colorScheme
-  val shape = if (supplier) RoundedCornerShape(12.dp) else CircleShape
-  Box(
-      Modifier.size(40.dp).clip(shape).background(scheme.primaryContainer),
-      contentAlignment = Alignment.Center,
-  ) {
-    Text(
-        initials,
-        color = scheme.onPrimaryContainer,
-        style = MaterialTheme.typography.titleSmall,
-    )
-  }
-}
 
 /* --------------------------------------------------------------- text */
 
