@@ -12,6 +12,7 @@ import java.io.File
 import java.io.IOException
 import java.io.OutputStream
 import java.time.Instant
+import java.time.ZoneId
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -35,12 +36,32 @@ object StatementExport {
       to: Instant?,
   ) =
       withContext(Dispatchers.IO) {
-        val statements = statements(view, contactId, from, to)
         val labels = ExportLabels.from(context)
-        val out =
-            context.contentResolver.openOutputStream(uri, "wt")
-                ?: throw IOException("Cannot open statement document")
-        out.use { write(format, labels, header, statements, it) }
+        if (format == StatementFormat.XLSX) {
+          val days = days(view, contactId, from, to)
+          val zone = ZoneId.systemDefault()
+          val out =
+              context.contentResolver.openOutputStream(uri, "wt")
+                  ?: throw IOException("Cannot open statement document")
+          out.use {
+            XlsxWriter(labels)
+                .writeDays(
+                    days = days,
+                    store = header.store,
+                    owner = header.owner,
+                    period = header.periodLabel,
+                    singleDay = Statement.isSingleDay(from, to, zone),
+                    out = it,
+                    zone = zone,
+                )
+          }
+        } else {
+          val statements = statements(view, contactId, from, to)
+          val out =
+              context.contentResolver.openOutputStream(uri, "wt")
+                  ?: throw IOException("Cannot open statement document")
+          out.use { write(format, labels, header, statements, it) }
+        }
       }
 
   /** Deletes the statement PDFs still in the cache; a file that refuses is only logged. */
@@ -115,6 +136,18 @@ object StatementExport {
       Statement.build(view, contactId, from, to).also {
         require(it.isNotEmpty()) { "No contacts to export" }
       }
+
+  private fun days(
+      view: LedgerView,
+      contactId: String?,
+      from: Instant?,
+      to: Instant?,
+  ): List<DayStatement> {
+    require(view.contacts.any { contactId == null || it.id == contactId }) {
+      "No contacts to export"
+    }
+    return Statement.buildByDay(view, contactId, from, to)
+  }
 
   private fun write(
       format: StatementFormat,

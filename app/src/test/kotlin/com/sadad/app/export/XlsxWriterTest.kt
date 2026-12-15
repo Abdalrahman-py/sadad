@@ -161,6 +161,12 @@ internal fun testLabels(): ExportLabels = ExportLabels { key ->
     ExportLabel.DEBT -> "دين"
     ExportLabel.PAYMENT -> "دفعة"
     ExportLabel.TOTAL -> "الإجمالي"
+    ExportLabel.SUMMARY -> "الملخص"
+    ExportLabel.COLLECTED -> "المحصّل ₪"
+    ExportLabel.NET -> "الصافي ₪"
+    ExportLabel.TIME -> "الوقت"
+    ExportLabel.AMOUNT -> "المبلغ ₪"
+    ExportLabel.REGISTERED_BY -> "سجّلها"
     else -> key.name
   }
 }
