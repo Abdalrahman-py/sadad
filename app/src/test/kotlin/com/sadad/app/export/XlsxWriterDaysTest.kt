@@ -33,8 +33,20 @@ class XlsxWriterDaysTest {
 
   @Test
   fun aStoreExportOpensOnASummaryThenOneSheetPerDayWithMovements() {
-    val sami = Commands.contactCreate(Events.origin, local(oct17, 8), "سامي", entityId = "c1")
-    val laila = Commands.contactCreate(Events.origin, local(oct17, 8), "ليلى", entityId = "c2")
+    val sami =
+        Commands.contactCreate(
+            Events.origin,
+            local(oct17, 8),
+            "سامي",
+            entityId = "00000000-0000-4000-8000-000000000001",
+        )
+    val laila =
+        Commands.contactCreate(
+            Events.origin,
+            local(oct17, 8),
+            "ليلى",
+            entityId = "00000000-0000-4000-8000-000000000002",
+        )
     val samiDebt =
         Commands.debtCreate(
             Events.origin,
@@ -43,7 +55,7 @@ class XlsxWriterDaysTest {
             Direction.RECEIVABLE,
             Cents(10000),
             "خبز",
-            entityId = "d1",
+            entityId = "00000000-0000-4000-8000-000000000011",
         )
     val samiPayment =
         Commands.paymentCreate(
@@ -53,7 +65,7 @@ class XlsxWriterDaysTest {
             Cents(3000),
             PaymentMethod.CASH,
             "نقدًا",
-            entityId = "p1",
+            entityId = "00000000-0000-4000-8000-000000000101",
         )
     // No movements on the 18th: the day is skipped.
     val lailaDebt =
@@ -64,7 +76,7 @@ class XlsxWriterDaysTest {
             Direction.RECEIVABLE,
             Cents(5000),
             "حليب",
-            entityId = "d2",
+            entityId = "00000000-0000-4000-8000-000000000012",
         )
     val out = ByteArrayOutputStream()
     XlsxWriter(testLabels())
@@ -109,7 +121,13 @@ class XlsxWriterDaysTest {
 
   @Test
   fun aOneDayExportHasOnlyThatDaysSheet() {
-    val sami = Commands.contactCreate(Events.origin, local(oct17, 8), "سامي", entityId = "c1")
+    val sami =
+        Commands.contactCreate(
+            Events.origin,
+            local(oct17, 8),
+            "سامي",
+            entityId = "00000000-0000-4000-8000-000000000001",
+        )
     val debt =
         Commands.debtCreate(
             Events.origin,
@@ -118,7 +136,7 @@ class XlsxWriterDaysTest {
             Direction.RECEIVABLE,
             Cents(2500),
             "خبز",
-            entityId = "d1",
+            entityId = "00000000-0000-4000-8000-000000000011",
         )
     val days =
         Statement.buildByDay(

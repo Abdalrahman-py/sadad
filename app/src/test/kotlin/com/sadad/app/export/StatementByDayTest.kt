@@ -8,6 +8,7 @@ import com.sadad.ledger.PaymentMethod
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import java.util.UUID
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -39,13 +40,25 @@ class StatementByDayTest {
           direction,
           Cents(cents),
           note,
-          entityId = "debt-$contactId-$cents",
+          entityId = UUID.nameUUIDFromBytes("debt-$contactId-$cents".toByteArray()).toString(),
       )
 
   @Test
   fun movementsAreGroupedByLocalCalendarDayAcrossMidnight() {
-    val sami = Commands.contactCreate(Events.origin, start(oct17), "سامي", entityId = "c1")
-    val laila = Commands.contactCreate(Events.origin, start(oct17), "ليلى", entityId = "c2")
+    val sami =
+        Commands.contactCreate(
+            Events.origin,
+            start(oct17),
+            "سامي",
+            entityId = "00000000-0000-4000-8000-000000000001",
+        )
+    val laila =
+        Commands.contactCreate(
+            Events.origin,
+            start(oct17),
+            "ليلى",
+            entityId = "00000000-0000-4000-8000-000000000002",
+        )
     // 23:30 local on the 17th and 00:30 local on the 18th are different days.
     val late = debt(local(oct17, 23, 30), sami.entityId, 1000)
     val early = debt(local(oct18, 0, 30), laila.entityId, 2000)
@@ -62,7 +75,13 @@ class StatementByDayTest {
 
   @Test
   fun daysWithoutMovementsAreLeftOut() {
-    val sami = Commands.contactCreate(Events.origin, start(oct17), "سامي", entityId = "c1")
+    val sami =
+        Commands.contactCreate(
+            Events.origin,
+            start(oct17),
+            "سامي",
+            entityId = "00000000-0000-4000-8000-000000000001",
+        )
     val first = debt(local(oct17, 9), sami.entityId, 1000)
     val later = debt(local(oct19, 9), sami.entityId, 2000)
 
@@ -80,7 +99,13 @@ class StatementByDayTest {
 
   @Test
   fun aOneDayExportCarriesOnlyThatDaysMovements() {
-    val sami = Commands.contactCreate(Events.origin, start(oct17), "سامي", entityId = "c1")
+    val sami =
+        Commands.contactCreate(
+            Events.origin,
+            start(oct17),
+            "سامي",
+            entityId = "00000000-0000-4000-8000-000000000001",
+        )
     val before = debt(local(oct16, 23, 59), sami.entityId, 1000)
     val onDay = debt(local(oct17, 12), sami.entityId, 2000)
     val after = debt(local(oct18, 0, 0), sami.entityId, 3000)
@@ -100,8 +125,20 @@ class StatementByDayTest {
 
   @Test
   fun eachDayCarriesItsDebtsCollectedNetAndMovementDetails() {
-    val sami = Commands.contactCreate(Events.origin, start(oct17), "سامي", entityId = "c1")
-    val laila = Commands.contactCreate(Events.origin, start(oct17), "ليلى", entityId = "c2")
+    val sami =
+        Commands.contactCreate(
+            Events.origin,
+            start(oct17),
+            "سامي",
+            entityId = "00000000-0000-4000-8000-000000000001",
+        )
+    val laila =
+        Commands.contactCreate(
+            Events.origin,
+            start(oct17),
+            "ليلى",
+            entityId = "00000000-0000-4000-8000-000000000002",
+        )
     val samiDebt = debt(local(oct17, 9, 15), sami.entityId, 10000, "خبز")
     val lailaDebt = debt(local(oct17, 10, 0), laila.entityId, 4000, "حليب")
     val samiPayment =
@@ -112,7 +149,7 @@ class StatementByDayTest {
             Cents(3000),
             PaymentMethod.CASH,
             "نقدًا",
-            entityId = "pay1",
+            entityId = "00000000-0000-4000-8000-000000000101",
         )
     val nextDay = debt(local(oct18, 8), sami.entityId, 5000)
 
