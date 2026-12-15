@@ -194,18 +194,18 @@ open class ScreenshotTest {
   fun noteDialog() = both { dark ->
     val people = seeded()
     app(QuickAdd(people.first()), dark)
-    compose.onNode(hasTestTag(QuickAddTags.NOTE_CHIP)).performClick()
-    settle()
-    shot("46-note-dialog", dark)
+    dialogShot("46-note-dialog", dark) {
+      compose.onNode(hasTestTag(QuickAddTags.NOTE_CHIP)).performClick()
+    }
   }
 
   @Test
   fun settingsProfileDialog() = both { dark ->
     empty()
     app(Store, dark)
-    compose.onNode(hasTestTag(SettingsTags.PROFILE)).performClick()
-    settle()
-    shot("53-settings-profile-dialog", dark)
+    dialogShot("53-settings-profile-dialog", dark) {
+      compose.onNode(hasTestTag(SettingsTags.PROFILE)).performClick()
+    }
   }
 
   @Test
@@ -321,6 +321,19 @@ open class ScreenshotTest {
       compose.waitForIdle()
       Thread.sleep(150)
     }
+  }
+
+  /** A focused text field's cursor animates forever; advance a frozen clock instead of idling. */
+  private fun dialogShot(name: String, dark: Boolean, open: () -> Unit) {
+    compose.mainClock.autoAdvance = false
+    open()
+    repeat(20) {
+      compose.mainClock.advanceTimeBy(100)
+      compose.waitForIdle()
+      Thread.sleep(100)
+    }
+    shot(name, dark)
+    compose.mainClock.autoAdvance = true
   }
 
   private fun shot(name: String, dark: Boolean) {
