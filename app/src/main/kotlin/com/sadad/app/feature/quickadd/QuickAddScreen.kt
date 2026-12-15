@@ -489,15 +489,13 @@ private fun QuickAddPersonRow(
                 .testTag(QuickAddTags.NOW),
     ) {
       Text(
-          NOW_TAG,
+          stringResource(R.string.quickadd_now),
           style = MaterialTheme.typography.labelSmall,
           modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
       )
     }
   }
 }
-
-private const val NOW_TAG = "الآن"
 
 @Composable
 private fun AddNewRow(name: String, onClick: () -> Unit) {

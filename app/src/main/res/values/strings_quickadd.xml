@@ -99,4 +99,5 @@
     <string name="quickadd_restart_title">تجاهل المدخل الحالي؟</string>
     <string name="quickadd_restart_confirm">تجاهل</string>
     <string name="quickadd_restart_keep">متابعة</string>
+    <string name="quickadd_now">الآن</string>
 </resources>
