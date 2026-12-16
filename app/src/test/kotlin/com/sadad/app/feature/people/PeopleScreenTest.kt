@@ -1,6 +1,7 @@
 package com.sadad.app.feature.people
 
 import android.content.Context
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -12,6 +13,7 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -39,6 +41,8 @@ import com.sadad.app.testing.TestGraph
 import com.sadad.app.ui.ContactDetail
 import com.sadad.app.ui.People
 import com.sadad.app.ui.UiTestApplication
+import com.sadad.app.ui.components.LocalSignChoice
+import com.sadad.app.ui.components.SignChoice
 import com.sadad.app.ui.theme.SadadTheme
 import com.sadad.ledger.Cents
 import java.time.Instant
@@ -184,8 +188,8 @@ class PeopleScreenTest {
       compose.onNodeWithText("…456").assertIsDisplayed()
       compose.onNodeWithText(phone).assertDoesNotExist()
       compose.onNodeWithText("س").assertDoesNotExist()
-      // BalanceWord speaks its figure, so the row reads «عليه 125 شيكل» aloud.
-      compose.onNodeWithContentDescription("عليه 125 شيكل").assertIsDisplayed()
+      // The balance speaks its sign and figure, so the row reads «−125 شيكل» aloud.
+      compose.onNodeWithContentDescription("−125 شيكل").assertIsDisplayed()
     }
   }
 
@@ -239,13 +243,37 @@ class PeopleScreenTest {
         .assertIsDisplayed()
   }
 
-  private fun row(id: String, name: String, supplier: Boolean) =
+  @Test
+  fun theSignSettingFlipsAPersonRowWithoutARestart() {
+    val sami = row("1", "سامي", supplier = false, net = Cents(12_500))
+    var sign by mutableStateOf(SignChoice.DEFAULT)
+    compose.setContent {
+      SadadTheme {
+        CompositionLocalProvider(LocalSignChoice provides sign) {
+          PeopleContent(PeopleState(loaded = true, rows = listOf(sami)))
+        }
+      }
+    }
+    compose.onNodeWithContentDescription("−125 شيكل").assertIsDisplayed()
+    compose.runOnUiThread { sign = SignChoice.FLIPPED }
+    compose.waitUntil(5_000) {
+      compose.onAllNodesWithContentDescription("+125 شيكل").fetchSemanticsNodes().isNotEmpty()
+    }
+    compose.onNodeWithContentDescription("+125 شيكل").assertIsDisplayed()
+  }
+
+  private fun row(
+      id: String,
+      name: String,
+      supplier: Boolean,
+      net: Cents = Cents.ZERO,
+  ) =
       PeopleRow(
           id = id,
           name = name,
           phone = "",
           supplier = supplier,
-          net = Cents(0),
+          net = net,
           lastActiveAt = Instant.EPOCH,
           activity = "أمس",
           lateDays = null,

@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="contacts_balance">الدين الحالي  %1$s</string>
+    <string name="contacts_balance_label">الرصيد</string>
     <string name="contacts_note">ملاحظات: %1$s</string>
     <string name="contacts_record_debt">دين جديد</string>
     <string name="contacts_record_payment">استلام دفعة</string>

@@ -76,8 +76,8 @@ class ContactDetailScreenTest {
       val model = model(fixture, person.entityId)
       compose.setContent { SadadTheme { ContactDetailScreen(model, {}, {}, {}, {}) } }
       compose.waitUntil(10_000) { model.state.value.movements.size == 1 }
-      compose.onNodeWithTag(HERO_LABEL_TAG).assertTextEquals("عليه")
-      compose.onNodeWithTag(HERO_FIGURE_TAG).assertTextEquals(formatShekels(Cents(7_000)))
+      compose.onNodeWithTag(HERO_LABEL_TAG).assertTextEquals("الرصيد")
+      compose.onNodeWithTag(HERO_FIGURE_TAG).assertTextEquals("₪ −70")
     }
   }
 
@@ -196,7 +196,7 @@ class ContactDetailScreenTest {
           compose.onNodeWithText("حذف الدين").performClick()
           compose.waitUntil(5_000) { model.state.value.deleting?.id == mistake.entityId }
           compose
-              .onNodeWithText("الرصيد المتوقع بعد الحذف: عليه 70 شيكل", substring = true)
+              .onNodeWithText("الرصيد المتوقع بعد الحذف: −70 شيكل", substring = true)
               .assertIsDisplayed()
         }
   }

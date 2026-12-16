@@ -64,7 +64,7 @@ class QuickAddPickerRowTest {
       compose.onNodeWithText("سامي").assertIsDisplayed()
       compose.onNodeWithText("…456").assertIsDisplayed()
       compose.onNodeWithText("سا").assertDoesNotExist()
-      compose.onNodeWithContentDescription("عليه 125 شيكل").assertIsDisplayed()
+      compose.onNodeWithContentDescription("−125 شيكل").assertIsDisplayed()
     }
   }
 }
