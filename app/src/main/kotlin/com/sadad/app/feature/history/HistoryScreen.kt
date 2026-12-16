@@ -40,6 +40,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -287,6 +288,7 @@ private fun HistoryFilters(
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier =
             Modifier.testTag(HistoryTags.PERIOD)
+                .clip(RoundedCornerShape(8.dp))
                 .clickable(role = Role.Button) { sheet = true }
                 .padding(horizontal = 4.dp, vertical = 4.dp),
     )
