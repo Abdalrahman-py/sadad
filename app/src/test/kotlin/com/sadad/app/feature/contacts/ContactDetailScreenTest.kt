@@ -15,6 +15,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -422,7 +423,13 @@ class ContactDetailScreenTest {
         }
       }
       compose.waitUntil(10_000) { model.state.value.movements.size == 2 }
+      compose
+          .onNodeWithTag(ContactsTag.MOVEMENTS)
+          .performScrollToNode(hasContentDescription("دين −"))
       compose.onNodeWithContentDescription("دين −").assertIsDisplayed()
+      compose
+          .onNodeWithTag(ContactsTag.MOVEMENTS)
+          .performScrollToNode(hasContentDescription("دفعة +"))
       compose.onNodeWithContentDescription("دفعة +").assertIsDisplayed()
       // No type word is drawn and no middle dot joins the row's text.
       compose
@@ -440,7 +447,13 @@ class ContactDetailScreenTest {
       compose.waitUntil(5_000) {
         compose.onAllNodesWithContentDescription("دين +").fetchSemanticsNodes().isNotEmpty()
       }
+      compose
+          .onNodeWithTag(ContactsTag.MOVEMENTS)
+          .performScrollToNode(hasContentDescription("دين +"))
       compose.onNodeWithContentDescription("دين +").assertIsDisplayed()
+      compose
+          .onNodeWithTag(ContactsTag.MOVEMENTS)
+          .performScrollToNode(hasContentDescription("دفعة −"))
       compose.onNodeWithContentDescription("دفعة −").assertIsDisplayed()
     }
   }
@@ -462,7 +475,13 @@ class ContactDetailScreenTest {
       compose.setContent { SadadTheme { ContactDetailScreen(model, {}, {}, {}, {}) } }
       compose.waitUntil(10_000) { model.state.value.movements.size == 2 }
       // A supplier's Debt is + and a payment to them is −; the kind is spoken, never drawn.
+      compose
+          .onNodeWithTag(ContactsTag.MOVEMENTS)
+          .performScrollToNode(hasContentDescription("دين +"))
       compose.onNodeWithContentDescription("دين +").assertIsDisplayed()
+      compose
+          .onNodeWithTag(ContactsTag.MOVEMENTS)
+          .performScrollToNode(hasContentDescription("دفعة −"))
       compose.onNodeWithContentDescription("دفعة −").assertIsDisplayed()
       for (word in listOf("دفع للمورد", "بضاعة بالدين", "دين", "دفعة")) {
         compose
