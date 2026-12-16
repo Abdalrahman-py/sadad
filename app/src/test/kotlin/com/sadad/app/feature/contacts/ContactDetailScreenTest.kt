@@ -5,11 +5,11 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
@@ -19,6 +19,7 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -38,6 +39,8 @@ import com.sadad.app.ui.UiTestApplication
 import com.sadad.app.ui.WithAppSnackbar
 import com.sadad.app.ui.components.HERO_FIGURE_TAG
 import com.sadad.app.ui.components.HERO_LABEL_TAG
+import com.sadad.app.ui.components.LocalSignChoice
+import com.sadad.app.ui.components.SignChoice
 import com.sadad.app.ui.components.WithTopBarActions
 import com.sadad.app.ui.components.formatShekels
 import com.sadad.app.ui.theme.SadadTheme
@@ -388,7 +391,7 @@ class ContactDetailScreenTest {
               }
       compose.setContent { SadadTheme { ContactDetailScreen(model, {}, {}, {}, {}) } }
       compose.waitUntil(10000) { model.state.value.loaded && model.state.value.movements.size == 3 }
-      timelineRow("دفعة · نقدي").assertIsDisplayed()
+      timelineRow("نقدي").assertIsDisplayed()
       compose.onNodeWithTag(ContactsTag.MOVEMENTS).performScrollToNode(hasText("₪ 150"))
       compose
           .onNode(hasText("₪ 150") and hasAnyAncestor(hasTestTag(ContactsTag.MOVEMENTS)))
@@ -398,7 +401,52 @@ class ContactDetailScreenTest {
   }
 
   @Test
-  fun payableHistoryLabelsTheDebtAndPaymentAsMoneyWeOweAndPayOut() {
+  fun movementRowsOnAContactPageSpeakTheKindAndSignInBothSettings() {
+    val person = contact("سامي", contactId(1), minute = 0)
+    val owed = debt(person.entityId, 5_000, minute = 1)
+    val paid = payment(owed.entityId, 2_000, minute = 2)
+    val fixture = runBlocking {
+      TestGraph.signedIn().also { it.seedCommands(listOf(person, owed, paid)) }
+    }
+    fixture.use {
+      val model =
+          ContactDetailViewModel(fixture.graph.contactDetailSource(), person.entityId, context)
+              .also { fixture.closeWithStore(it.viewModelScope) }
+      var sign by mutableStateOf(SignChoice.DEFAULT)
+      compose.setContent {
+        CompositionLocalProvider(
+            LocalLayoutDirection provides LayoutDirection.Rtl,
+            LocalSignChoice provides sign,
+        ) {
+          SadadTheme { ContactDetailScreen(model, {}, {}, {}, {}) }
+        }
+      }
+      compose.waitUntil(10_000) { model.state.value.movements.size == 2 }
+      compose.onNodeWithContentDescription("دين −").assertIsDisplayed()
+      compose.onNodeWithContentDescription("دفعة +").assertIsDisplayed()
+      // No type word is drawn and no middle dot joins the row's text.
+      compose
+          .onAllNodes(hasText("دين") and hasAnyAncestor(hasTestTag(ContactsTag.MOVEMENTS)))
+          .assertCountEquals(0)
+      compose
+          .onAllNodes(hasText("دفعة") and hasAnyAncestor(hasTestTag(ContactsTag.MOVEMENTS)))
+          .assertCountEquals(0)
+      compose
+          .onAllNodes(
+              hasText("·", substring = true) and hasAnyAncestor(hasTestTag(ContactsTag.MOVEMENTS))
+          )
+          .assertCountEquals(0)
+      compose.runOnUiThread { sign = SignChoice.FLIPPED }
+      compose.waitUntil(5_000) {
+        compose.onAllNodesWithContentDescription("دين +").fetchSemanticsNodes().isNotEmpty()
+      }
+      compose.onNodeWithContentDescription("دين +").assertIsDisplayed()
+      compose.onNodeWithContentDescription("دفعة −").assertIsDisplayed()
+    }
+  }
+
+  @Test
+  fun payableRowsCarryTheSupplierSignAndSpeakTheirKind() {
     val person = contact("مورد", contactId(1))
     val owing = debt(person.entityId, 2000, direction = Direction.PAYABLE, minute = 1)
     val paid = payment(owing.entityId, 1000, minute = 2)
@@ -413,18 +461,14 @@ class ContactDetailScreenTest {
               }
       compose.setContent { SadadTheme { ContactDetailScreen(model, {}, {}, {}, {}) } }
       compose.waitUntil(10_000) { model.state.value.movements.size == 2 }
-      timelineRow("دفع للمورد").assertIsDisplayed()
-      timelineRow("بضاعة بالدين").assertIsDisplayed()
-      // The row's own label, not any text in it: «عكس الدفعة» is an action on the row, not a label.
-      compose
-          .onAllNodes(
-              SemanticsMatcher("a label that starts with «دفعة»") { node ->
-                node.config.getOrNull(SemanticsProperties.Text)?.any {
-                  it.text.startsWith("دفعة")
-                } == true
-              } and hasAnyAncestor(hasTestTag(ContactsTag.MOVEMENTS))
-          )
-          .assertCountEquals(0)
+      // A supplier's Debt is + and a payment to them is −; the kind is spoken, never drawn.
+      compose.onNodeWithContentDescription("دين +").assertIsDisplayed()
+      compose.onNodeWithContentDescription("دفعة −").assertIsDisplayed()
+      for (word in listOf("دفع للمورد", "بضاعة بالدين", "دين", "دفعة")) {
+        compose
+            .onAllNodes(hasText(word) and hasAnyAncestor(hasTestTag(ContactsTag.MOVEMENTS)))
+            .assertCountEquals(0)
+      }
     }
   }
 
