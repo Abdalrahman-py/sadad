@@ -178,6 +178,15 @@ open class ScreenshotTest {
   }
 
   @Test
+  fun bottomBar() = both { dark ->
+    seeded()
+    app(Home, dark)
+    shot("57-bottom-bar-home", dark)
+    tab(ScreenTag.NAV_PEOPLE)
+    shot("58-bottom-bar-people", dark)
+  }
+
+  @Test
   fun contactPage() = both { dark ->
     val people = seeded()
     app(ContactDetail(people.first()), dark)
