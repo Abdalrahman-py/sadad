@@ -6,6 +6,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
@@ -21,6 +24,9 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import androidx.navigation.compose.NavHost
@@ -48,6 +54,7 @@ import com.sadad.ledger.Cents
 import java.time.Instant
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -167,8 +174,8 @@ class PeopleScreenTest {
   }
 
   @Test
-  fun aRowSaysTheNameThePhoneTailAndTheBalance() {
-    val phone = "05****3456"
+  fun aRowSaysTheNameThePhoneAndTheBalance() {
+    val phone = "0599123456"
     val person = contact("سامي", contactId(1), phone = phone)
     val fixture = runBlocking {
       TestGraph.signedIn().also {
@@ -184,13 +191,46 @@ class PeopleScreenTest {
       compose.waitUntil(10_000) { model.state.value.loaded && model.state.value.rows.size == 1 }
 
       compose.onNodeWithText("سامي").assertIsDisplayed()
-      // The shared person row shows the phone tail, never the full phone or initials.
-      compose.onNodeWithText("…456").assertIsDisplayed()
-      compose.onNodeWithText(phone).assertDoesNotExist()
+      // The shared person row shows the whole phone number, never a tail with «…» or initials.
+      compose.onNodeWithText(phone).assertIsDisplayed()
+      compose.onAllNodesWithText("…", substring = true).assertCountEquals(0)
       compose.onNodeWithText("س").assertDoesNotExist()
       // The balance speaks its sign and figure, so the row reads «−125 شيكل» aloud.
       compose.onNodeWithContentDescription("−125 شيكل").assertIsDisplayed()
     }
+  }
+
+  @Test fun aTenDigitPhoneIsFullyReadableAtNormalFont() = phoneIsFullyReadable(1.0f)
+
+  @Test fun aTenDigitPhoneIsFullyReadableAtLargeFont() = phoneIsFullyReadable(1.3f)
+
+  private fun phoneIsFullyReadable(fontScale: Float) {
+    val phone = "0599123456"
+    val person = row("1", "عبد الرحمن محمد الصالح", supplier = false).copy(phone = phone)
+    compose.setContent {
+      val base = LocalDensity.current
+      CompositionLocalProvider(
+          LocalDensity provides Density(base.density, fontScale),
+          LocalLayoutDirection provides LayoutDirection.Rtl,
+      ) {
+        SadadTheme { PeopleContent(PeopleState(loaded = true, rows = listOf(person))) }
+      }
+    }
+    compose.onNodeWithText(phone).assertIsDisplayed()
+    compose.onAllNodesWithText("…", substring = true).assertCountEquals(0)
+    val layouts = mutableListOf<TextLayoutResult>()
+    compose
+        .onNodeWithText(phone)
+        .fetchSemanticsNode()
+        .config[SemanticsActions.GetTextLayoutResult]
+        .action
+        ?.invoke(layouts)
+    val result = layouts.single()
+    assertFalse("the phone must not overflow", result.hasVisualOverflow)
+    assertFalse(
+        "the phone must not be ellipsized",
+        result.isLineEllipsized(result.lineCount - 1),
+    )
   }
 
   @Test
@@ -267,11 +307,12 @@ class PeopleScreenTest {
       name: String,
       supplier: Boolean,
       net: Cents = Cents.ZERO,
+      phone: String = "",
   ) =
       PeopleRow(
           id = id,
           name = name,
-          phone = "",
+          phone = phone,
           supplier = supplier,
           net = net,
           lastActiveAt = Instant.EPOCH,

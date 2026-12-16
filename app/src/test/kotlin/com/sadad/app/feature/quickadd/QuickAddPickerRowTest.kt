@@ -62,7 +62,10 @@ class QuickAddPickerRowTest {
 
       compose.onNodeWithTag(QuickAddTags.person(person.id)).assertIsDisplayed()
       compose.onNodeWithText("سامي").assertIsDisplayed()
-      compose.onNodeWithText("…456").assertIsDisplayed()
+      compose.onNodeWithText("0599123456").assertIsDisplayed()
+      compose.onNodeWithText("…456").assertDoesNotExist()
+      compose.onNodeWithText("الأحدث والأكثر تعاملًا").assertDoesNotExist()
+      compose.onNodeWithText("اختر من جهات الاتصال").assertDoesNotExist()
       compose.onNodeWithText("سا").assertDoesNotExist()
       compose.onNodeWithContentDescription("−125 شيكل").assertIsDisplayed()
     }

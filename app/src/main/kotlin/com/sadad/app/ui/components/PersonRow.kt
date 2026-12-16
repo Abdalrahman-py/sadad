@@ -22,12 +22,6 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import com.sadad.app.R
 
-/** The phone's last three digits after «…»; empty when the person has no number. */
-fun phoneTailText(phone: String): String {
-  val tail = phone.filter(Char::isDigit).takeLast(3)
-  return if (tail.isEmpty()) "" else "…$tail"
-}
-
 /** The solid person icon, decorative: the name beside it says who the row is. */
 @Composable
 fun PersonIcon(modifier: Modifier = Modifier) {
@@ -56,9 +50,9 @@ fun PersonAvatar(supplier: Boolean = false, modifier: Modifier = Modifier) {
 }
 
 /**
- * One person in the connected Material 3 Expressive list style: the solid person icon, the name,
- * the phone tail and the balance word. People and Quick Add's picker both draw this row, so they
- * never drift apart.
+ * One person in the connected Material 3 Expressive list style: the solid person icon, the name at
+ * title size (wrapping to two lines before it is cut), the whole phone number and the balance word.
+ * People and Quick Add's picker both draw this row, so they never drift apart.
  */
 @Composable
 fun PersonRow(
@@ -72,13 +66,16 @@ fun PersonRow(
     syncFailed: Boolean = false,
     onClick: (() -> Unit)? = null,
 ) {
-  val supporting = remember(phone) { phoneTailText(phone) }.ifEmpty { null }
+  val supporting = remember(phone) { phone.trim() }.ifEmpty { null }
   SegmentedRow(
       index = index,
       count = count,
       headline = name,
+      headlineStyle = MaterialTheme.typography.titleMedium,
+      headlineMaxLines = 2,
       leading = { PersonIcon() },
       supporting = supporting,
+      supportingStyle = MaterialTheme.typography.bodyLarge,
       trailing = {
         Column(
             horizontalAlignment = Alignment.End,

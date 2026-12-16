@@ -37,10 +37,8 @@
     <string name="quickadd_picker_title">تسجيل لمن؟</string>
     <string name="quickadd_search_hint">مثال: مريم حسن</string>
     <string name="quickadd_clear_search">مسح البحث</string>
-    <string name="quickadd_recent">الأحدث والأكثر تعاملًا</string>
     <string name="quickadd_supplier_badge">مورد</string>
     <string name="quickadd_new_result">إضافة «%1$s» كشخص جديد</string>
-    <string name="quickadd_result">نتيجة</string>
     <string name="quickadd_no_results">لا يوجد شخص بهذا الاسم أو الرقم. البحث يتجاهل الفرق بين أ وا وإ، وة وه، وى وي.</string>
     <string name="quickadd_blocked_title">لا يمكن الحفظ الآن</string>
     <string name="quickadd_blocked_body">هذا الجهاز غير معتمد للتسجيل. راجع صاحب المتجر.</string>
@@ -92,7 +90,6 @@
 
     <!-- The undo snackbar after a save; its text is the save sentence. -->
     <string name="quickadd_undo">تراجع</string>
-    <string name="quickadd_contacts_section">اختر من جهات الاتصال</string>
     <string name="quickadd_new_person_title">شخص جديد</string>
     <string name="quickadd_new_person_continue">متابعة</string>
     <string name="quickadd_open_record">فتح سجل الشخص</string>

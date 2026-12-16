@@ -308,8 +308,6 @@ private fun PickerStep(state: QuickAddState, model: QuickAddViewModel) {
         onQuery = model::onQueryChange,
         onClear = model::clearQuery,
     )
-    // A new person is someone to record a debt for; the payment flow has nobody new to pay.
-    if (!state.payment) FromContactsRow(model)
     if (state.blocked) BlockedCard()
     state.error?.let {
       Text(
@@ -318,12 +316,6 @@ private fun PickerStep(state: QuickAddState, model: QuickAddViewModel) {
           modifier = Modifier.testTag(QuickAddTags.ERROR),
       )
     }
-
-    Text(
-        text = listLabelText(state),
-        color = scheme.onSurfaceVariant,
-        style = MaterialTheme.typography.bodySmall,
-    )
 
     LazyColumn(
         Modifier.fillMaxWidth().weight(1f).testTag(QuickAddTags.PEOPLE),
@@ -1091,11 +1083,6 @@ private fun SaveButton(text: String, payment: Boolean, enabled: Boolean, onClick
 /* --------------------------------------------------------- small parts */
 
 /* --------------------------------------------------------------- text */
-
-@Composable
-private fun listLabelText(state: QuickAddState): String =
-    if (state.query.isBlank()) stringResource(R.string.quickadd_recent)
-    else "${state.people.size} " + stringResource(R.string.quickadd_result)
 
 @Composable
 private fun methodLabel(method: PaymentMethod): String =
