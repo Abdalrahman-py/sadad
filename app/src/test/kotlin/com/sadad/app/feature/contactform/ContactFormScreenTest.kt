@@ -1,6 +1,8 @@
 package com.sadad.app.feature.contactform
 
 import android.content.Context
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
@@ -12,6 +14,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.lifecycle.SavedStateHandle
 import androidx.test.core.app.ApplicationProvider
 import com.sadad.app.R
@@ -141,7 +144,11 @@ class ContactFormScreenTest {
     val fixture = runBlocking { TestGraph.signedIn() }
     fixture.use {
       val model = fixture.model()
-      compose.setContent { SadadTheme { ContactFormScreen(model) } }
+      compose.setContent {
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+          SadadTheme { ContactFormScreen(model) }
+        }
+      }
       compose.waitForIdle()
       compose
           .onNodeWithText(context.getString(R.string.contactform_pick_contacts))

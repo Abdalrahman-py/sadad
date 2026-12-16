@@ -27,6 +27,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -226,6 +227,7 @@ private fun SupplierSwitch(state: ContactFormState, onKindChange: (ContactKind) 
   Row(
       Modifier.fillMaxWidth()
           .heightIn(min = 48.dp)
+          .clip(RoundedCornerShape(12.dp))
           .toggleable(
               value = supplier,
               enabled = !state.busy,
