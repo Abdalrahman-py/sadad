@@ -31,13 +31,11 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedCard
-import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -78,12 +76,10 @@ import com.sadad.app.requireGraph
 import com.sadad.app.ui.LocalAppSnackbar
 import com.sadad.app.ui.ShowSnackbar
 import com.sadad.app.ui.TopBarActions
-import com.sadad.app.ui.components.BalanceTone
 import com.sadad.app.ui.components.ConfirmDialog
 import com.sadad.app.ui.components.EmptyState
 import com.sadad.app.ui.components.HeroBox
-import com.sadad.app.ui.components.MoneyText
-import com.sadad.app.ui.components.PendingBadge
+import com.sadad.app.ui.components.MovementRow
 import com.sadad.app.ui.components.SadadButton
 import com.sadad.app.ui.components.SadadButtonStyle
 import com.sadad.app.ui.components.SegmentedGap
@@ -91,13 +87,11 @@ import com.sadad.app.ui.components.StickyActions
 import com.sadad.app.ui.components.balanceSign
 import com.sadad.app.ui.components.currentSignChoice
 import com.sadad.app.ui.components.formatCents
-import com.sadad.app.ui.components.formatDate
 import com.sadad.app.ui.components.formatShekels
+import com.sadad.app.ui.components.formatTime
 import com.sadad.app.ui.components.nameInitials
-import com.sadad.app.ui.components.segmentShape
 import com.sadad.app.ui.components.toneColor
 import com.sadad.ledger.Cents
-import com.sadad.ledger.Direction
 import com.sadad.ledger.PaymentMethod
 import java.time.YearMonth
 import kotlinx.coroutines.launch
@@ -290,7 +284,7 @@ internal fun ContactDetailScreen(
                         LocalViewConfiguration provides movementPressConfiguration
                     ) {
                       val (index, count) = positions.getValue(row.movement.id)
-                      MovementRow(
+                      ContactMovementRow(
                           row.movement,
                           row.balanceAfter,
                           index = index,
@@ -634,11 +628,12 @@ private fun segmentPositions(rows: List<ContactTimelineRow>): Map<String, Pair<I
 }
 
 /**
- * One entry as row [index] of [count] in its month: the sign, what it was and when, its amount, and
- * the balance it left behind. A two-second hold offers the delete.
+ * One entry as row [index] of [count] in its month: the shared Movement row with the note (or the
+ * payment method) as its title, the time alone, the amount, and the balance it left behind. A
+ * two-second hold offers the delete.
  */
 @Composable
-private fun MovementRow(
+private fun ContactMovementRow(
     movement: ContactMovement,
     afterNet: Long,
     index: Int,
@@ -652,121 +647,74 @@ private fun MovementRow(
           else R.string.contacts_delete_payment_action
       )
   val scheme = MaterialTheme.colorScheme
-  val debt = movement.kind == MovementKind.DEBT
-  val title =
-      stringResource(
-          when {
-            debt && movement.direction == Direction.PAYABLE -> R.string.contacts_kind_payable
-            debt -> R.string.contacts_kind_debt
-            movement.direction == Direction.PAYABLE -> R.string.contacts_kind_outgoing_payment
-            else -> R.string.contacts_kind_payment
-          }
-      ) + (movement.method?.let { " · " + methodLabel(it) } ?: "")
-  val meta = listOf(formatDate(movement.createdAt), movement.note).filter { it.isNotBlank() }
   val afterWord = balanceSign(afterNet, currentSignChoice())
-  val shapes = ListItemDefaults.shapes(shape = segmentShape(index, count))
-  val colors = ListItemDefaults.segmentedColors(containerColor = scheme.surfaceContainerLow)
-  val leading: @Composable () -> Unit = {
-    Box(
-        Modifier.size(40.dp)
-            .background(scheme.primaryContainer, CircleShape)
-            .clearAndSetSemantics {},
-        contentAlignment = Alignment.Center,
-    ) {
-      Icon(
-          painterResource(if (debt) R.drawable.ic_sign_minus else R.drawable.ic_sign_plus),
-          null,
-          tint = scheme.onPrimaryContainer,
-          modifier = Modifier.size(24.dp),
-      )
-    }
-  }
-  val supporting: @Composable () -> Unit = {
-    Column {
-      Text(meta.joinToString(" · "), style = MaterialTheme.typography.bodyMedium)
-      movement.settled?.let { settled ->
-        Text(
-            stringResource(
-                R.string.contacts_row_settled_credit,
-                formatCents(settled),
-                formatCents(movement.credit ?: Cents.ZERO),
-            ),
-            color = scheme.tertiary,
-            style = MaterialTheme.typography.bodySmall,
-        )
-      }
-      movement.offsetted?.let { used ->
-        Text(
-            stringResource(R.string.contacts_row_offset, formatCents(used)),
-            color = scheme.tertiary,
-            style = MaterialTheme.typography.bodySmall,
-        )
-      }
-      when {
-        movement.deletePending ->
+  val title = movement.note.ifBlank { movement.method?.let { methodLabel(it) }.orEmpty() }
+  MovementRow(
+      name = title,
+      kind = movement.kind,
+      direction = movement.direction,
+      amount = movement.amount,
+      time = formatTime(movement.createdAt),
+      index = index,
+      count = count,
+      pending = movement.pending,
+      supportingExtra = {
+        Column {
+          movement.settled?.let { settled ->
             Text(
-                stringResource(R.string.contacts_delete_entry_pending),
+                stringResource(
+                    R.string.contacts_row_settled_credit,
+                    formatCents(settled),
+                    formatCents(movement.credit ?: Cents.ZERO),
+                ),
+                color = scheme.tertiary,
                 style = MaterialTheme.typography.bodySmall,
             )
-        movement.canDelete && showDelete ->
-            TextButton(
-                onClick = {
-                  showDelete = false
-                  onDelete()
-                },
-                colors = ButtonDefaults.textButtonColors(contentColor = scheme.error),
-            ) {
-              Text(deleteLabel)
+          }
+          movement.offsetted?.let { used ->
+            Text(
+                stringResource(R.string.contacts_row_offset, formatCents(used)),
+                color = scheme.tertiary,
+                style = MaterialTheme.typography.bodySmall,
+            )
+          }
+          when {
+            movement.deletePending ->
+                Text(
+                    stringResource(R.string.contacts_delete_entry_pending),
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            movement.canDelete && showDelete ->
+                TextButton(
+                    onClick = {
+                      showDelete = false
+                      onDelete()
+                    },
+                    colors = ButtonDefaults.textButtonColors(contentColor = scheme.error),
+                ) {
+                  Text(deleteLabel)
+                }
+            movement.blockedReason != null ->
+                Text(movement.blockedReason, style = MaterialTheme.typography.bodySmall)
+          }
+        }
+      },
+      trailingBelow =
+          if (movement.pending) null
+          else {
+            {
+              Text(
+                  afterWord.amount ?: afterWord.word,
+                  color = toneColor(afterWord.tone),
+                  style = MaterialTheme.typography.bodySmall,
+                  modifier = Modifier.semantics { contentDescription = afterWord.spoken },
+              )
             }
-        movement.blockedReason != null ->
-            Text(movement.blockedReason, style = MaterialTheme.typography.bodySmall)
-      }
-    }
-  }
-  val trailing: @Composable () -> Unit = {
-    Column(horizontalAlignment = Alignment.End) {
-      MoneyText(
-          movement.amount,
-          style = MaterialTheme.typography.titleMedium,
-          color = toneColor(if (debt) BalanceTone.OWES else BalanceTone.CREDIT),
-      )
-      if (movement.pending) {
-        PendingBadge()
-      } else {
-        Text(
-            afterWord.amount ?: afterWord.word,
-            color = toneColor(afterWord.tone),
-            style = MaterialTheme.typography.bodySmall,
-            modifier = Modifier.semantics { contentDescription = afterWord.spoken },
-        )
-      }
-    }
-  }
-  val headline: @Composable () -> Unit = {
-    Text(title, style = MaterialTheme.typography.bodyLarge)
-  }
-  if (movement.canDelete) {
-    SegmentedListItem(
-        onClick = { showDelete = false },
-        shapes = shapes,
-        leadingContent = leading,
-        trailingContent = trailing,
-        supportingContent = supporting,
-        onLongClick = { showDelete = true },
-        onLongClickLabel = deleteLabel,
-        colors = colors,
-        content = headline,
-    )
-  } else {
-    SegmentedListItem(
-        shapes = shapes,
-        leadingContent = leading,
-        trailingContent = trailing,
-        supportingContent = supporting,
-        colors = colors,
-        content = headline,
-    )
-  }
+          },
+      onClick = if (movement.canDelete) ({ showDelete = false }) else null,
+      onLongClick = if (movement.canDelete) ({ showDelete = true }) else null,
+      onLongClickLabel = deleteLabel.takeIf { movement.canDelete },
+  )
 }
 
 /**

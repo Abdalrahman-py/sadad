@@ -198,6 +198,24 @@ open class ScreenshotTest {
   }
 
   @Test
+  fun statementMovementRows() = both { dark ->
+    seeded()
+    app(Home, dark)
+    tab(ScreenTag.NAV_ACTIVITY)
+    shot("59-statement-rows", dark)
+  }
+
+  @Test
+  fun contactMovementRows() = both { dark ->
+    val people = seeded()
+    app(ContactDetail(people.first()), dark)
+    scrollDown()
+    scrollDown()
+    shot("60-contact-rows", dark)
+    check(people.isNotEmpty())
+  }
+
+  @Test
   fun addPerson() = both { dark ->
     seeded()
     app(ContactForm(), dark)

@@ -34,7 +34,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.AbsoluteAlignment
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -55,23 +54,18 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.sadad.app.R
-import com.sadad.app.export.MovementKind
 import com.sadad.app.export.StatementFormat
 import com.sadad.app.feature.lock.AppLock
 import com.sadad.app.requireGraph
 import com.sadad.app.ui.ShowSnackbar
-import com.sadad.app.ui.components.BalanceTone
 import com.sadad.app.ui.components.EmptyState
-import com.sadad.app.ui.components.MoneyText
-import com.sadad.app.ui.components.PendingBadge
+import com.sadad.app.ui.components.MovementRow
 import com.sadad.app.ui.components.SadadButton
 import com.sadad.app.ui.components.SadadButtonStyle
 import com.sadad.app.ui.components.SegmentedGap
-import com.sadad.app.ui.components.SegmentedRow
 import com.sadad.app.ui.components.formatDate
+import com.sadad.app.ui.components.formatTime
 import com.sadad.app.ui.components.sadadPageBackground
-import com.sadad.app.ui.components.toneColor
-import com.sadad.ledger.Direction
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -202,7 +196,7 @@ fun HistoryContent(
             )
           }
           itemsIndexed(rows, key = { _, it -> "${it.kind}:${it.id}" }) { index, movement ->
-            MovementRow(movement, index, rows.size, onOpenContact)
+            HistoryMovementRow(movement, index, rows.size, onOpenContact)
           }
         }
       }
@@ -332,50 +326,23 @@ private fun HistoryFilters(
 }
 
 @Composable
-private fun MovementRow(
+private fun HistoryMovementRow(
     movement: HistoryMovement,
     index: Int,
     count: Int,
     onOpen: (String) -> Unit,
 ) {
-  val debt = movement.kind == MovementKind.DEBT
-  val tone = if (debt) BalanceTone.OWES else BalanceTone.CREDIT
-  val label =
-      when {
-        debt && movement.direction == Direction.PAYABLE -> R.string.contacts_kind_payable
-        debt -> R.string.contacts_kind_debt
-        movement.direction == Direction.PAYABLE -> R.string.contacts_kind_outgoing_payment
-        else -> R.string.contacts_kind_payment
-      }
   val open = stringResource(R.string.history_person_open, movement.name)
-  SegmentedRow(
+  MovementRow(
+      name = movement.name,
+      kind = movement.kind,
+      direction = movement.direction,
+      amount = movement.amount,
+      // The day is the group's header; the row says only the time.
+      time = formatTime(movement.createdAt),
       index = index,
       count = count,
-      headline = movement.name,
-      // The day is the group's header; the row says the kind and the time.
-      supporting =
-          stringResource(label) +
-              " · " +
-              TIME_FORMAT.withZone(ZoneId.systemDefault()).format(movement.createdAt),
-      leading = {
-        Icon(
-            painterResource(if (debt) R.drawable.ic_sign_minus else R.drawable.ic_sign_plus),
-            contentDescription = null,
-        )
-      },
-      trailing = {
-        Column(
-            horizontalAlignment = Alignment.End,
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-          MoneyText(
-              movement.amount,
-              color = toneColor(tone),
-              style = MaterialTheme.typography.titleMedium,
-          )
-          if (movement.pending) PendingBadge()
-        }
-      },
+      pending = movement.pending,
       onClick = { onOpen(movement.contactId) },
       modifier =
           Modifier.fillMaxWidth().testTag("history:movement:${movement.id}").semantics {
@@ -394,8 +361,6 @@ internal fun movementDays(
 ): Map<LocalDate, List<HistoryMovement>> = movements.groupBy {
   it.createdAt.atZone(zone).toLocalDate()
 }
-
-private val TIME_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm", Locale.US)
 
 /** Export as the screen's M3 extended FAB; it shrinks to its icon once the list scrolls. */
 @Composable
