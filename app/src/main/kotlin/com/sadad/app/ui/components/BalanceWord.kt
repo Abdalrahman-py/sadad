@@ -50,11 +50,30 @@ fun balanceWord(netCents: Long): BalanceWordText {
 }
 
 /**
+ * The balance as a [sign][SignChoice] amount: [netCents] `> 0` means the person owes the store, so
+ * x (what the store owes them) is `-netCents`. The [tone] keeps today's colour roles: owed to the
+ * store is [BalanceTone.OWES] (red), owed by the store is [BalanceTone.CREDIT] (teal), zero is
+ * [BalanceTone.SETTLED] «مسدد». Colour never follows [sign].
+ */
+fun balanceSign(netCents: Long, sign: SignChoice): BalanceWordText {
+  if (netCents == 0L) return BalanceWordText("مسدد", BalanceTone.SETTLED, null, "مسدد")
+  val x = Cents(-netCents)
+  val amount = formatSignedAmount(x, sign)
+  val signChar = signOf(x, sign)
+  return BalanceWordText(
+      word = amount,
+      tone = if (netCents > 0) BalanceTone.OWES else BalanceTone.CREDIT,
+      amount = amount,
+      spoken = "$signChar${spokenAmount(Cents(Math.abs(netCents)))} شيكل",
+  )
+}
+
+/**
  * The amount in its tone's colour; the row's [EntrySign] carries the ±. TalkBack hears the word.
  */
 @Composable
 fun BalanceWord(netCents: Long, modifier: Modifier = Modifier) {
-  BalanceWord(balanceWord(netCents), modifier)
+  BalanceWord(balanceSign(netCents, currentSignChoice()), modifier)
 }
 
 /** Ready-made [text]: the row already formatted its amount once, so nothing is formatted here. */

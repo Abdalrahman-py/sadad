@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import com.sadad.app.feature.history.Period
 import com.sadad.app.feature.history.PeriodPreset
 import com.sadad.app.feature.history.periodOf
+import com.sadad.app.ui.components.SignChoice
 import java.io.File
 import java.time.LocalDate
 import kotlinx.coroutines.CoroutineScope
@@ -59,8 +60,17 @@ class ThemePreference private constructor(private val store: DataStore<Preferenc
 
   val exportPeriod: Flow<ExportPeriod> = store.data.map { decode(it[EXPORT_PERIOD]) }
 
+  val sign: Flow<SignChoice> =
+      store.data.map { saved ->
+        SignChoice.entries.firstOrNull { it.key == saved[SIGN] } ?: SignChoice.DEFAULT
+      }
+
   suspend fun setTheme(choice: ThemeChoice) {
     store.edit { it[THEME] = choice.key }
+  }
+
+  suspend fun setSign(choice: SignChoice) {
+    store.edit { it[SIGN] = choice.key }
   }
 
   suspend fun setExportPeriod(value: ExportPeriod) {
@@ -71,6 +81,7 @@ class ThemePreference private constructor(private val store: DataStore<Preferenc
     const val FILE_NAME = "settings.preferences_pb"
 
     private val THEME = stringPreferencesKey("theme")
+    private val SIGN = stringPreferencesKey("sign")
     private val EXPORT_PERIOD = stringPreferencesKey("export_period")
     private val DEFAULT_PERIOD = ExportPeriod.Preset(PeriodPreset.MONTH)
 

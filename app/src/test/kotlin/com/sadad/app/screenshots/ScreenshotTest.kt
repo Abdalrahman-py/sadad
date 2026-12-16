@@ -10,6 +10,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
@@ -18,6 +19,8 @@ import com.sadad.app.AppGraph
 import com.sadad.app.R
 import com.sadad.app.SadadApplication
 import com.sadad.app.feature.quickadd.QuickAddTags
+import com.sadad.app.feature.settings.SettingsTags
+import com.sadad.app.feature.settings.ThemePreference
 import com.sadad.app.testing.STORE_A
 import com.sadad.app.testing.TestGraph
 import com.sadad.app.testing.seedContactPayment
@@ -34,6 +37,7 @@ import com.sadad.app.ui.SadadApp
 import com.sadad.app.ui.ScreenTag
 import com.sadad.app.ui.Store
 import com.sadad.app.ui.Trash
+import com.sadad.app.ui.components.SignChoice
 import com.sadad.ledger.Cents
 import com.sadad.ledger.ContactKind
 import java.io.File
@@ -149,6 +153,29 @@ open class ScreenshotTest {
     shot("26-settings-bottom", dark)
     tab(ScreenTag.NAV_RECORD)
     shot("27-record-pick-person", dark)
+    check(people.isNotEmpty())
+  }
+
+  @Test
+  fun signSetting() = both { dark ->
+    val people = seeded()
+    runBlocking {
+      ThemePreference.get(ApplicationProvider.getApplicationContext<SadadApplication>())
+          .setSign(SignChoice.DEFAULT)
+    }
+    app(Store, dark)
+    compose.onNode(hasTestTag(SettingsTags.LIST)).performScrollToNode(hasTestTag(SettingsTags.SIGN))
+    settle()
+    shot("54-settings-sign", dark)
+    compose.onNode(hasTestTag(SettingsTags.SIGN_FLIPPED)).performClick()
+    settle()
+    shot("55-settings-sign-flipped", dark)
+    tab(ScreenTag.NAV_PEOPLE)
+    shot("56-people-sign-flipped", dark)
+    tab(ScreenTag.NAV_STORE)
+    compose.onNode(hasTestTag(SettingsTags.LIST)).performScrollToNode(hasTestTag(SettingsTags.SIGN))
+    compose.onNode(hasTestTag(SettingsTags.SIGN_DEFAULT)).performClick()
+    settle()
     check(people.isNotEmpty())
   }
 
