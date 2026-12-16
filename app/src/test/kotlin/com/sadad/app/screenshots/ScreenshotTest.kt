@@ -231,7 +231,7 @@ open class ScreenshotTest {
     val people = longRows()
     app(Home, dark)
     tab(ScreenTag.NAV_PEOPLE)
-    shot("57-people-long-rows", dark)
+    shot("61-people-long-rows", dark)
     tab(ScreenTag.NAV_RECORD)
     compose.waitUntil(5_000) {
       compose
@@ -240,7 +240,7 @@ open class ScreenshotTest {
           .isNotEmpty()
     }
     settle()
-    shot("58-picker-long-rows", dark)
+    shot("62-picker-long-rows", dark)
   }
 
   @Test
