@@ -226,7 +226,10 @@ class PeopleScreenTest {
         .action
         ?.invoke(layouts)
     val result = layouts.single()
-    assertFalse("the phone must not overflow", result.hasVisualOverflow)
+    assertFalse(
+        "the phone must not overflow: lines=${result.lineCount} overflowW=${result.didOverflowWidth} overflowH=${result.didOverflowHeight} size=${result.size} maxW=${result.layoutInput.constraints.maxWidth} maxH=${result.layoutInput.constraints.maxHeight}",
+        result.hasVisualOverflow,
+    )
     assertFalse(
         "the phone must not be ellipsized",
         result.isLineEllipsized(result.lineCount - 1),
