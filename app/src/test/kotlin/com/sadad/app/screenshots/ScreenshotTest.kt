@@ -211,16 +211,16 @@ open class ScreenshotTest {
     seeded()
     app(Home, dark)
     tab(ScreenTag.NAV_ACTIVITY)
-    shot("61-statement-search", dark)
+    shot("63-statement-search", dark)
     compose.onNode(hasTestTag(HistoryTags.FILTER)).performClick()
     settle()
-    shot("62-statement-filter-sheet", dark)
+    shot("64-statement-filter-sheet", dark)
     compose.onNode(hasTestTag(HistoryTags.PERIOD_WEEK)).performClick()
     settle()
     val search = compose.onNode(hasTestTag(HistoryTags.SEARCH) and hasSetTextAction())
     search.performTextInput("مريم")
     settle()
-    shot("63-statement-filtered", dark)
+    shot("65-statement-filtered", dark)
   }
 
   @Test
@@ -232,7 +232,7 @@ open class ScreenshotTest {
     settle()
     compose.onNode(hasTestTag(HistoryTags.PERIOD_MONTH)).performClick()
     settle()
-    shot("64-statement-month-totals", dark)
+    shot("66-statement-month-totals", dark)
   }
 
   @Test
