@@ -10,6 +10,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
@@ -423,25 +425,27 @@ class ContactDetailScreenTest {
         }
       }
       compose.waitUntil(10_000) { model.state.value.movements.size == 2 }
+      fun assertRowHasNoDot(description: String) {
+        val node = compose.onNodeWithContentDescription(description).fetchSemanticsNode()
+        val texts = node.config.getOrNull(SemanticsProperties.Text)?.map { it.text }.orEmpty()
+        assertTrue("row $description text $texts", texts.none { it.contains("·") })
+      }
       compose
           .onNodeWithTag(ContactsTag.MOVEMENTS)
           .performScrollToNode(hasContentDescription("دين −"))
       compose.onNodeWithContentDescription("دين −").assertIsDisplayed()
+      assertRowHasNoDot("دين −")
       compose
           .onNodeWithTag(ContactsTag.MOVEMENTS)
           .performScrollToNode(hasContentDescription("دفعة +"))
       compose.onNodeWithContentDescription("دفعة +").assertIsDisplayed()
-      // No type word is drawn and no middle dot joins the row's text.
+      assertRowHasNoDot("دفعة +")
+      // No type word is drawn in a row.
       compose
           .onAllNodes(hasText("دين") and hasAnyAncestor(hasTestTag(ContactsTag.MOVEMENTS)))
           .assertCountEquals(0)
       compose
           .onAllNodes(hasText("دفعة") and hasAnyAncestor(hasTestTag(ContactsTag.MOVEMENTS)))
-          .assertCountEquals(0)
-      compose
-          .onAllNodes(
-              hasText("·", substring = true) and hasAnyAncestor(hasTestTag(ContactsTag.MOVEMENTS))
-          )
           .assertCountEquals(0)
       compose.runOnUiThread { sign = SignChoice.FLIPPED }
       compose.waitUntil(5_000) {
