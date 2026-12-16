@@ -1,15 +1,20 @@
 package com.sadad.app.feature.history
 
+import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.ZoneId
+import java.time.temporal.TemporalAdjusters
 
 /**
  * The history's chosen period. Bounds are local-zone day starts; [PeriodBounds.to] is exclusive.
  */
 sealed interface Period {
   data class Day(val date: LocalDate) : Period
+
+  /** Seven days from [start], the week's first day (Saturday here). */
+  data class Week(val start: LocalDate) : Period
 
   data class Month(val month: YearMonth) : Period
 
@@ -23,6 +28,7 @@ sealed interface Period {
 /** The four presets the filter offers; [Period.Custom] comes from the date range picker. */
 enum class PeriodPreset {
   DAY,
+  WEEK,
   MONTH,
   YEAR,
   ALL,
@@ -40,6 +46,11 @@ fun Period.bounds(zone: ZoneId): PeriodBounds =
           PeriodBounds(
               date.atStartOfDay(zone).toInstant(),
               date.plusDays(1).atStartOfDay(zone).toInstant(),
+          )
+      is Period.Week ->
+          PeriodBounds(
+              start.atStartOfDay(zone).toInstant(),
+              start.plusDays(7).atStartOfDay(zone).toInstant(),
           )
       is Period.Month ->
           PeriodBounds(
@@ -64,6 +75,7 @@ val Period.preset: PeriodPreset?
   get() =
       when (this) {
         is Period.Day -> PeriodPreset.DAY
+        is Period.Week -> PeriodPreset.WEEK
         is Period.Month -> PeriodPreset.MONTH
         is Period.Year -> PeriodPreset.YEAR
         Period.All -> PeriodPreset.ALL
@@ -74,6 +86,8 @@ val Period.preset: PeriodPreset?
 fun periodOf(preset: PeriodPreset, today: LocalDate): Period =
     when (preset) {
       PeriodPreset.DAY -> Period.Day(today)
+      PeriodPreset.WEEK ->
+          Period.Week(today.with(TemporalAdjusters.previousOrSame(DayOfWeek.SATURDAY)))
       PeriodPreset.MONTH -> Period.Month(YearMonth.from(today))
       PeriodPreset.YEAR -> Period.Year(today.year)
       PeriodPreset.ALL -> Period.All
@@ -83,6 +97,7 @@ fun periodOf(preset: PeriodPreset, today: LocalDate): Period =
 fun Period.encoded(): String =
     when (this) {
       is Period.Day -> "day:$date"
+      is Period.Week -> "week:$start"
       is Period.Month -> "month:$month"
       is Period.Year -> "year:$year"
       is Period.Custom -> "custom:$from:$to"
@@ -95,6 +110,7 @@ fun periodOf(text: String?): Period {
   return try {
     when (parts[0]) {
       "day" -> Period.Day(LocalDate.parse(parts[1]))
+      "week" -> Period.Week(LocalDate.parse(parts[1]))
       "month" -> Period.Month(YearMonth.parse(parts[1]))
       "year" -> Period.Year(parts[1].toInt())
       "custom" -> Period.Custom(LocalDate.parse(parts[1]), LocalDate.parse(parts[2]))

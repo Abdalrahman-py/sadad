@@ -18,6 +18,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.sadad.app.AppGraph
 import com.sadad.app.R
 import com.sadad.app.SadadApplication
+import com.sadad.app.feature.history.HistoryTags
 import com.sadad.app.feature.quickadd.QuickAddTags
 import com.sadad.app.feature.settings.SettingsTags
 import com.sadad.app.feature.settings.ThemePreference
@@ -203,6 +204,35 @@ open class ScreenshotTest {
     app(Home, dark)
     tab(ScreenTag.NAV_ACTIVITY)
     shot("59-statement-rows", dark)
+  }
+
+  @Test
+  fun statementSearchAndFilter() = both { dark ->
+    seeded()
+    app(Home, dark)
+    tab(ScreenTag.NAV_ACTIVITY)
+    shot("63-statement-search", dark)
+    compose.onNode(hasTestTag(HistoryTags.FILTER)).performClick()
+    settle()
+    shot("64-statement-filter-sheet", dark)
+    compose.onNode(hasTestTag(HistoryTags.PERIOD_WEEK)).performClick()
+    settle()
+    val search = compose.onNode(hasTestTag(HistoryTags.SEARCH) and hasSetTextAction())
+    search.performTextInput("مريم")
+    settle()
+    shot("65-statement-filtered", dark)
+  }
+
+  @Test
+  fun statementMonthTotals() = both { dark ->
+    seeded()
+    app(Home, dark)
+    tab(ScreenTag.NAV_ACTIVITY)
+    compose.onNode(hasTestTag(HistoryTags.FILTER)).performClick()
+    settle()
+    compose.onNode(hasTestTag(HistoryTags.PERIOD_MONTH)).performClick()
+    settle()
+    shot("66-statement-month-totals", dark)
   }
 
   @Test

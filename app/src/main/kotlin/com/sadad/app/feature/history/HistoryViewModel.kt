@@ -11,6 +11,7 @@ import com.sadad.app.export.MovementKind
 import com.sadad.app.export.StatementExport
 import com.sadad.app.export.StatementFormat
 import com.sadad.app.export.StatementHeader
+import com.sadad.app.feature.quickadd.PersonSearch
 import com.sadad.ledger.Cents
 import com.sadad.ledger.DebtOrigin
 import com.sadad.ledger.Direction
@@ -46,9 +47,18 @@ data class HistoryMovement(
     val pending: Boolean,
 )
 
+/** A month's receivable Debts, collected Payments and what stays open, from the whole month. */
+data class MonthTotals(val debts: Cents, val collected: Cents) {
+  val net: Cents
+    get() = debts - collected
+}
+
 data class HistoryUiState(
     val period: Period = Period.All,
     val newestFirst: Boolean = true,
+    val query: String = "",
+    /** Set while the period is a month, from every movement of it, not only the searched ones. */
+    val totals: MonthTotals? = null,
     val movements: List<HistoryMovement> = emptyList(),
     val loaded: Boolean = false,
     val saved: Boolean = false,
@@ -100,6 +110,14 @@ internal fun historyMovements(
   return rows.sortedWith(if (newestFirst) order.reversed() else order)
 }
 
+internal fun monthTotals(movements: List<HistoryMovement>): MonthTotals {
+  fun sum(kind: MovementKind) =
+      movements
+          .filter { it.kind == kind && it.direction == Direction.RECEIVABLE }
+          .fold(Cents.ZERO) { total, row -> total + row.amount }
+  return MonthTotals(sum(MovementKind.DEBT), sum(MovementKind.PAYMENT))
+}
+
 /** The movement feed follows the current store; period and order survive recreation. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class HistoryViewModel(
@@ -120,6 +138,7 @@ class HistoryViewModel(
           saved.get<String>(PERIOD)?.takeUnless(String::isBlank)?.let { periodOf(it) }
               ?: initialPeriod
       )
+  private val query = MutableStateFlow(saved.get<String>(QUERY) ?: "")
   private val export = MutableStateFlow(Export())
 
   /** A view with the period it was read for: the list never cuts it to another period's bounds. */
@@ -128,15 +147,25 @@ class HistoryViewModel(
   }
 
   private val rows: StateFlow<HistoryUiState> =
-      combine(periodView, newestFirst, period, export) { (read, view), newestFirst, period, export
-            ->
+      combine(periodView, newestFirst, period, query, export) {
+              (read, view),
+              newestFirst,
+              period,
+              query,
+              export ->
+            val all =
+                if (view == null) emptyList()
+                else historyMovements(view, read.bounds(clock.zone), newestFirst)
+            val needle = PersonSearch.normalize(query)
             HistoryUiState(
                 newestFirst = newestFirst,
                 period = period,
+                query = query,
+                totals = if (read is Period.Month && view != null) monthTotals(all) else null,
                 // The last period's list stays up, not loaded, until the new one is read.
                 movements =
-                    if (view == null) emptyList()
-                    else historyMovements(view, read.bounds(clock.zone), newestFirst),
+                    if (needle.isEmpty()) all
+                    else all.filter { PersonSearch.normalize(it.name).contains(needle) },
                 loaded = view != null && read == period,
                 saved = export.saved,
                 error = export.error,
@@ -146,10 +175,19 @@ class HistoryViewModel(
           .stateIn(
               viewModelScope,
               SharingStarted.Eagerly,
-              HistoryUiState(newestFirst = newestFirst.value, period = period.value),
+              HistoryUiState(
+                  newestFirst = newestFirst.value,
+                  period = period.value,
+                  query = query.value,
+              ),
           )
 
   val state: StateFlow<HistoryUiState> = rows
+
+  fun setQuery(value: String) {
+    saved[QUERY] = value
+    query.value = value
+  }
 
   fun setNewestFirst(value: Boolean) {
     saved[NEWEST_FIRST] = value
@@ -231,5 +269,6 @@ class HistoryViewModel(
     const val ROUTE_MONTH = "month"
     private const val NEWEST_FIRST = "history:newest-first"
     private const val PERIOD = "history:period"
+    private const val QUERY = "history:query"
   }
 }
