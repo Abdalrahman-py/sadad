@@ -12,6 +12,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
@@ -19,6 +20,8 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextClearance
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
@@ -61,21 +64,52 @@ class HistoryScreenTest {
   }
 
   @Test
-  fun theRecentFeedHasTwoFiltersAndNoLedgerOperationsTab() {
+  fun theStatementHasASearchFieldAndAFilterSheetForPeriodAndSort() {
     show(seed = true) { history ->
       // The title is the shared bar's, so the screen draws no second header.
       compose.onNodeWithText("آخر الحركات").assertDoesNotExist()
       compose.onNodeWithText("عمليات الدفتر").assertDoesNotExist()
-      compose.onNodeWithTag(HistoryTags.ORDER).assertIsDisplayed()
-      compose.onNodeWithTag(HistoryTags.PERIOD).assertIsDisplayed().performClick()
+      compose.onNodeWithTag(HistoryTags.SEARCH).assertIsDisplayed()
+      compose.onNodeWithTag(HistoryTags.FILTER).assertIsDisplayed().performClick()
+      compose.onNodeWithTag(HistoryTags.PERIOD_DAY).assertIsDisplayed()
+      compose.onNodeWithTag(HistoryTags.PERIOD_WEEK).assertIsDisplayed()
+      compose.onNodeWithTag(HistoryTags.PERIOD_YEAR).assertDoesNotExist()
       compose.onNodeWithTag(HistoryTags.PERIOD_MONTH).performClick()
-      compose.onNodeWithTag(HistoryTags.ORDER).performClick()
-      compose.onNodeWithText("الأقدم أولًا").performClick()
-      compose.waitUntil(10000) {
-        history.state.value.period is Period.Month && !history.state.value.newestFirst
-      }
-      compose.onNodeWithTag(HistoryTags.PERIOD).performClick()
+      compose.waitUntil(10000) { history.state.value.period is Period.Month }
+      compose.onNodeWithTag(HistoryTags.PERIOD).assertTextEquals("هذا الشهر")
+      compose.onNodeWithTag(HistoryTags.FILTER).performClick()
       compose.onNodeWithTag(HistoryTags.PERIOD_MONTH).assertIsSelected()
+      compose.onNodeWithTag(HistoryTags.SORT_OLDEST).performClick()
+      compose.waitUntil(10000) { !history.state.value.newestFirst }
+      compose.onNodeWithTag(HistoryTags.PERIOD).performClick()
+      compose.onNodeWithTag(HistoryTags.SORT_OLDEST).assertIsSelected()
+    }
+  }
+
+  @Test
+  fun typingANameNarrowsTheListAndTheOldHeadingLineIsGone() {
+    show(seed = true) { history ->
+      compose.onNodeWithText("3 حركة · كل المدة").assertDoesNotExist()
+      compose.onAllNodesWithText("₪ 150").assertCountEquals(1)
+      compose.onNodeWithTag(HistoryTags.SEARCH).performTextInput("ليلى")
+      compose.waitUntil(10000) { history.state.value.movements.isEmpty() }
+      compose.onNodeWithText("₪ 150").assertDoesNotExist()
+      compose.onNodeWithTag(HistoryTags.SEARCH).performTextClearance()
+      compose.onNodeWithTag(HistoryTags.SEARCH).performTextInput("سامي")
+      compose.waitUntil(10000) { history.state.value.movements.size == 3 }
+    }
+  }
+
+  @Test
+  fun aMonthShowsItsTotalsAndOtherPeriodsDoNot() {
+    show(seed = true) { history ->
+      compose.onNodeWithTag(HistoryTags.TOTALS).assertDoesNotExist()
+      history.selectPreset(PeriodPreset.MONTH)
+      compose.waitUntil(10000) { history.state.value.totals != null }
+      compose.onNodeWithTag(HistoryTags.TOTALS).assertIsDisplayed()
+      compose.onNodeWithText("ديون").assertIsDisplayed()
+      compose.onNodeWithText("تحصيل").assertIsDisplayed()
+      compose.onNodeWithText("الصافي").assertIsDisplayed()
     }
   }
 
@@ -88,16 +122,16 @@ class HistoryScreenTest {
       compose.onNodeWithContentDescription("دفعة +").assertIsDisplayed()
       compose.onNodeWithTag("history:movement:${row.id}").performClick()
       assertEquals(row.contactId, opened)
-      val order = compose.onNodeWithTag(HistoryTags.ORDER).fetchSemanticsNode().boundsInRoot
+      val search = compose.onNodeWithTag(HistoryTags.SEARCH).fetchSemanticsNode().boundsInRoot
       val period = compose.onNodeWithTag(HistoryTags.PERIOD).fetchSemanticsNode().boundsInRoot
-      assertEquals(order.center.y, period.center.y, 1f)
+      assertTrue(period.top >= search.bottom - 1f)
     }
   }
 
   @Test
   fun theCustomRangeRequiresDatesAndCanConfirmAPreselectedRange() {
     show(seed = true) { history ->
-      compose.onNodeWithTag(HistoryTags.PERIOD).performClick()
+      compose.onNodeWithTag(HistoryTags.FILTER).performClick()
       compose.onNodeWithTag(HistoryTags.PERIOD_CUSTOM).performClick()
       compose.onNodeWithText("تم").assertIsNotEnabled()
       compose.onNodeWithText("إلغاء").performClick()
@@ -105,7 +139,7 @@ class HistoryScreenTest {
       val range = Period.Custom(LocalDate.of(2026, 10, 1), LocalDate.of(2026, 10, 31))
       history.selectCustom(range.from, range.to)
       compose.waitUntil(10000) { history.state.value.period == range }
-      compose.onNodeWithTag(HistoryTags.PERIOD).performClick()
+      compose.onNodeWithTag(HistoryTags.FILTER).performClick()
       compose.onNodeWithTag(HistoryTags.PERIOD_CUSTOM).performClick()
       compose.onNodeWithText("تم").assertIsEnabled().performClick()
       compose.onNodeWithTag(HistoryTags.PERIOD).assertIsDisplayed()
