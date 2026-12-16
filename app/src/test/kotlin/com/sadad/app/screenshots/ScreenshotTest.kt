@@ -302,6 +302,23 @@ open class ScreenshotTest {
   }
 
   @Test
+  fun longPersonRows() = both { dark ->
+    val people = longRows()
+    app(Home, dark)
+    tab(ScreenTag.NAV_PEOPLE)
+    shot("61-people-long-rows", dark)
+    tab(ScreenTag.NAV_RECORD)
+    compose.waitUntil(5_000) {
+      compose
+          .onAllNodes(hasTestTag(QuickAddTags.person(people.first())))
+          .fetchSemanticsNodes()
+          .isNotEmpty()
+    }
+    settle()
+    shot("62-picker-long-rows", dark)
+  }
+
+  @Test
   fun recordPaymentAndItsSnackbar() = both { dark ->
     val people = seeded()
     app(QuickAdd(people.first(), payment = true), dark)
@@ -393,6 +410,27 @@ open class ScreenshotTest {
     }
     scope.seedContactPayment(ids[0], Cents(30_000))
     scope.seedContactPayment(ids[3], Cents(48_000))
+    graph.settleAll()
+    ids
+  }
+
+  /** Three people with long names and full phones, for the row's two-line wrap and full number. */
+  private fun longRows(): List<String> = awaiting {
+    val graph = TestGraph.signedIn().also { fixture = it }
+    val scope = checkNotNull(graph.graph.current.value)
+    val ids =
+        listOf(
+                "عبد الرحمن محمد عبد الله الصالح" to "0599123456",
+                "مخبز وملحمة أبو محمد الشامي" to "0598765432",
+                "أحمد سالم" to "0592333444",
+            )
+            .map { (name, phone) ->
+              scope.repository.addContact(name, phone, null, null, null).getOrThrow()
+            }
+    graph.settleAll()
+    scope.seedDebt(ids[0], ContactKind.CUSTOMER.debtDirection, Cents(112_000))
+    graph.settleAll()
+    scope.seedDebt(ids[1], ContactKind.CUSTOMER.debtDirection, Cents(25_000))
     graph.settleAll()
     ids
   }
