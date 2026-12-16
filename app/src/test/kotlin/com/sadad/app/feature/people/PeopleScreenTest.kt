@@ -220,7 +220,7 @@ class PeopleScreenTest {
     compose.onAllNodesWithText("…", substring = true).assertCountEquals(0)
     val layouts = mutableListOf<TextLayoutResult>()
     compose
-        .onNodeWithText(phone)
+        .onNodeWithText(phone, useUnmergedTree = true)
         .fetchSemanticsNode()
         .config[SemanticsActions.GetTextLayoutResult]
         .action
