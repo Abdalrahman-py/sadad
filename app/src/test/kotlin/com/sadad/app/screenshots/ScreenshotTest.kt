@@ -191,7 +191,7 @@ open class ScreenshotTest {
     seeded()
     app(Home, dark)
     tab(ScreenTag.NAV_ACTIVITY)
-    shot("57-statement-rows", dark)
+    shot("59-statement-rows", dark)
   }
 
   @Test
@@ -200,7 +200,7 @@ open class ScreenshotTest {
     app(ContactDetail(people.first()), dark)
     scrollDown()
     scrollDown()
-    shot("58-contact-rows", dark)
+    shot("60-contact-rows", dark)
     check(people.isNotEmpty())
   }
 
