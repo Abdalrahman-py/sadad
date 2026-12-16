@@ -15,6 +15,8 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
 /** Space between rows of a segmented group (the library's `SegmentedGap` is 2dp). */
@@ -37,7 +39,9 @@ fun segmentShape(index: Int, count: Int): RoundedCornerShape {
 /**
  * One row of a segmented group, row [index] of [count]; put [SegmentedGap] between rows. [leading]
  * sits in a 40dp `primaryContainer` circle (initials or an icon); [trailing] is the amount, a
- * switch or a chevron. Tappable only when [onClick] is set.
+ * switch or a chevron. Tappable only when [onClick] is set. [headlineStyle] and [headlineMaxLines]
+ * let a caller give the headline more presence (the person row's title-size name); a bounded
+ * headline is cut with «…» on its last line.
  */
 @Composable
 fun SegmentedRow(
@@ -49,6 +53,10 @@ fun SegmentedRow(
     supporting: String? = null,
     trailing: (@Composable () -> Unit)? = null,
     onClick: (() -> Unit)? = null,
+    headlineStyle: TextStyle? = null,
+    headlineMaxLines: Int = Int.MAX_VALUE,
+    supportingStyle: TextStyle? = null,
+    supportingMaxLines: Int = Int.MAX_VALUE,
 ) {
   val shapes = ListItemDefaults.shapes(shape = segmentShape(index, count))
   val colors =
@@ -60,13 +68,22 @@ fun SegmentedRow(
     {
       Text(
           it,
-          style = MaterialTheme.typography.bodyMedium,
+          style = supportingStyle ?: MaterialTheme.typography.bodyMedium,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
+          maxLines = supportingMaxLines,
+          overflow =
+              if (supportingMaxLines == Int.MAX_VALUE) TextOverflow.Clip else TextOverflow.Ellipsis,
       )
     }
   }
   val headlineText: @Composable () -> Unit = {
-    Text(headline, style = MaterialTheme.typography.bodyLarge)
+    Text(
+        headline,
+        style = headlineStyle ?: MaterialTheme.typography.bodyLarge,
+        maxLines = headlineMaxLines,
+        overflow =
+            if (headlineMaxLines == Int.MAX_VALUE) TextOverflow.Clip else TextOverflow.Ellipsis,
+    )
   }
   if (onClick == null) {
     SegmentedListItem(

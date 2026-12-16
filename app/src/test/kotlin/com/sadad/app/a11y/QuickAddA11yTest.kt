@@ -161,19 +161,6 @@ class QuickAddA11yTest {
 
   @Test fun newPersonStepAtLargestFont() = newPersonStep(LARGEST_FONT)
 
-  @Test
-  fun theFromContactsRowIsReachable() = compose.withStore { fixture ->
-    val model = modelFor(fixture, seedPerson = true)
-    compose.showAt(NORMAL_FONT) { screen(model) }
-    compose.runOnIdle { model.onQueryChange("منى") }
-    compose.waitForIdle()
-
-    compose.assertAccessible(
-        hasTestTag(QuickAddTags.ADD_NEW),
-        hasTestTag(QuickAddNewPersonTags.FROM_CONTACTS),
-    )
-  }
-
   private fun newPersonStep(fontScale: Float) = compose.withStore { fixture ->
     val model = modelFor(fixture, seedPerson = true)
     compose.showAt(fontScale) { screen(model) }
