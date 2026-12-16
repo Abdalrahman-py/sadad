@@ -1,35 +1,38 @@
 package com.sadad.app.feature.contactform
 
 import android.content.Context
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedCard
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.collapse
-import androidx.compose.ui.semantics.expand
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -40,15 +43,10 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.sadad.app.R
 import com.sadad.app.SadadApplication
 import com.sadad.app.feature.contactpicker.PickedContact
-import com.sadad.app.feature.lock.AppLock
 import com.sadad.app.requireGraph
-import com.sadad.app.ui.components.Chip
-import com.sadad.app.ui.components.ChipFlow
 import com.sadad.app.ui.components.ConfirmDialog
 import com.sadad.app.ui.components.SadadButton
 import com.sadad.app.ui.components.SadadButtonStyle
-import com.sadad.app.ui.components.SadadField
-import com.sadad.app.ui.components.VoiceDraftButton
 import com.sadad.ledger.ContactKind
 
 @Composable
@@ -107,7 +105,7 @@ fun ContactFormScreen(
   LaunchedEffect(state.openContactId, state.openTrash) {
     if (state.openContactId != null || state.openTrash) viewModel.onPageHandled()
   }
-  // Saved: «حفظ وتسجيل دين» ends on the amount screen; «حفظ فقط» on the person's page.
+  // Saved: «حفظ وتسجيل دين» ends on the amount screen; «حفظ» on the person's page.
   LaunchedEffect(state.savedContactId) {
     val id = state.savedContactId ?: return@LaunchedEffect
     if (state.record) onRecord(id) else onOpenContact(id)
@@ -117,108 +115,26 @@ fun ContactFormScreen(
       modifier = modifier.fillMaxSize().padding(16.dp),
       verticalArrangement = Arrangement.spacedBy(12.dp),
   ) {
-    // The title and back are the shell's bar.
-    Text(
-        stringResource(R.string.contactform_subtitle),
-        style = MaterialTheme.typography.bodyMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
     // The fields scroll; the save buttons stay pinned at the end (the shell pads the keyboard).
     Column(
         modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
       // «من جهات الاتصال» on add only: edit mode never replaces another editor's data.
-      PersonFields(
-          state,
-          viewModel::onNameChange,
-          viewModel::onPrefixChange,
-          viewModel::onPhoneChange,
-          onPickContact = onOpenPicker.takeIf { !state.edit },
-      )
-      // Name and phone are what a new person needs; the rest waits behind «تفاصيل أكثر».
-      var details by rememberSaveable { mutableStateOf(false) }
-      val hasDetails =
-          state.note.isNotBlank() ||
-              state.kind == ContactKind.SUPPLIER ||
-              state.category.isNotBlank() &&
-                  state.category != generalCategories(state.kind, context).first()
-      // A loaded person with details opens them; nothing ever folds them away again.
-      LaunchedEffect(hasDetails) { if (hasDetails) details = true }
-      val detailsState =
-          stringResource(
-              if (details) R.string.contactform_details_expanded
-              else R.string.contactform_details_collapsed
+      if (!state.edit) ContactsCard(onOpenPicker, enabled = !state.busy)
+      OutlinedCard(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+          PersonFields(
+              state,
+              viewModel::onNameChange,
+              viewModel::onPrefixChange,
+              viewModel::onPhoneChange,
+              focusNameOnOpen = !state.edit,
           )
-      TextButton(
-          onClick = { details = !details },
-          modifier =
-              Modifier.semantics {
-                stateDescription = detailsState
-                if (details) {
-                  collapse {
-                    details = false
-                    true
-                  }
-                } else {
-                  expand {
-                    details = true
-                    true
-                  }
-                }
-              },
-      ) {
-        Text(stringResource(R.string.contactform_more_details))
-        Icon(
-            painterResource(R.drawable.ic_chevron_down_wide),
-            contentDescription = null,
-            modifier = Modifier.size(ButtonDefaults.IconSize).rotate(if (details) 180f else 0f),
-        )
+        }
       }
-      if (details) {
-        KindField(
-            state.kind,
-            { kind ->
-              viewModel.onKindChange(kind)
-              // The old default belongs to the other kind: swap it, keep anything the user chose.
-              if (
-                  state.category.isBlank() ||
-                      state.category in generalCategories(state.kind, context)
-              ) {
-                viewModel.onCategoryChange(generalCategories(kind, context).first())
-              }
-            },
-            enabled = !state.busy,
-        )
-        Text(
-            stringResource(R.string.contactform_category),
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
-        val general = generalCategories(state.kind, context)
-        ChipFlow(
-            chips =
-                (general +
-                        listOfNotNull(state.category.takeIf { it.isNotBlank() && it !in general }))
-                    .map { Chip(it, it) },
-            selected = state.category,
-            onSelect = viewModel::onCategoryChange,
-        )
-        SadadField(
-            value = state.note,
-            onValueChange = viewModel::onNoteChange,
-            label = stringResource(R.string.contactform_note),
-            placeholder = stringResource(R.string.contactform_note_hint),
-            minLines = 2,
-            enabled = !state.busy,
-            fieldModifier = Modifier.fillMaxWidth(),
-            singleLine = false,
-        )
-        VoiceDraft { viewModel.onNoteChange(it) }
-      }
-      state.message?.let {
-        Text(it, color = MaterialTheme.colorScheme.error)
-      }
+      if (state.edit) SupplierSwitch(state, viewModel::onKindChange)
+      state.message?.let { Text(it, color = MaterialTheme.colorScheme.error) }
     }
     if (state.edit) {
       SadadButton(
@@ -228,19 +144,21 @@ fun ContactFormScreen(
           modifier = Modifier.fillMaxWidth(),
       )
     } else {
-      SadadButton(
-          text = stringResource(R.string.contactform_save_record),
-          onClick = viewModel::saveAndRecord,
-          enabled = !state.busy,
-          modifier = Modifier.fillMaxWidth(),
-      )
-      SadadButton(
-          text = stringResource(R.string.contactform_save_only),
-          style = SadadButtonStyle.TEXT,
-          onClick = viewModel::saveOnly,
-          enabled = !state.busy,
-          modifier = Modifier.fillMaxWidth(),
-      )
+      Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        SadadButton(
+            text = stringResource(R.string.contactform_save_only),
+            onClick = viewModel::saveOnly,
+            enabled = !state.busy,
+            modifier = Modifier.weight(1f),
+        )
+        SadadButton(
+            text = stringResource(R.string.contactform_save_record),
+            style = SadadButtonStyle.SURFACE,
+            onClick = viewModel::saveAndRecord,
+            enabled = !state.busy,
+            modifier = Modifier.weight(1f),
+        )
+      }
     }
   }
 
@@ -259,12 +177,77 @@ fun ContactFormScreen(
   }
 }
 
-/** Exempt only the actual speech launch, including keyboard and accessibility activation. */
+/** «من جهات الاتصال» as a tinted card holding only its title and chevron. */
 @Composable
-private fun VoiceDraft(onText: (String) -> Unit) {
-  val context = LocalContext.current
-  val lock = remember(context) { AppLock.get(context.applicationContext) }
-  VoiceDraftButton(onText, onLaunch = lock::skipNextLock)
+private fun ContactsCard(onClick: () -> Unit, enabled: Boolean) {
+  val scheme = MaterialTheme.colorScheme
+  Surface(
+      onClick = onClick,
+      enabled = enabled,
+      shape = RoundedCornerShape(16.dp),
+      color = scheme.surfaceContainerLow,
+      modifier =
+          Modifier.fillMaxWidth().heightIn(min = 64.dp).semantics(mergeDescendants = true) {},
+  ) {
+    Row(
+        Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+      Box(
+          Modifier.size(40.dp).background(scheme.primaryContainer, CircleShape),
+          contentAlignment = Alignment.Center,
+      ) {
+        Icon(
+            painterResource(R.drawable.ic_person_add),
+            contentDescription = null,
+            tint = scheme.onPrimaryContainer,
+            modifier = Modifier.size(24.dp),
+        )
+      }
+      Text(
+          stringResource(R.string.contactform_pick_contacts),
+          style = MaterialTheme.typography.titleMedium,
+          color = scheme.onSurface,
+          modifier = Modifier.weight(1f),
+      )
+      Icon(
+          painterResource(R.drawable.ic_chevron_start),
+          contentDescription = null,
+          tint = scheme.onSurfaceVariant,
+      )
+    }
+  }
+}
+
+/** The edit-person form's only way to change the kind: «مورد», nothing else. */
+@Composable
+private fun SupplierSwitch(state: ContactFormState, onKindChange: (ContactKind) -> Unit) {
+  val supplier = state.kind == ContactKind.SUPPLIER
+  Row(
+      Modifier.fillMaxWidth()
+          .heightIn(min = 48.dp)
+          .clip(RoundedCornerShape(12.dp))
+          .toggleable(
+              value = supplier,
+              enabled = !state.busy,
+              role = Role.Switch,
+              onValueChange = {
+                onKindChange(if (it) ContactKind.SUPPLIER else ContactKind.CUSTOMER)
+              },
+          )
+          .semantics(mergeDescendants = true) {}
+          .padding(horizontal = 4.dp),
+      verticalAlignment = Alignment.CenterVertically,
+  ) {
+    Text(
+        stringResource(R.string.contactform_kind_supplier),
+        style = MaterialTheme.typography.bodyLarge,
+        color = MaterialTheme.colorScheme.onSurface,
+        modifier = Modifier.weight(1f),
+    )
+    Switch(checked = supplier, onCheckedChange = null, enabled = !state.busy)
+  }
 }
 
 /** The categories offered for each kind; the first is what a new person starts with. */
