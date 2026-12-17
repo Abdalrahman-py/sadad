@@ -275,8 +275,8 @@ private fun DayTile(kind: MovementKind, amount: Cents, label: String, modifier: 
           },
   ) {
     Row(
-        Modifier.padding(16.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        Modifier.padding(horizontal = 12.dp, vertical = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
       MovementCircle(kind, movementSign(kind, Direction.RECEIVABLE))

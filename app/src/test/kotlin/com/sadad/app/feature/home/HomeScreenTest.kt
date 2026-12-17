@@ -45,6 +45,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 /**
  * What a shop does from Home: read today in the hero, open a Movement's person, open the whole day
@@ -113,7 +114,9 @@ class HomeScreenTest {
   }
 
   @Test
-  @Config(qualifiers = "w411dp-h891dp")
+  @Config(qualifiers = "w411dp-h891dp-xhdpi")
+  // Real font metrics: the legacy shadow does not measure glyph widths.
+  @GraphicsMode(GraphicsMode.Mode.NATIVE)
   fun aLongDayAmountStaysOnOneLineBesideItsCircle() {
     show(state.copy(debts = Cents(1_240_625), collected = Cents(1_240_625)))
 
