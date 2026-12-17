@@ -67,6 +67,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.createSavedStateHandle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavDestination
 import androidx.navigation.NavDestination.Companion.hasRoute
@@ -91,6 +95,10 @@ import com.sadad.app.feature.contactform.ContactFormScreen
 import com.sadad.app.feature.contactpicker.ContactPickerScreen
 import com.sadad.app.feature.contactpicker.PickedContact
 import com.sadad.app.feature.contacts.ContactDetailScreen
+import com.sadad.app.feature.history.HistoryScreen
+import com.sadad.app.feature.history.HistoryViewModel
+import com.sadad.app.feature.history.Period
+import com.sadad.app.feature.history.statementSource
 import com.sadad.app.feature.home.HomeScreen
 import com.sadad.app.feature.lock.LockGate
 import com.sadad.app.feature.notifications.NotificationsScreen
@@ -105,11 +113,13 @@ import com.sadad.app.feature.updates.AppUpdateScreen
 import com.sadad.app.feature.updates.UpdateCenter
 import com.sadad.app.feature.updates.UpdateState
 import com.sadad.app.rememberGraph
+import com.sadad.app.requireGraph
 import com.sadad.app.ui.components.AppSnackbarHost
 import com.sadad.app.ui.components.sadadPageBackground
 import com.sadad.app.ui.theme.SadadTheme
 import com.sadad.app.ui.theme.sadadBrand
 import com.sadad.app.ui.theme.sadadPalette
+import java.time.LocalDate
 import kotlin.reflect.KClass
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOf
@@ -154,19 +164,10 @@ fun SadadApp(
           composable<Home> {
             HomeScreen(
                 onOpenContact = { navController.navigate(ContactDetail(it)) },
-                // Not navigateTab: restoring the tab's saved entry would bring back its old filter.
-                onOpenPeople = { filter ->
-                  navController.navigate(People(filter)) {
-                    popUpTo(navController.graph.findStartDestination().id) { saveState = true }
-                    launchSingleTop = true
-                  }
-                },
                 onRecord = { navController.navigate(QuickAdd()) },
-                // Not navigateTab either: a restored Statement entry keeps its old period.
-                onOpenMonth = {
-                  navController.navigate(
-                      Activity(period = com.sadad.app.feature.history.HistoryViewModel.ROUTE_MONTH)
-                  ) {
+                // Not navigateTab: a restored Statement entry keeps its old period.
+                onOpenYesterday = {
+                  navController.navigate(Activity(period = ROUTE_YESTERDAY)) {
                     popUpTo(navController.graph.findStartDestination().id) { saveState = true }
                     launchSingleTop = true
                   }
@@ -239,7 +240,12 @@ fun SadadApp(
             )
           }
           composable<Activity> {
-            ActivityScreen(onOpenContact = { navController.navigate(ContactDetail(it)) })
+            val openContact: (String) -> Unit = { navController.navigate(ContactDetail(it)) }
+            if (it.toRoute<Activity>().period == ROUTE_YESTERDAY) {
+              HistoryScreen(onOpenContact = openContact, historyViewModel = yesterdayStatement())
+            } else {
+              ActivityScreen(onOpenContact = openContact)
+            }
           }
           composable<Store> {
             StoreScreen(
@@ -745,4 +751,29 @@ internal fun NavHostController.openFirstDebtRecording(id: String) {
     popUpTo<ContactForm> { inclusive = true }
     launchSingleTop = true
   }
+}
+
+/** The `Activity` route's period from Home's «عرض الأمس». */
+private const val ROUTE_YESTERDAY = "yesterday"
+
+/**
+ * The Statement on yesterday. A one-day custom range, because the Statement names a [Period.Day]
+ * «اليوم» whatever its date.
+ */
+@Composable
+private fun yesterdayStatement(): HistoryViewModel {
+  val graph = requireGraph()
+  return viewModel(
+      factory =
+          viewModelFactory {
+            initializer {
+              val yesterday = LocalDate.now().minusDays(1)
+              HistoryViewModel(
+                  graph.statementSource(),
+                  createSavedStateHandle(),
+                  initialPeriod = Period.Custom(yesterday, yesterday),
+              )
+            }
+          }
+  )
 }

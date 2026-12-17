@@ -1,11 +1,20 @@
 package com.sadad.app.feature.home
 
-import android.content.Intent
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -15,195 +24,181 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.LayoutDirection
-import androidx.test.core.app.ApplicationProvider
+import com.sadad.app.export.MovementKind
 import com.sadad.app.feature.auth.MainDispatcherRule
+import com.sadad.app.feature.history.HistoryMovement
 import com.sadad.app.ui.UiTestApplication
 import com.sadad.app.ui.theme.SadadTheme
 import com.sadad.ledger.Cents
+import com.sadad.ledger.Direction
 import java.time.Instant
-import java.time.YearMonth
+import java.time.LocalDate
+import java.time.ZoneId
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
-import org.robolectric.shadows.ShadowToast
 
 /**
- * The three things a shop does from Home: see the two figures, open the people who are late, and —
- * in a new store — start the first entry.
+ * What a shop does from Home: read today in the hero, open a Movement's person, open the whole day
+ * in place and close it again, and on a quiet day go to yesterday. A new store starts its first
+ * entry instead.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(application = UiTestApplication::class)
 class HomeScreenTest {
-  @Test
-  fun reminderButtonOpensTheSavedPersonsWhatsAppConversation() {
-    val person = HomeFollowUp("c1", "مريم حسن", 3, Cents(3_000), "0599123456", "972")
-    show(state.copy(followUps = listOf(person)))
-    compose.onNodeWithTag(HomeTags.remind("c1")).performScrollTo().performClick()
-    val app = ApplicationProvider.getApplicationContext<android.app.Application>()
-    val intent = shadowOf(app).nextStartedActivity
-    assertEquals(Intent.ACTION_VIEW, intent.action)
-    assertEquals("wa.me", intent.data!!.host)
-    assertEquals("/972599123456", intent.data!!.path)
-    assertTrue(intent.data!!.getQueryParameter("text")!!.contains("مريم حسن"))
-  }
-
-  @Test
-  fun missingPhoneShowsAnExplanationInsteadOfOpeningAContactPicker() {
-    val app = ApplicationProvider.getApplicationContext<android.app.Application>()
-    openWhatsApp(app, HomeFollowUp("c1", "مريم", null, Cents(3_000)), "متجر")
-    assertNull(shadowOf(app).nextStartedActivity)
-    assertEquals(
-        app.getString(com.sadad.app.R.string.home_remind_invalid_phone),
-        ShadowToast.getTextOfLatestToast(),
-    )
-  }
-
   @get:Rule val compose = createComposeRule()
   @get:Rule val main = MainDispatcherRule()
 
-  private var openedPeople: String? = "not-called"
   private var openedContact: String? = null
   private var recorded = 0
-  private var openedMonth: YearMonth? = null
+  private var openedYesterday = 0
   private var refreshed = 0
+
+  private val monday = LocalDate.of(2026, 12, 14)
 
   private val state =
       HomeUiState(
-          storeName = "متجر النور",
-          month = YearMonth.of(2026, 10),
-          owedToStore = Cents(1_248_050),
-          storeOwes = Cents(124_000),
-          monthDebts = Cents(320_000),
-          monthPayments = Cents(195_000),
-          monthPaymentsCount = 14,
-          followUps =
-              listOf(
-                  HomeFollowUp("c1", "مريم حسن", 3, Cents(112_000)),
-                  HomeFollowUp("c2", "أحمد سالم", null, Cents(25_000)),
-              ),
-          followUpCount = 2,
+          today = monday,
+          debts = Cents(240_625),
+          collected = Cents(78_000),
+          movements = (1..7).map { movement(it) },
       )
 
   @Test
-  fun showAllOpensPeopleWithTheLateFilter() {
+  fun theHeroIsTheDateAndTheUnsignedNetWithNoTodayWord() {
     show(state)
 
-    compose.onNodeWithTag(HomeTags.SHOW_ALL).performScrollTo().performClick()
-
-    assertEquals("late", openedPeople)
-  }
-
-  @Test
-  fun theHeroStatesTheTotalAndWhatTheStoreOwes() {
-    show(state)
-
-    compose.onNodeWithTag(HomeTags.OWED).assertTextEquals("₪ 12,480.5")
-    compose.onNodeWithTag(HomeTags.OWES).assertTextEquals("عليك \u2066₪ 1,240\u2069")
-  }
-
-  @Test
-  fun theMonthCardShowsDebtsCollectionAndCountButNoPercentage() {
-    show(state)
-
-    compose.onNodeWithText("أكتوبر").assertIsDisplayed()
-    compose.onNodeWithText("₪ 3,200").assertIsDisplayed()
-    compose.onNodeWithText("₪ 1,950").assertIsDisplayed()
-    compose.onNodeWithText("14 دفعة").assertIsDisplayed()
+    compose.onNodeWithTag(HomeTags.DATE).assertTextEquals("الاثنين 14 ديسمبر")
+    compose.onNodeWithTag(HomeTags.NET).assertTextEquals("₪ 1,626.25")
+    val underHero = hasAnyAncestor(hasTestTag(HomeTags.HERO))
     assertTrue(
-        "no percentage on Home",
-        compose.onAllNodes(hasText("٪", substring = true)).fetchSemanticsNodes().isEmpty(),
+        "no «اليوم» inside the hero",
+        compose
+            .onAllNodes(underHero and hasText("اليوم", substring = true))
+            .fetchSemanticsNodes()
+            .isEmpty(),
     )
   }
 
   @Test
-  fun aRowSaysHowLateAndOpensThePerson() {
-    show(state)
+  fun aDayWithMorePaidThanOwedStillShowsNoSign() {
+    show(state.copy(debts = Cents(10_000), collected = Cents(25_000)))
 
-    compose.onNodeWithText("متأخر 3 أيام").performScrollTo().assertIsDisplayed()
-    compose.onNodeWithText("يستحق اليوم").performScrollTo().assertIsDisplayed()
-
-    compose.onNodeWithTag(HomeTags.follow("c1")).performScrollTo().performClick()
-
-    assertEquals("c1", openedContact)
+    compose.onNodeWithTag(HomeTags.NET).assertTextEquals("₪ 150")
   }
 
   @Test
-  fun eachRowHasASpokenReminderButton() {
+  fun theTwoTilesAreANumberEachAndSayWhatTheyAre() {
     show(state)
 
-    compose
-        .onNodeWithContentDescription("تذكير مريم حسن على واتساب")
-        .performScrollTo()
-        .assertIsDisplayed()
-    compose
-        .onNodeWithContentDescription("تذكير أحمد سالم على واتساب")
-        .performScrollTo()
-        .assertIsDisplayed()
+    compose.onNodeWithContentDescription("ديون اليوم", substring = true).assertIsDisplayed()
+    compose.onNodeWithContentDescription("تحصيل اليوم", substring = true).assertIsDisplayed()
+    compose.onNodeWithText("₪ 2,406.25", useUnmergedTree = true).assertIsDisplayed()
+    compose.onNodeWithText("₪ 780", useUnmergedTree = true).assertIsDisplayed()
+    assertTrue(
+        "no visible words in the tiles",
+        compose
+            .onAllNodes(hasText("ديون اليوم") or hasText("تحصيل اليوم"), useUnmergedTree = true)
+            .fetchSemanticsNodes()
+            .isEmpty(),
+    )
+  }
+
+  @Test
+  fun fiveRowsThenShowAllOpensTheWholeDayInPlaceAndClosesIt() {
+    compose.setContent {
+      var current by remember { mutableStateOf(state) }
+      Rtl {
+        HomeContent(
+            state = current,
+            onOpenContact = { openedContact = it },
+            onToggleExpanded = { current = current.copy(expanded = !current.expanded) },
+        )
+      }
+    }
+
+    assertEquals(5, rowCount())
+    compose.onNodeWithTag(HomeTags.SHOW_ALL).assertTextEquals("عرض الكل (7)")
+
+    compose.onNodeWithTag(HomeTags.SHOW_ALL).performScrollTo().performClick()
+    compose.onNodeWithTag(HomeTags.movement("m7")).performScrollTo().assertIsDisplayed()
+    assertEquals(7, rowCount())
+    assertEquals("the list opened on Home, nothing was opened", null, openedContact)
+
+    compose.onNodeWithTag(HomeTags.SHOW_ALL).performScrollTo().performClick()
+    assertEquals(5, rowCount())
+  }
+
+  @Test
+  fun fiveOrFewerHaveNoShowAll() {
+    show(state.copy(movements = state.movements.take(5)))
+
+    compose.onNodeWithText("آخر حركات اليوم").assertIsDisplayed()
+    assertTrue(absent(HomeTags.SHOW_ALL))
+  }
+
+  @Test
+  fun aMovementOpensItsPerson() {
+    show(state)
+
+    compose.onNodeWithTag(HomeTags.movement("m2")).performScrollTo().performClick()
+
+    assertEquals("c2", openedContact)
+  }
+
+  @Test
+  fun aQuietDaySaysSoAndOffersYesterday() {
+    show(state.copy(debts = Cents.ZERO, collected = Cents.ZERO, movements = emptyList()))
+
+    compose.onNodeWithTag(HomeTags.NET).assertTextEquals("₪ 0")
+    compose.onNodeWithText("لا حركات اليوم").assertIsDisplayed()
+    assertTrue("no title over nothing", absentText("آخر حركات اليوم"))
+    compose.onNodeWithTag(HomeTags.YESTERDAY).assertTextEquals("عرض الأمس").performClick()
+
+    assertEquals(1, openedYesterday)
   }
 
   @Test
   fun theEmptyStoreOffersTheFirstEntry() {
-    val empty = HomeUiState(storeName = "متجر النور", month = YearMonth.of(2026, 10), empty = true)
-    show(empty)
+    show(HomeUiState(today = monday, empty = true))
 
     compose.onNodeWithText("دفترك جاهز").assertIsDisplayed()
     compose.onNodeWithTag(HomeTags.EMPTY_CTA).performScrollTo().performClick()
 
     assertEquals(1, recorded)
-    assertTrue(
-        "the hero is not drawn for a new store",
-        compose.onAllNodesWithTagAbsent(HomeTags.OWED),
-    )
+    assertTrue("the hero is not drawn for a new store", absent(HomeTags.HERO))
   }
 
   @Test
   fun beforeTheLedgerIsReadHomeShowsLoadingNotZeros() {
-    show(
-        HomeUiState(
-            storeName = "متجر النور",
-            month = YearMonth.of(2026, 10),
-            empty = true,
-            loaded = false,
-        )
-    )
+    show(HomeUiState(today = monday, empty = true, loaded = false))
 
     compose.onNodeWithContentDescription("جارٍ تحميل الحسابات").assertIsDisplayed()
-    assertTrue("no amount yet", compose.onAllNodesWithTagAbsent(HomeTags.OWED))
-    assertTrue("no empty-store card yet", compose.onAllNodesWithTagAbsent(HomeTags.EMPTY_CTA))
+    assertTrue("no amount yet", absent(HomeTags.HERO))
+    assertTrue("no empty-store card yet", absent(HomeTags.EMPTY_CTA))
   }
 
   @Test
   fun theOfflineBannerCountsWhatWaits() {
-    val offline =
+    show(
         state.copy(
             offline = HomeOffline(queued = 3, leaseEndsAt = Instant.parse("2026-10-25T17:00:00Z"))
         )
-    show(offline)
+    )
 
     compose.onNodeWithTag(HomeTags.OFFLINE).assertIsDisplayed()
     compose.onNodeWithText("لا يوجد اتصال · 3 إدخالات بانتظار الإرسال").assertIsDisplayed()
   }
 
   @Test
-  fun theMonthCardOpensTheStatementOnThisMonth() {
-    show(state)
-
-    compose.onNodeWithTag(HomeTags.MONTH_LINE).performClick()
-
-    assertEquals(YearMonth.of(2026, 10), openedMonth)
-  }
-
-  @Test
   fun aSwipeDownOnHomeStartsARefresh() {
     show(state)
 
-    compose.onNodeWithTag(HomeTags.MONTH_LINE).performTouchInput {
+    compose.onNodeWithTag(HomeTags.HERO).performTouchInput {
       down(center)
       moveBy(Offset(0f, 300f))
       up()
@@ -212,24 +207,53 @@ class HomeScreenTest {
     assertEquals(1, refreshed)
   }
 
+  private fun movement(n: Int) =
+      HistoryMovement(
+          id = "m$n",
+          contactId = "c$n",
+          name = "زبون $n",
+          kind = if (n % 2 == 0) MovementKind.PAYMENT else MovementKind.DEBT,
+          direction = Direction.RECEIVABLE,
+          amount = Cents(1_000L * n),
+          createdAt = monday.atTime(18 - n, 0).atZone(ZoneId.systemDefault()).toInstant(),
+          pending = false,
+      )
+
+  private fun rowCount(): Int =
+      compose
+          .onAllNodes(
+              SemanticsMatcher("a Movement row") { node ->
+                node.config.getOrNull(SemanticsProperties.TestTag)?.startsWith("home:movement-") ==
+                    true
+              }
+          )
+          .fetchSemanticsNodes()
+          .size
+
   private fun show(state: HomeUiState) {
     compose.setContent {
-      SadadTheme {
-        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-          HomeContent(
-              state = state,
-              onOpenContact = { openedContact = it },
-              onOpenPeople = { openedPeople = it },
-              onRecord = { recorded++ },
-              onOpenMonth = { openedMonth = it },
-              onRefresh = { refreshed++ },
-          )
-        }
+      Rtl {
+        HomeContent(
+            state = state,
+            onOpenContact = { openedContact = it },
+            onRecord = { recorded++ },
+            onOpenYesterday = { openedYesterday++ },
+            onRefresh = { refreshed++ },
+        )
       }
     }
   }
 
-  private fun androidx.compose.ui.test.junit4.ComposeContentTestRule.onAllNodesWithTagAbsent(
-      tag: String
-  ): Boolean = onAllNodes(androidx.compose.ui.test.hasTestTag(tag)).fetchSemanticsNodes().isEmpty()
+  @Composable
+  private fun Rtl(content: @Composable () -> Unit) {
+    SadadTheme {
+      CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl, content = content)
+    }
+  }
+
+  private fun absent(tag: String): Boolean =
+      compose.onAllNodes(hasTestTag(tag)).fetchSemanticsNodes().isEmpty()
+
+  private fun absentText(text: String): Boolean =
+      compose.onAllNodes(hasText(text)).fetchSemanticsNodes().isEmpty()
 }

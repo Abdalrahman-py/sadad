@@ -55,25 +55,11 @@ fun MovementRow(
   val scheme = MaterialTheme.colorScheme
   val debt = kind == MovementKind.DEBT
   val tone = if (debt) BalanceTone.OWES else BalanceTone.CREDIT
-  val x = Cents(if (debt == (direction == Direction.PAYABLE)) amount.value else -amount.value)
-  val sign = signOf(x, currentSignChoice()).ifEmpty { "−" }
-  val glyph = if (sign == "+") R.drawable.ic_sign_plus else R.drawable.ic_sign_minus
+  val sign = movementSign(kind, direction)
   val kindLabel =
       stringResource(if (debt) R.string.contacts_kind_debt else R.string.contacts_kind_payment)
   val leading: @Composable () -> Unit = {
-    Box(
-        Modifier.size(40.dp)
-            .background(if (debt) scheme.errorContainer else scheme.tertiaryContainer, CircleShape)
-            .semantics { contentDescription = "$kindLabel $sign" },
-        contentAlignment = Alignment.Center,
-    ) {
-      Icon(
-          painterResource(glyph),
-          contentDescription = null,
-          tint = if (debt) scheme.onErrorContainer else scheme.onTertiaryContainer,
-          modifier = Modifier.size(24.dp),
-      )
-    }
+    MovementCircle(kind, sign, Modifier.semantics { contentDescription = "$kindLabel $sign" })
   }
   val headline: @Composable () -> Unit = {
     if (name.isNotBlank()) {
@@ -127,6 +113,37 @@ fun MovementRow(
         trailingContent = trailing,
         supportingContent = supporting,
         content = headline,
+    )
+  }
+}
+
+/**
+ * The sign ticket 248's rule gives a Movement: x is what the store owes the contact (customer Debt
+ * −, customer Payment +, supplier Debt +, payment to a supplier −), reversed by the sign setting.
+ */
+@Composable
+fun movementSign(kind: MovementKind, direction: Direction): String {
+  // The magnitude never matters, only the direction of x.
+  val x = Cents(if ((kind == MovementKind.DEBT) == (direction == Direction.PAYABLE)) 1 else -1)
+  return signOf(x, currentSignChoice())
+}
+
+/** The 40dp tinted circle with [sign]: Debt red, Payment teal. Silent; its row says it. */
+@Composable
+fun MovementCircle(kind: MovementKind, sign: String, modifier: Modifier = Modifier) {
+  val scheme = MaterialTheme.colorScheme
+  val debt = kind == MovementKind.DEBT
+  Box(
+      modifier
+          .size(40.dp)
+          .background(if (debt) scheme.errorContainer else scheme.tertiaryContainer, CircleShape),
+      contentAlignment = Alignment.Center,
+  ) {
+    Icon(
+        painterResource(if (sign == "+") R.drawable.ic_sign_plus else R.drawable.ic_sign_minus),
+        contentDescription = null,
+        tint = if (debt) scheme.onErrorContainer else scheme.onTertiaryContainer,
+        modifier = Modifier.size(24.dp),
     )
   }
 }
