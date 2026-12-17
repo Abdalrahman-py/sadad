@@ -128,8 +128,13 @@ class HomeScreenTest {
               useUnmergedTree = true,
           )
           .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
-      assertEquals("$tag: ₪ beside the number", 1, layouts.single().lineCount)
-      assertFalse("$tag: nothing cut off", layouts.single().didOverflowWidth)
+      val layout = layouts.single()
+      assertEquals("$tag: ₪ beside the number", 1, layout.lineCount)
+      assertFalse(
+          "$tag: nothing cut off, text ${layout.multiParagraph.width} px in ${layout.size.width} px" +
+              " (max ${layout.layoutInput.constraints.maxWidth}), font ${layout.layoutInput.style.fontSize}",
+          layout.didOverflowWidth,
+      )
     }
   }
 
