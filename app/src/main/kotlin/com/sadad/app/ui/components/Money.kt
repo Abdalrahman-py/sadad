@@ -1,5 +1,6 @@
 package com.sadad.app.ui.components
 
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -11,6 +12,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.unit.sp
 import com.sadad.app.feature.settings.ThemePreference
 import com.sadad.ledger.Cents
 
@@ -142,21 +144,32 @@ fun MoneyText(
     modifier: Modifier = Modifier,
     style: TextStyle = LocalTextStyle.current,
     color: Color = Color.Unspecified,
-) = MoneyText(formatShekels(cents), modifier, style, color)
+    oneLine: Boolean = false,
+) = MoneyText(formatShekels(cents), modifier, style, color, oneLine)
 
-/** An amount already formatted once, laid out left to right inside the Arabic page. */
+/**
+ * An amount already formatted once, laid out left to right inside the Arabic page. [oneLine] never
+ * wraps ₪ away from the number: the text shrinks (down to 12sp) instead.
+ */
 @Composable
 fun MoneyText(
     formatted: String,
     modifier: Modifier = Modifier,
     style: TextStyle = LocalTextStyle.current,
     color: Color = Color.Unspecified,
+    oneLine: Boolean = false,
 ) {
   Text(
       text = formatted,
       modifier = modifier,
       style = style.copy(textDirection = TextDirection.Ltr),
       color = color,
+      maxLines = if (oneLine) 1 else Int.MAX_VALUE,
+      softWrap = !oneLine,
+      autoSize =
+          if (oneLine && style.fontSize.isSp && style.fontSize.value > 12f)
+              TextAutoSize.StepBased(minFontSize = 12.sp, maxFontSize = style.fontSize)
+          else null,
   )
 }
 

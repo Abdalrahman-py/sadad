@@ -8,6 +8,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
@@ -22,7 +23,9 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.LayoutDirection
 import com.sadad.app.export.MovementKind
 import com.sadad.app.feature.auth.MainDispatcherRule
@@ -35,6 +38,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -106,6 +110,24 @@ class HomeScreenTest {
             .fetchSemanticsNodes()
             .isEmpty(),
     )
+  }
+
+  @Test
+  @Config(qualifiers = "w411dp-h891dp")
+  fun aLongDayAmountStaysOnOneLineBesideItsCircle() {
+    show(state.copy(debts = Cents(1_240_625), collected = Cents(1_240_625)))
+
+    for (tag in listOf(HomeTags.DEBTS, HomeTags.COLLECTED)) {
+      val layouts = mutableListOf<TextLayoutResult>()
+      compose
+          .onNode(
+              hasAnyAncestor(hasTestTag(tag)) and hasText("₪ 12,406.25"),
+              useUnmergedTree = true,
+          )
+          .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+      assertEquals("$tag: ₪ beside the number", 1, layouts.single().lineCount)
+      assertFalse("$tag: nothing cut off", layouts.single().didOverflowWidth)
+    }
   }
 
   @Test

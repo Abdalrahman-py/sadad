@@ -4,7 +4,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
@@ -31,7 +30,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -40,8 +38,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.Constraints
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -141,119 +137,48 @@ fun HomeContent(
       return@Column
     }
     PullToRefreshBox(isRefreshing = state.refreshing, onRefresh = onRefresh) {
-      BoxWithConstraints(Modifier.fillMaxSize()) {
-        // The fold: the hero grows until the fifth row ends just above the bottom bar.
-        val fold = maxHeight - PageTop - PageBottom
-        Column(
-            Modifier.fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(start = 16.dp, end = 16.dp, top = PageTop, bottom = PageBottom)
-        ) {
-          // Ticket 238 builds the new store's centred «سجّل أول دين» here.
-          if (state.empty) {
-            state.offline?.let { OfflineBanner(it) }
-            EmptyStart(onRecord)
-          } else {
-            Today(state, fold, onOpenContact, onOpenYesterday, onToggleExpanded)
-          }
+      Column(
+          Modifier.fillMaxSize()
+              .verticalScroll(rememberScrollState())
+              .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
+          verticalArrangement = Arrangement.spacedBy(16.dp),
+      ) {
+        state.offline?.let { OfflineBanner(it) }
+        // Ticket 238 builds the new store's centred «سجّل أول دين» here.
+        if (state.empty) {
+          EmptyStart(onRecord)
+        } else {
+          Hero(state)
+          TodayList(state, onOpenContact, onOpenYesterday, onToggleExpanded)
         }
       }
     }
   }
 }
 
-private val PageTop = 4.dp
-private val PageBottom = 8.dp
-private val Gap = 16.dp
-private val HeroMin = 168.dp
-private val HeroMax = 280.dp
-
 @Composable
-private fun Today(
+private fun TodayList(
     state: HomeUiState,
-    fold: Dp,
     onOpenContact: (String) -> Unit,
     onOpenYesterday: () -> Unit,
     onToggleExpanded: () -> Unit,
 ) {
   val rows = state.shown
-  val row: @Composable (Int) -> Unit = { index ->
-    val movement = rows[index]
-    MovementRow(
-        name = movement.name,
-        kind = movement.kind,
-        direction = movement.direction,
-        amount = movement.amount,
-        time = formatTime(movement.createdAt),
-        index = index,
-        count = rows.size,
-        pending = movement.pending,
-        onClick = { onOpenContact(movement.contactId) },
-        modifier = Modifier.testTag(HomeTags.movement(movement.id)),
-    )
-  }
-  Fold(
-      height = fold,
-      above = { state.offline?.let { OfflineBanner(it) } },
-      hero = { Hero(state) },
-      below = {
-        Column(verticalArrangement = Arrangement.spacedBy(SegmentedGap)) {
-          TodayHeader(state, onOpenYesterday, onToggleExpanded)
-          for (index in 0 until minOf(rows.size, HOME_ROWS)) row(index)
-        }
-      },
-  )
-  // The rest of the day, below the fold once «عرض الكل» opens it.
-  if (rows.size > HOME_ROWS) {
-    Column(
-        Modifier.padding(top = SegmentedGap),
-        verticalArrangement = Arrangement.spacedBy(SegmentedGap),
-    ) {
-      for (index in HOME_ROWS until rows.size) row(index)
-    }
-  }
-}
-
-/**
- * [above], [hero] and [below] stacked with [Gap] between, the hero sized so the three fill
- * [height]: never under [HeroMin] or over [HeroMax], and never shorter than its own content at a
- * large font.
- */
-@Composable
-private fun Fold(
-    height: Dp,
-    above: @Composable () -> Unit,
-    hero: @Composable () -> Unit,
-    below: @Composable () -> Unit,
-) {
-  Layout(contents = listOf(above, hero, below)) { (aboveParts, heroParts, belowParts), constraints
-    ->
-    val width = constraints.maxWidth
-    val loose = Constraints(maxWidth = width)
-    val top = aboveParts.map { it.measure(loose) }
-    val bottom = belowParts.map { it.measure(loose) }
-    val gap = Gap.roundToPx()
-    val topHeight = top.sumOf { it.height + gap }
-    val bottomHeight = bottom.sumOf { it.height } + gap
-    val content = heroParts.maxOfOrNull { it.minIntrinsicHeight(width) } ?: 0
-    val heroHeight =
-        (height.roundToPx() - topHeight - bottomHeight)
-            .coerceIn(HeroMin.roundToPx(), HeroMax.roundToPx())
-            .coerceAtLeast(content)
-    val middle = heroParts.map { it.measure(Constraints.fixed(width, heroHeight)) }
-    val total = topHeight + heroHeight + bottomHeight
-    layout(width, total) {
-      var y = 0
-      top.forEach {
-        it.placeRelative(0, y)
-        y += it.height + gap
-      }
-      middle.forEach { it.placeRelative(0, y) }
-      y += heroHeight + gap
-      bottom.forEach {
-        it.placeRelative(0, y)
-        y += it.height
-      }
+  Column(verticalArrangement = Arrangement.spacedBy(SegmentedGap)) {
+    TodayHeader(state, onOpenYesterday, onToggleExpanded)
+    rows.forEachIndexed { index, movement ->
+      MovementRow(
+          name = movement.name,
+          kind = movement.kind,
+          direction = movement.direction,
+          amount = movement.amount,
+          time = formatTime(movement.createdAt),
+          index = index,
+          count = rows.size,
+          pending = movement.pending,
+          onClick = { onOpenContact(movement.contactId) },
+          modifier = Modifier.testTag(HomeTags.movement(movement.id)),
+      )
     }
   }
 }
@@ -295,19 +220,16 @@ private fun OfflineBanner(offline: HomeOffline) {
 private fun Hero(state: HomeUiState) {
   val scheme = MaterialTheme.colorScheme
   Column(
-      Modifier.fillMaxSize().testTag(HomeTags.HERO),
+      Modifier.fillMaxWidth().testTag(HomeTags.HERO),
       verticalArrangement = Arrangement.spacedBy(12.dp),
   ) {
     Surface(
         shape = RoundedCornerShape(28.dp),
         color = scheme.primaryContainer,
         contentColor = scheme.onPrimaryContainer,
-        modifier = Modifier.fillMaxWidth().weight(1f),
+        modifier = Modifier.fillMaxWidth(),
     ) {
-      Column(
-          Modifier.padding(horizontal = 24.dp, vertical = 16.dp),
-          verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
-      ) {
+      Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(
             dayName(state.today),
             style = MaterialTheme.typography.titleLarge,
@@ -358,11 +280,13 @@ private fun DayTile(kind: MovementKind, amount: Cents, label: String, modifier: 
         verticalAlignment = Alignment.CenterVertically,
     ) {
       MovementCircle(kind, movementSign(kind, Direction.RECEIVABLE))
+      // One line beside the circle: ₪ never wraps above the number; a narrow phone shrinks it.
       MoneyText(
           amount,
-          style = MaterialTheme.typography.titleLarge,
+          style = MaterialTheme.typography.titleMedium,
           color =
               toneColor(if (kind == MovementKind.DEBT) BalanceTone.OWES else BalanceTone.CREDIT),
+          oneLine = true,
       )
     }
   }
