@@ -38,7 +38,6 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -130,10 +129,11 @@ class HomeScreenTest {
           .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
       val layout = layouts.single()
       assertEquals("$tag: ₪ beside the number", 1, layout.lineCount)
-      assertFalse(
-          "$tag: nothing cut off, text ${layout.multiParagraph.width} px in ${layout.size.width} px" +
-              " (max ${layout.layoutInput.constraints.maxWidth}), font ${layout.layoutInput.style.fontSize}",
-          layout.didOverflowWidth,
+      // The glyphs, not the paragraph box: with softWrap off the box is the whole allowed width.
+      val drawn = layout.getLineRight(0) - layout.getLineLeft(0)
+      assertTrue(
+          "$tag: nothing cut off, glyphs $drawn px in ${layout.size.width} px",
+          drawn <= layout.size.width + 0.5f,
       )
     }
   }
