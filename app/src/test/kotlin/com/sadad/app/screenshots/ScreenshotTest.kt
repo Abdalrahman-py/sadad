@@ -18,7 +18,11 @@ import androidx.test.core.app.ApplicationProvider
 import com.sadad.app.AppGraph
 import com.sadad.app.R
 import com.sadad.app.SadadApplication
+import com.sadad.app.data.db.Events
+import com.sadad.app.feature.contacts.contactId
+import com.sadad.app.feature.contacts.seedCommands
 import com.sadad.app.feature.history.HistoryTags
+import com.sadad.app.feature.home.HomeTags
 import com.sadad.app.feature.quickadd.QuickAddTags
 import com.sadad.app.feature.settings.SettingsTags
 import com.sadad.app.feature.settings.ThemePreference
@@ -40,8 +44,12 @@ import com.sadad.app.ui.Store
 import com.sadad.app.ui.Trash
 import com.sadad.app.ui.components.SignChoice
 import com.sadad.ledger.Cents
+import com.sadad.ledger.Commands
 import com.sadad.ledger.ContactKind
+import com.sadad.ledger.Direction
 import java.io.File
+import java.time.Duration
+import java.time.Instant
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.After
@@ -187,6 +195,32 @@ open class ScreenshotTest {
     shot("57-bottom-bar-home", dark)
     tab(ScreenTag.NAV_PEOPLE)
     shot("58-bottom-bar-people", dark)
+  }
+
+  @Test
+  fun homeToday() = both { dark ->
+    seeded()
+    app(Home, dark)
+    shot("67-home-today", dark)
+    compose.onNode(hasTestTag(HomeTags.SHOW_ALL)).performClick()
+    settle()
+    scrollDown()
+    shot("68-home-today-expanded", dark)
+  }
+
+  @Test
+  fun homeQuietDay() = both { dark ->
+    quietDay()
+    app(Home, dark)
+    shot("69-home-quiet-day", dark)
+  }
+
+  @Test
+  @Config(qualifiers = "w360dp-h640dp-xhdpi")
+  fun homeTodayOnAShortPhone() = both { dark ->
+    seeded()
+    app(Home, dark)
+    shot("70-home-today-short-phone", dark)
   }
 
   @Test
@@ -412,6 +446,33 @@ open class ScreenshotTest {
     scope.seedContactPayment(ids[3], Cents(48_000))
     graph.settleAll()
     ids
+  }
+
+  /** Two people whose Debts are all from yesterday: a quiet day, not a new store. */
+  private fun quietDay() = awaiting {
+    val graph = TestGraph.signedIn().also { fixture = it }
+    val yesterday = Instant.now().minus(Duration.ofDays(1))
+    val (a, b) = contactId(1) to contactId(2)
+    graph.seedCommands(
+        listOf(
+            Commands.contactCreate(Events.origin, yesterday, name = "مريم حسن", entityId = a),
+            Commands.contactCreate(Events.origin, yesterday, name = "أحمد سالم", entityId = b),
+            Commands.debtCreate(
+                Events.origin,
+                yesterday,
+                contactId = a,
+                direction = Direction.RECEIVABLE,
+                amount = Cents(112_000),
+            ),
+            Commands.debtCreate(
+                Events.origin,
+                yesterday,
+                contactId = b,
+                direction = Direction.RECEIVABLE,
+                amount = Cents(25_000),
+            ),
+        )
+    )
   }
 
   /** Three people with long names and full phones, for the row's two-line wrap and full number. */

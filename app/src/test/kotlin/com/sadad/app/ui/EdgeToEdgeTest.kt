@@ -67,7 +67,7 @@ import com.sadad.app.testing.TestGraph
 import com.sadad.app.ui.theme.SadadTheme
 import com.sadad.ledger.Cents
 import java.io.File
-import java.time.YearMonth
+import java.time.LocalDate
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -116,13 +116,9 @@ class EdgeToEdgeTest {
           HomeContent(
               state =
                   HomeUiState(
-                      storeName = "متجر النور",
-                      month = YearMonth.of(2026, 10),
-                      owedToStore = Cents(123_456),
-                      storeOwes = Cents(12_400),
-                      monthDebts = Cents(3_000),
-                      monthPayments = Cents(1_000),
-                      monthPaymentsCount = 1,
+                      today = LocalDate.of(2026, 10, 25),
+                      debts = Cents(3_000),
+                      collected = Cents(1_000),
                   )
           )
         }
