@@ -9,21 +9,43 @@ import java.time.YearMonth
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 
+/** One person the old «تحتاج متابعة» chased: what they owe, and how late (null: due today). */
+data class HomeFollowUp(
+    val contactId: String,
+    val name: String,
+    val lateDays: Int?,
+    val amount: Cents,
+    val phone: String = "",
+    val whatsappCode: String = "970",
+)
+
+/** What the summary queries must agree with, derived in memory from a whole view. */
+data class HomeReferenceState(
+    val month: YearMonth,
+    val owedToStore: Cents,
+    val storeOwes: Cents,
+    val monthDebts: Cents,
+    val monthPayments: Cents,
+    val monthPaymentsCount: Int,
+    val followUps: List<HomeFollowUp>,
+    val followUpCount: Int,
+    val empty: Boolean,
+)
+
+/** The five rows the old follow-up list drew. */
+const val FOLLOW_UP_ROWS: Int = 5
+
 /**
  * The whole-view derivation itself, the independent reference the Room-query tests (tickets 162,
- * 160) compare against. Ticket 168 deleted it from the app, because no screen derives from a ledger
- *      view anymore; here it only answers "what the same seed would say, derived in memory".
+ * 160) and the person summary test compare against. Home left these figures in ticket 241; the
+ *      summary queries stay, so the reference stays with them.
  */
 fun homeUiState(
     view: LedgerView,
     month: YearMonth,
     zone: ZoneId,
-    storeName: String = "",
     today: LocalDate,
-    queued: Int = 0,
-    offline: Boolean = false,
-    leaseEndsAt: Instant? = null,
-): HomeUiState {
+): HomeReferenceState {
   val start = month.atDay(1).atStartOfDay(zone).toInstant()
   val end = month.plusMonths(1).atDay(1).atStartOfDay(zone).toInstant()
   fun inMonth(at: Instant) = !at.isBefore(start) && at.isBefore(end)
@@ -94,8 +116,7 @@ fun homeUiState(
   }
       .sortedWith(referenceFollowUpOrder)
 
-  return HomeUiState(
-      storeName = storeName,
+  return HomeReferenceState(
       month = month,
       owedToStore = owed,
       storeOwes = owes,
@@ -105,7 +126,6 @@ fun homeUiState(
       followUps = chasing.take(FOLLOW_UP_ROWS),
       followUpCount = chasing.size,
       empty = view.contacts.isEmpty() && view.debts.isEmpty() && view.payments.isEmpty(),
-      offline = if (offline && queued > 0) HomeOffline(queued, leaseEndsAt) else null,
   )
 }
 

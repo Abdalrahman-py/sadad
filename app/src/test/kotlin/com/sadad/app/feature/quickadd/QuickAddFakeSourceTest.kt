@@ -140,6 +140,7 @@ class QuickAddFakeSourceTest {
     if (contactId == null) model.pick(C1) else model.state.first { it.selected != null }
     model.press("8")
     model.press("5")
+    model.chooseNoNote()
     model.save(context)
     return source to model
   }
@@ -209,6 +210,7 @@ class QuickAddFakeSourceTest {
       model.state.first { it.step == QuickAddStep.PICKER }
       model.pick(C1)
       model.press("4")
+      model.chooseNoNote()
       model.save(context)
       val second = pending.current.first { it != null && it !== first }!!
       assertEquals("سجّل ₪4 على خالد", second.sentence)
@@ -240,14 +242,23 @@ class QuickAddFakeSourceTest {
   }
 
   @Test
-  fun aSaveFromAContactAsksToReturnToThatContact() = runBlocking {
+  fun aSaveFromAContactReturnsToThePickerWithThatPersonFirst() = runBlocking {
     withTimeout(5_000) {
       val pending = PendingEntries(60_000)
-      val (_, model) = savedDebt(pending, contactId = C1)
+      val source =
+          FakeSource(
+              jobs,
+              listOf(
+                  summary(C2, "سارة", net = 0, openReceivable = 0, atHours = 2),
+                  summary(C1, "خالد", net = 0, openReceivable = 0, atHours = 1),
+              ),
+          )
+      val (_, model) = savedDebt(pending, contactId = C1, source = source)
       pending.current.first { it != null }
-      assertEquals(C1, model.state.first { it.openContact != null }.openContact)
-      model.onContactOpened()
-      assertEquals(null, model.state.value.openContact)
+      val picker = model.state.first { it.step == QuickAddStep.PICKER }
+      assertEquals(null, picker.selected)
+      assertEquals(C1, picker.recentId)
+      assertEquals(listOf(C1, C2), picker.people.map { it.id })
     }
   }
 
@@ -263,6 +274,7 @@ class QuickAddFakeSourceTest {
       model.press("8")
       model.press("5")
 
+      model.chooseNoNote()
       model.save(context)
       val failed = model.state.first { it.error != null }
       assertEquals(context.getString(com.sadad.app.R.string.quickadd_failed), failed.error)
@@ -311,6 +323,7 @@ class QuickAddFakeSourceTest {
       model.press("5")
       assertFalse("nothing is appended while the amount is on screen", source.appended.isCompleted)
 
+      model.chooseNoNote()
       model.save(context)
       val command = source.appended.await().single()
 
@@ -347,6 +360,7 @@ class QuickAddFakeSourceTest {
       assertEquals(listOf("12"), model.state.value.terms)
       assertEquals("30.5", model.state.value.amount)
 
+      model.chooseNoNote()
       model.save(context)
       val payload = source.appended.await().single().payload() as DebtCreate
       assertEquals(Cents(4_250), payload.amountCents)
@@ -453,6 +467,7 @@ class QuickAddFakeSourceTest {
       model.press("8")
       model.press("5")
 
+      model.chooseNoNote()
       model.save(context)
       assertEquals(
           "the save returns at once and waits for the view",

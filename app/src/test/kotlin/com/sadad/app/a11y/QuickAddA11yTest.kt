@@ -136,6 +136,7 @@ class QuickAddA11yTest {
     compose.waitForIdle()
     compose.onNodeWithTag(QuickAddTags.key("2")).performClick()
     compose.onNodeWithTag(QuickAddTags.key("5")).performClick()
+    compose.onNodeWithTag(QuickAddTags.NOTE_NONE).performClick()
     compose.onNodeWithTag(QuickAddTags.SAVE).performClick()
     // The snackbar shows once the outbox holds the entry (ticket 181), off the main thread.
     compose.waitUntil(5_000) {
@@ -159,19 +160,6 @@ class QuickAddA11yTest {
   @Test fun newPersonStep() = newPersonStep(NORMAL_FONT)
 
   @Test fun newPersonStepAtLargestFont() = newPersonStep(LARGEST_FONT)
-
-  @Test
-  fun theFromContactsRowIsReachable() = compose.withStore { fixture ->
-    val model = modelFor(fixture, seedPerson = true)
-    compose.showAt(NORMAL_FONT) { screen(model) }
-    compose.runOnIdle { model.onQueryChange("منى") }
-    compose.waitForIdle()
-
-    compose.assertAccessible(
-        hasTestTag(QuickAddTags.ADD_NEW),
-        hasTestTag(QuickAddNewPersonTags.FROM_CONTACTS),
-    )
-  }
 
   private fun newPersonStep(fontScale: Float) = compose.withStore { fixture ->
     val model = modelFor(fixture, seedPerson = true)

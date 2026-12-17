@@ -1,30 +1,25 @@
 package com.sadad.app.feature.contactform
 
 import android.content.Context
-import android.content.Intent
-import android.content.pm.ActivityInfo
-import android.content.pm.ResolveInfo
-import android.speech.RecognizerIntent
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
-import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.lifecycle.SavedStateHandle
 import androidx.test.core.app.ApplicationProvider
 import com.sadad.app.R
-import com.sadad.app.data.ledger.LedgerRepository
 import com.sadad.app.feature.auth.MainDispatcherRule
 import com.sadad.app.feature.contactpicker.PickedContact
-import com.sadad.app.feature.lock.AppLock
 import com.sadad.app.testing.STORE_A
 import com.sadad.app.testing.TestGraph
 import com.sadad.app.ui.UiTestApplication
@@ -32,7 +27,7 @@ import com.sadad.app.ui.theme.SadadTheme
 import com.sadad.ledger.CommandType
 import com.sadad.ledger.ContactCreate
 import com.sadad.ledger.ContactKind
-import java.time.Duration
+import com.sadad.ledger.ContactUpdate
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -42,9 +37,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
-import org.robolectric.shadows.ShadowSystemClock
 
 @RunWith(RobolectricTestRunner::class)
 @Config(application = UiTestApplication::class)
@@ -147,12 +140,20 @@ class ContactFormScreenTest {
   }
 
   @Test
-  fun addModeShowsNameAndPhoneAndBothSavesWithTheRestBehindMoreDetails() {
+  fun addModeShowsTheContactsCardTheFormCardAndBothSavesWithNoKindOrDetails() {
     val fixture = runBlocking { TestGraph.signedIn() }
     fixture.use {
       val model = fixture.model()
-      compose.setContent { SadadTheme { ContactFormScreen(model) } }
+      compose.setContent {
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+          SadadTheme { ContactFormScreen(model) }
+        }
+      }
       compose.waitForIdle()
+      compose
+          .onNodeWithText(context.getString(R.string.contactform_pick_contacts))
+          .assertIsDisplayed()
+      compose.onNodeWithText(context.getString(R.string.contactform_subtitle)).assertDoesNotExist()
       compose
           .onNodeWithText(context.getString(R.string.contactform_name))
           .performScrollTo()
@@ -161,66 +162,69 @@ class ContactFormScreenTest {
           .onNodeWithText(context.getString(R.string.contactform_phone))
           .performScrollTo()
           .assertIsDisplayed()
+      compose.onNodeWithText(context.getString(R.string.contactform_save_only)).assertIsDisplayed()
       compose
           .onNodeWithText(context.getString(R.string.contactform_save_record))
           .assertIsDisplayed()
-      compose.onNodeWithText(context.getString(R.string.contactform_save_only)).assertIsDisplayed()
-      assertDetailsShown(false)
-      compose
-          .onNodeWithText(context.getString(R.string.contactform_more_details))
-          .performScrollTo()
-          .performClick()
-      compose.waitForIdle()
-      assertDetailsShown(true)
+      // In RTL the filled «حفظ» sits on the right, the secondary «حفظ وتسجيل دين» on its left.
+      val save = compose.onNodeWithText(context.getString(R.string.contactform_save_only))
+      val record = compose.onNodeWithText(context.getString(R.string.contactform_save_record))
+      assertTrue(
+          save.fetchSemanticsNode().boundsInRoot.left >
+              record.fetchSemanticsNode().boundsInRoot.left
+      )
+      assertDetailsAbsent()
     }
   }
 
-  private fun assertDetailsShown(shown: Boolean) {
-    listOf(
-            R.string.contactform_kind_customer,
-            R.string.contactform_kind_supplier,
-            R.string.contactform_category,
-            R.string.contactform_note,
-        )
-        .forEach {
-          val node = compose.onNodeWithText(context.getString(it))
-          if (shown) node.performScrollTo().assertIsDisplayed() else node.assertDoesNotExist()
-        }
+  @Test
+  fun addModeFocusesTheNameField() {
+    val fixture = runBlocking { TestGraph.signedIn() }
+    fixture.use {
+      val model = fixture.model()
+      compose.setContent { SadadTheme { ContactFormScreen(model) } }
+      compose.waitForIdle()
+      compose
+          .onNode(hasText(context.getString(R.string.contactform_name)) and hasSetTextAction())
+          .assertIsFocused()
+    }
   }
 
   @Test
-  fun editingAPersonWithANoteOpensWithTheDetailsExpanded() {
+  fun theCountryCodeSitsPhysicallyLeftInsideThePhoneField() {
     val fixture = runBlocking { TestGraph.signedIn() }
     fixture.use {
+      val model = fixture.model()
+      compose.setContent { SadadTheme { ContactFormScreen(model) } }
+      compose.waitForIdle()
+      val prefix =
+          compose
+              .onNodeWithContentDescription(
+                  "${context.getString(R.string.contactform_prefix)} +970"
+              )
+              .fetchSemanticsNode()
+              .boundsInRoot
+      val field =
+          compose
+              .onNode(hasText(context.getString(R.string.contactform_phone)) and hasSetTextAction())
+              .fetchSemanticsNode()
+              .boundsInRoot
+      assertTrue(prefix.left >= field.left && prefix.right <= field.right)
+      assertTrue(prefix.center.x < field.center.x)
+    }
+  }
+
+  @Test
+  fun onlyTheEditFormShowsTheSupplierSwitchAndSavingKeepsHiddenDetails() {
+    val fixture = runBlocking { TestGraph.signedIn() }
+    fixture.use {
+      val customCategory = generalCategories(ContactKind.CUSTOMER, context)[2]
+      val hiddenNote = "يدفع آخر الشهر"
       var existing: String? = null
       runBlocking {
         fixture.seed {
-          existing = addContact("نمر", null, null, "يدفع آخر الشهر", null).getOrThrow()
+          existing = addContact("نمر", null, customCategory, hiddenNote, null).getOrThrow()
         }
-        fixture.settleAll()
-      }
-
-      val model = fixture.model(contactId = existing)
-      compose.setContent { SadadTheme { ContactFormScreen(model) } }
-      compose.waitUntil(timeoutMillis = 10_000) { model.state.value.note.isNotBlank() }
-      compose.waitForIdle()
-      assertDetailsShown(true)
-      compose.onNodeWithText("يدفع آخر الشهر").performScrollTo().assertIsDisplayed()
-      compose.onNodeWithText(context.getString(R.string.contactform_save_edit)).assertIsDisplayed()
-      compose.onNodeWithText(context.getString(R.string.contactform_save_only)).assertDoesNotExist()
-      compose
-          .onNodeWithText(context.getString(R.string.contactform_save_record))
-          .assertDoesNotExist()
-    }
-  }
-
-  @Test
-  fun editingAPersonWithoutDetailsOpensCollapsed() {
-    val fixture = runBlocking { TestGraph.signedIn() }
-    fixture.use {
-      var existing: String? = null
-      runBlocking {
-        fixture.seed { existing = addContact("نمر", null, null, null, null).getOrThrow() }
         fixture.settleAll()
       }
 
@@ -228,8 +232,44 @@ class ContactFormScreenTest {
       compose.setContent { SadadTheme { ContactFormScreen(model) } }
       compose.waitUntil(timeoutMillis = 10_000) { model.state.value.name == "نمر" }
       compose.waitForIdle()
-      assertDetailsShown(false)
+      compose
+          .onNodeWithText(context.getString(R.string.contactform_more_details))
+          .assertDoesNotExist()
+      compose
+          .onNodeWithText(context.getString(R.string.contactform_kind_customer))
+          .assertDoesNotExist()
+      compose.onNodeWithText(hiddenNote).assertDoesNotExist()
+      compose
+          .onNodeWithText(context.getString(R.string.contactform_kind_supplier))
+          .assertIsDisplayed()
+          .performClick()
+      compose.waitForIdle()
+      assertEquals(ContactKind.SUPPLIER, model.state.value.kind)
+      compose.onNodeWithText(context.getString(R.string.contactform_save_edit)).performClick()
+      compose.waitUntil(timeoutMillis = 10_000) { model.state.value.savedContactId != null }
+      val update = runBlocking {
+        checkNotNull(fixture.graph.current.value)
+            .outbox
+            .snapshot()
+            .single { it.type == CommandType.CONTACT_UPDATE }
+            .command
+            .payload() as ContactUpdate
+      }
+      assertEquals(customCategory, update.category)
+      assertEquals(hiddenNote, update.note)
+      assertEquals(ContactKind.SUPPLIER, update.kind)
     }
+  }
+
+  private fun assertDetailsAbsent() {
+    listOf(
+            R.string.contactform_more_details,
+            R.string.contactform_kind_customer,
+            R.string.contactform_kind_supplier,
+            R.string.contactform_category,
+            R.string.contactform_note,
+        )
+        .forEach { compose.onNodeWithText(context.getString(it)).assertDoesNotExist() }
   }
 
   @Test
@@ -260,34 +300,27 @@ class ContactFormScreenTest {
   }
 
   @Test
-  fun editingASupplierOpensWithTheDetailsExpanded() {
-    assertEditOpensExpanded { addContact("نمر", null, null, null, null, ContactKind.SUPPLIER) }
-  }
-
-  @Test
-  fun editingAPersonWithAChosenCategoryOpensWithTheDetailsExpanded() {
-    assertEditOpensExpanded {
-      addContact("نمر", null, generalCategories(ContactKind.CUSTOMER, context)[2], null, null)
-    }
-  }
-
-  private fun assertEditOpensExpanded(add: suspend LedgerRepository.() -> Result<String>) {
+  fun editingASupplierShowsTheSwitchOn() {
     val fixture = runBlocking { TestGraph.signedIn() }
     fixture.use {
       var existing: String? = null
       runBlocking {
-        fixture.seed { existing = add().getOrThrow() }
+        fixture.seed {
+          existing = addContact("نمر", null, null, null, null, ContactKind.SUPPLIER).getOrThrow()
+        }
         fixture.settleAll()
       }
       val model = fixture.model(contactId = existing)
       compose.setContent { SadadTheme { ContactFormScreen(model) } }
       compose.waitUntil(timeoutMillis = 10_000) { model.state.value.name == "نمر" }
       compose.waitForIdle()
-      // «مورد» is both a kind segment and a supplier chip, so the note label stands in.
       compose
-          .onNodeWithText(context.getString(R.string.contactform_note))
-          .performScrollTo()
+          .onNodeWithText(context.getString(R.string.contactform_kind_supplier))
           .assertIsDisplayed()
+      assertEquals(ContactKind.SUPPLIER, model.state.value.kind)
+      compose.onNodeWithText(context.getString(R.string.contactform_kind_supplier)).performClick()
+      compose.waitForIdle()
+      assertEquals(ContactKind.CUSTOMER, model.state.value.kind)
     }
   }
 
@@ -359,79 +392,6 @@ class ContactFormScreenTest {
   }
 
   @Test
-  fun cancellingAMicrophonePressDoesNotSkipTheNextLock() {
-    withVoiceForm { lock ->
-      compose
-          .onNodeWithContentDescription(context.getString(R.string.voice_draft))
-          .performTouchInput {
-            down(center)
-            cancel()
-          }
-
-      leaveAndReturn(lock)
-
-      assertTrue(lock.locked.value)
-    }
-  }
-
-  @Test
-  fun accessibilityVoiceLaunchSkipsExactlyOneLock() {
-    withVoiceForm { lock ->
-      compose
-          .onNodeWithContentDescription(context.getString(R.string.voice_draft))
-          .performSemanticsAction(SemanticsActions.OnClick) { it() }
-
-      leaveAndReturn(lock)
-      assertFalse(lock.locked.value)
-
-      leaveAndReturn(lock)
-      assertTrue(lock.locked.value)
-    }
-  }
-
-  /** The voice button lives under «تفاصيل أكثر», next to the note it fills. */
-  private fun withVoiceForm(check: (AppLock) -> Unit) {
-    val recognizer =
-        ResolveInfo().apply {
-          activityInfo =
-              ActivityInfo().apply {
-                packageName = "test.speech"
-                name = "test.speech.Recognizer"
-              }
-        }
-    shadowOf(context.packageManager)
-        .addResolveInfoForIntent(
-            Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH),
-            recognizer,
-        )
-    val lock = AppLock.get(context)
-    lock.appStarted()
-    lock.markUnlocked()
-    val fixture = runBlocking { TestGraph.signedIn() }
-    fixture.use {
-      var existing: String? = null
-      runBlocking {
-        fixture.seed { existing = addContact("سامي", null, null, null, null).getOrThrow() }
-        fixture.settleAll()
-      }
-      val model = fixture.model(contactId = existing)
-      compose.setContent { SadadTheme { ContactFormScreen(model) } }
-      compose.waitUntil(timeoutMillis = 10_000) { model.state.value.name == "سامي" }
-      compose
-          .onNodeWithText(context.getString(R.string.contactform_more_details))
-          .performScrollTo()
-          .performClick()
-      compose.waitUntil(timeoutMillis = 10_000) {
-        compose
-            .onAllNodesWithContentDescription(context.getString(R.string.voice_draft))
-            .fetchSemanticsNodes()
-            .isNotEmpty()
-      }
-      check(lock)
-    }
-  }
-
-  @Test
   fun aPickedExistingPersonOpensItsPage() {
     val fixture = runBlocking { TestGraph.signedIn() }
     fixture.use {
@@ -476,12 +436,6 @@ class ContactFormScreenTest {
       assertTrue(trashed)
       assertNull(opened)
     }
-  }
-
-  private fun leaveAndReturn(lock: AppLock) {
-    lock.appStopped()
-    ShadowSystemClock.advanceBy(Duration.ofSeconds(61))
-    lock.appStarted()
   }
 
   @Test

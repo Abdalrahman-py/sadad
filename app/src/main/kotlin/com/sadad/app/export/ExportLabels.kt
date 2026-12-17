@@ -31,6 +31,11 @@ enum class ExportLabel(@StringRes val resourceId: Int) {
   REGISTERED_BY(R.string.export_registered_by),
   PAGE(R.string.export_page),
   SHARE(R.string.export_share),
+  SUMMARY(R.string.export_summary),
+  COLLECTED(R.string.export_collected),
+  NET(R.string.export_net),
+  TIME(R.string.export_time),
+  AMOUNT(R.string.export_amount),
 }
 
 /** Resource values are loaded once; the workbook writer needs no Android runtime. */

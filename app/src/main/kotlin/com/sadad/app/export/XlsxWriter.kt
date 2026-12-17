@@ -2,6 +2,8 @@ package com.sadad.app.export
 
 import java.io.FilterOutputStream
 import java.io.OutputStream
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
@@ -16,6 +18,38 @@ class XlsxWriter(private val labels: ExportLabels) {
   ) {
     require(statements.isNotEmpty()) { "No contacts to export" }
     val names = sheetNames(statements.map { it.contact.name })
+    val sheets = statements.mapIndexed { index, statement ->
+      names[index] to sheet(statement, store, owner, period)
+    }
+    writeWorkbook(sheets, out)
+  }
+
+  /**
+   * The store's by-day workbook: a summary sheet (one row per day) then one sheet per day named by
+   * its date. [singleDay] writes only the day's detail sheet, with no summary.
+   */
+  fun writeDays(
+      days: List<DayStatement>,
+      store: String,
+      owner: String,
+      period: String,
+      singleDay: Boolean,
+      out: OutputStream,
+      zone: ZoneId = ZoneId.systemDefault(),
+  ) {
+    val raw = mutableListOf<Pair<String, String>>()
+    if (!singleDay || days.isEmpty()) {
+      raw += labels[ExportLabel.SUMMARY] to summarySheet(days, store, owner, period)
+    }
+    for (day in days) {
+      raw += day.date.toString() to daySheet(day, store, owner, period, zone)
+    }
+    val names = sheetNames(raw.map { it.first })
+    writeWorkbook(names.zip(raw.map { it.second }), out)
+  }
+
+  private fun writeWorkbook(sheets: List<Pair<String, String>>, out: OutputStream) {
+    val names = sheets.map { it.first }
     val borrowed =
         object : FilterOutputStream(out) {
           override fun write(bytes: ByteArray, offset: Int, length: Int) {
@@ -33,7 +67,7 @@ class XlsxWriter(private val labels: ExportLabels) {
             append(
                 """$XML<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>"""
             )
-            for (id in 1..statements.size) append(
+            for (id in 1..sheets.size) append(
                 """<Override PartName="/xl/worksheets/sheet$id.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>"""
             )
             append("</Types>")
@@ -60,7 +94,7 @@ class XlsxWriter(private val labels: ExportLabels) {
           "xl/_rels/workbook.xml.rels",
           buildString {
             append("""$XML<Relationships xmlns="$PACKAGE_REL">""")
-            for (id in 1..statements.size) append(
+            for (id in 1..sheets.size) append(
                 """<Relationship Id="rId$id" Type="$OFFICE_REL/worksheet" Target="worksheets/sheet$id.xml"/>"""
             )
             append(
@@ -69,10 +103,130 @@ class XlsxWriter(private val labels: ExportLabels) {
           },
       )
       zip.entry("xl/styles.xml", styles())
-      statements.forEachIndexed { index, statement ->
-        zip.entry("xl/worksheets/sheet${index + 1}.xml", sheet(statement, store, owner, period))
+      sheets.forEachIndexed { index, (_, xml) ->
+        zip.entry("xl/worksheets/sheet${index + 1}.xml", xml)
       }
     }
+  }
+
+  private fun summarySheet(
+      days: List<DayStatement>,
+      store: String,
+      owner: String,
+      period: String,
+  ): String = buildString {
+    append(
+        """$XML<worksheet xmlns="$MAIN"><sheetViews><sheetView workbookViewId="0" rightToLeft="1"><pane ySplit="3" topLeftCell="A4" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols><col min="1" max="1" width="23" customWidth="1"/><col min="2" max="4" width="18" customWidth="1"/></cols><sheetData>"""
+    )
+    row(
+        1,
+        TableRow(
+            listOf("${labels[ExportLabel.STORE]}: $store", "${labels[ExportLabel.OWNER]}: $owner")
+        ),
+    )
+    row(2, TableRow(listOf("${labels[ExportLabel.PERIOD]}: $period")))
+    row(
+        3,
+        TableRow(
+            listOf(
+                labels[ExportLabel.DATE],
+                labels[ExportLabel.DEBT_COLUMN],
+                labels[ExportLabel.COLLECTED],
+                labels[ExportLabel.NET],
+            )
+        ),
+        header = true,
+    )
+    var number = 4
+    var totalDebt = 0L
+    var totalPaid = 0L
+    for (day in days) {
+      totalDebt += day.totalDebt.value
+      totalPaid += day.totalPaid.value
+      row(
+          number++,
+          TableRow(
+              listOf(
+                  day.date.toString(),
+                  day.totalDebt.decimal(),
+                  day.totalPaid.decimal(),
+                  day.net.decimal(),
+              ),
+              setOf(1, 2, 3),
+          ),
+      )
+    }
+    row(
+        number,
+        TableRow(
+            listOf(
+                labels[ExportLabel.TOTAL],
+                com.sadad.ledger.Cents(totalDebt).decimal(),
+                com.sadad.ledger.Cents(totalPaid).decimal(),
+                com.sadad.ledger.Cents(totalDebt - totalPaid).decimal(),
+            ),
+            setOf(1, 2, 3),
+        ),
+    )
+    append(
+        """</sheetData><autoFilter ref="A3:D${number - 1}"/><pageMargins left="0.3" right="0.3" top="0.5" bottom="0.5" header="0.2" footer="0.2"/></worksheet>"""
+    )
+  }
+
+  private fun daySheet(
+      day: DayStatement,
+      store: String,
+      owner: String,
+      period: String,
+      zone: ZoneId,
+  ): String = buildString {
+    append(
+        """$XML<worksheet xmlns="$MAIN"><sheetViews><sheetView workbookViewId="0" rightToLeft="1"><pane ySplit="4" topLeftCell="A5" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols><col min="1" max="1" width="12" customWidth="1"/><col min="2" max="2" width="23" customWidth="1"/><col min="3" max="3" width="12" customWidth="1"/><col min="4" max="4" width="18" customWidth="1"/><col min="5" max="5" width="48" customWidth="1"/><col min="6" max="6" width="18" customWidth="1"/></cols><sheetData>"""
+    )
+    row(
+        1,
+        TableRow(
+            listOf("${labels[ExportLabel.STORE]}: $store", "${labels[ExportLabel.OWNER]}: $owner")
+        ),
+    )
+    row(2, TableRow(listOf("${labels[ExportLabel.DATE]}: ${day.date}")))
+    row(3, TableRow(listOf("${labels[ExportLabel.PERIOD]}: $period")))
+    row(
+        4,
+        TableRow(
+            listOf(
+                labels[ExportLabel.TIME],
+                labels[ExportLabel.CONTACT],
+                labels[ExportLabel.MOVEMENT],
+                labels[ExportLabel.AMOUNT],
+                labels[ExportLabel.DESCRIPTION],
+                labels[ExportLabel.REGISTERED_BY],
+            )
+        ),
+        header = true,
+    )
+    val time = DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT).withZone(zone)
+    var number = 5
+    for (movement in day.movements) {
+      val isDebt = movement.kind == MovementKind.DEBT
+      row(
+          number++,
+          TableRow(
+              listOf(
+                  time.format(movement.date),
+                  movement.contactName,
+                  labels[if (isDebt) ExportLabel.DEBT else ExportLabel.PAYMENT],
+                  (if (isDebt) movement.debt else movement.payment).decimal(),
+                  movement.note,
+                  movement.createdBy,
+              ),
+              setOf(3),
+          ),
+      )
+    }
+    append(
+        """</sheetData><autoFilter ref="A4:F${number - 1}"/><pageMargins left="0.3" right="0.3" top="0.5" bottom="0.5" header="0.2" footer="0.2"/></worksheet>"""
+    )
   }
 
   private fun sheet(

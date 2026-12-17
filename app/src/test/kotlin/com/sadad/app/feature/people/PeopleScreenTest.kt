@@ -1,10 +1,14 @@
 package com.sadad.app.feature.people
 
 import android.content.Context
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
@@ -12,6 +16,7 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -19,6 +24,9 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import androidx.navigation.compose.NavHost
@@ -39,11 +47,14 @@ import com.sadad.app.testing.TestGraph
 import com.sadad.app.ui.ContactDetail
 import com.sadad.app.ui.People
 import com.sadad.app.ui.UiTestApplication
+import com.sadad.app.ui.components.LocalSignChoice
+import com.sadad.app.ui.components.SignChoice
 import com.sadad.app.ui.theme.SadadTheme
 import com.sadad.ledger.Cents
 import java.time.Instant
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -163,8 +174,8 @@ class PeopleScreenTest {
   }
 
   @Test
-  fun aRowSaysTheNameTheLastMovementAndTheBalance() {
-    val phone = "05****3456"
+  fun aRowSaysTheNameThePhoneAndTheBalance() {
+    val phone = "0599123456"
     val person = contact("سامي", contactId(1), phone = phone)
     val fixture = runBlocking {
       TestGraph.signedIn().also {
@@ -180,12 +191,53 @@ class PeopleScreenTest {
       compose.waitUntil(10_000) { model.state.value.loaded && model.state.value.rows.size == 1 }
 
       compose.onNodeWithText("سامي").assertIsDisplayed()
-      // The second line is when they last moved; the phone stays searchable but is not shown.
-      compose.onNodeWithText(model.state.value.rows.single().activity).assertIsDisplayed()
-      compose.onNodeWithText(phone).assertDoesNotExist()
-      // BalanceWord speaks its figure, so the row reads «عليه 125 شيكل» aloud.
-      compose.onNodeWithContentDescription("عليه 125 شيكل").assertIsDisplayed()
+      // The shared person row shows the whole phone number, never a tail with «…» or initials.
+      compose.onNodeWithText(phone).assertIsDisplayed()
+      compose.onAllNodesWithText("…", substring = true).assertCountEquals(0)
+      compose.onNodeWithText("س").assertDoesNotExist()
+      // The balance speaks its sign and figure, so the row reads «−125 شيكل» aloud.
+      compose.onNodeWithContentDescription("−125 شيكل").assertIsDisplayed()
     }
+  }
+
+  @Test fun aTenDigitPhoneIsFullyReadableAtNormalFont() = phoneIsFullyReadable(1.0f)
+
+  @Test fun aTenDigitPhoneIsFullyReadableAtLargeFont() = phoneIsFullyReadable(1.3f)
+
+  private fun phoneIsFullyReadable(fontScale: Float) {
+    val phone = "0599123456"
+    val person = row("1", "عبد الرحمن محمد الصالح", supplier = false).copy(phone = phone)
+    compose.setContent {
+      val base = LocalDensity.current
+      CompositionLocalProvider(
+          LocalDensity provides Density(base.density, fontScale),
+          LocalLayoutDirection provides LayoutDirection.Rtl,
+      ) {
+        SadadTheme { PeopleContent(PeopleState(loaded = true, rows = listOf(person))) }
+      }
+    }
+    compose.onNodeWithText(phone).assertIsDisplayed()
+    compose.onAllNodesWithText("…", substring = true).assertCountEquals(0)
+    val layouts = mutableListOf<TextLayoutResult>()
+    compose
+        .onNodeWithText(phone, useUnmergedTree = true)
+        .fetchSemanticsNode()
+        .config[SemanticsActions.GetTextLayoutResult]
+        .action
+        ?.invoke(layouts)
+    val result = layouts.single()
+    // Width overflow is not usable here: Robolectric's synthetic text metrics report a 10-digit
+    // phone as ~11 px wide, so didOverflowWidth fires on a row that renders it whole on a device.
+    // The phone node is displayed with its full text and no «…» above; guard the height and the
+    // ellipsis, which are the two ways the row can cut the number.
+    assertFalse(
+        "the phone must not be cut vertically: lines=${result.lineCount} overflowH=${result.didOverflowHeight} size=${result.size} maxW=${result.layoutInput.constraints.maxWidth} maxH=${result.layoutInput.constraints.maxHeight}",
+        result.didOverflowHeight,
+    )
+    assertFalse(
+        "the phone must not be ellipsized",
+        result.isLineEllipsized(result.lineCount - 1),
+    )
   }
 
   @Test
@@ -238,13 +290,38 @@ class PeopleScreenTest {
         .assertIsDisplayed()
   }
 
-  private fun row(id: String, name: String, supplier: Boolean) =
+  @Test
+  fun theSignSettingFlipsAPersonRowWithoutARestart() {
+    val sami = row("1", "سامي", supplier = false, net = Cents(12_500))
+    var sign by mutableStateOf(SignChoice.DEFAULT)
+    compose.setContent {
+      SadadTheme {
+        CompositionLocalProvider(LocalSignChoice provides sign) {
+          PeopleContent(PeopleState(loaded = true, rows = listOf(sami)))
+        }
+      }
+    }
+    compose.onNodeWithContentDescription("−125 شيكل").assertIsDisplayed()
+    compose.runOnUiThread { sign = SignChoice.FLIPPED }
+    compose.waitUntil(5_000) {
+      compose.onAllNodesWithContentDescription("+125 شيكل").fetchSemanticsNodes().isNotEmpty()
+    }
+    compose.onNodeWithContentDescription("+125 شيكل").assertIsDisplayed()
+  }
+
+  private fun row(
+      id: String,
+      name: String,
+      supplier: Boolean,
+      net: Cents = Cents.ZERO,
+      phone: String = "",
+  ) =
       PeopleRow(
           id = id,
           name = name,
-          phone = "",
+          phone = phone,
           supplier = supplier,
-          net = Cents(0),
+          net = net,
           lastActiveAt = Instant.EPOCH,
           activity = "أمس",
           lateDays = null,

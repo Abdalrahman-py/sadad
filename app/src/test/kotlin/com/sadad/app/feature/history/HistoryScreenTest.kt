@@ -1,15 +1,27 @@
 package com.sadad.app.feature.history
 
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextClearance
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
@@ -20,6 +32,8 @@ import com.sadad.app.testing.seedContactPayment
 import com.sadad.app.testing.seedDebt
 import com.sadad.app.ui.UiTestApplication
 import com.sadad.app.ui.WithAppSnackbar
+import com.sadad.app.ui.components.LocalSignChoice
+import com.sadad.app.ui.components.SignChoice
 import com.sadad.app.ui.theme.SadadTheme
 import com.sadad.ledger.Cents
 import com.sadad.ledger.Direction
@@ -29,6 +43,7 @@ import java.time.ZoneId
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -49,21 +64,52 @@ class HistoryScreenTest {
   }
 
   @Test
-  fun theRecentFeedHasTwoFiltersAndNoLedgerOperationsTab() {
+  fun theStatementHasASearchFieldAndAFilterSheetForPeriodAndSort() {
     show(seed = true) { history ->
       // The title is the shared bar's, so the screen draws no second header.
       compose.onNodeWithText("آخر الحركات").assertDoesNotExist()
       compose.onNodeWithText("عمليات الدفتر").assertDoesNotExist()
-      compose.onNodeWithTag(HistoryTags.ORDER).assertIsDisplayed()
-      compose.onNodeWithTag(HistoryTags.PERIOD).assertIsDisplayed().performClick()
+      compose.onNodeWithTag(HistoryTags.SEARCH).assertIsDisplayed()
+      compose.onNodeWithTag(HistoryTags.FILTER).assertIsDisplayed().performClick()
+      compose.onNodeWithTag(HistoryTags.PERIOD_DAY).assertIsDisplayed()
+      compose.onNodeWithTag(HistoryTags.PERIOD_WEEK).assertIsDisplayed()
+      compose.onNodeWithTag(HistoryTags.PERIOD_YEAR).assertDoesNotExist()
       compose.onNodeWithTag(HistoryTags.PERIOD_MONTH).performClick()
-      compose.onNodeWithTag(HistoryTags.ORDER).performClick()
-      compose.onNodeWithText("الأقدم أولًا").performClick()
-      compose.waitUntil(10000) {
-        history.state.value.period is Period.Month && !history.state.value.newestFirst
-      }
-      compose.onNodeWithTag(HistoryTags.PERIOD).performClick()
+      compose.waitUntil(10000) { history.state.value.period is Period.Month }
+      compose.onNodeWithTag(HistoryTags.PERIOD).assertTextEquals("هذا الشهر")
+      compose.onNodeWithTag(HistoryTags.FILTER).performClick()
       compose.onNodeWithTag(HistoryTags.PERIOD_MONTH).assertIsSelected()
+      compose.onNodeWithTag(HistoryTags.SORT_OLDEST).performClick()
+      compose.waitUntil(10000) { !history.state.value.newestFirst }
+      compose.onNodeWithTag(HistoryTags.PERIOD).performClick()
+      compose.onNodeWithTag(HistoryTags.SORT_OLDEST).assertIsSelected()
+    }
+  }
+
+  @Test
+  fun typingANameNarrowsTheListAndTheOldHeadingLineIsGone() {
+    show(seed = true) { history ->
+      compose.onNodeWithText("3 حركة · كل المدة").assertDoesNotExist()
+      compose.onAllNodesWithText("₪ 150").assertCountEquals(1)
+      compose.onNodeWithTag(HistoryTags.SEARCH).performTextInput("ليلى")
+      compose.waitUntil(10000) { history.state.value.movements.isEmpty() }
+      compose.onNodeWithText("₪ 150").assertDoesNotExist()
+      compose.onNodeWithTag(HistoryTags.SEARCH).performTextClearance()
+      compose.onNodeWithTag(HistoryTags.SEARCH).performTextInput("سامي")
+      compose.waitUntil(10000) { history.state.value.movements.size == 3 }
+    }
+  }
+
+  @Test
+  fun aMonthShowsItsTotalsAndOtherPeriodsDoNot() {
+    show(seed = true) { history ->
+      compose.onNodeWithTag(HistoryTags.TOTALS).assertDoesNotExist()
+      history.selectPreset(PeriodPreset.MONTH)
+      compose.waitUntil(10000) { history.state.value.totals != null }
+      compose.onNodeWithTag(HistoryTags.TOTALS).assertIsDisplayed()
+      compose.onNodeWithText("ديون").assertIsDisplayed()
+      compose.onNodeWithText("تحصيل").assertIsDisplayed()
+      compose.onNodeWithText("الصافي").assertIsDisplayed()
     }
   }
 
@@ -73,19 +119,19 @@ class HistoryScreenTest {
     show(seed = true, onOpen = { opened = it }) { history ->
       val row = history.state.value.movements.first()
       compose.onNodeWithText("₪ 150").assertIsDisplayed()
-      compose.onNodeWithText("دفعة", substring = true).assertIsDisplayed()
+      compose.onNodeWithContentDescription("دفعة +").assertIsDisplayed()
       compose.onNodeWithTag("history:movement:${row.id}").performClick()
       assertEquals(row.contactId, opened)
-      val order = compose.onNodeWithTag(HistoryTags.ORDER).fetchSemanticsNode().boundsInRoot
+      val search = compose.onNodeWithTag(HistoryTags.SEARCH).fetchSemanticsNode().boundsInRoot
       val period = compose.onNodeWithTag(HistoryTags.PERIOD).fetchSemanticsNode().boundsInRoot
-      assertEquals(order.center.y, period.center.y, 1f)
+      assertTrue(period.top >= search.bottom - 1f)
     }
   }
 
   @Test
   fun theCustomRangeRequiresDatesAndCanConfirmAPreselectedRange() {
     show(seed = true) { history ->
-      compose.onNodeWithTag(HistoryTags.PERIOD).performClick()
+      compose.onNodeWithTag(HistoryTags.FILTER).performClick()
       compose.onNodeWithTag(HistoryTags.PERIOD_CUSTOM).performClick()
       compose.onNodeWithText("تم").assertIsNotEnabled()
       compose.onNodeWithText("إلغاء").performClick()
@@ -93,7 +139,7 @@ class HistoryScreenTest {
       val range = Period.Custom(LocalDate.of(2026, 10, 1), LocalDate.of(2026, 10, 31))
       history.selectCustom(range.from, range.to)
       compose.waitUntil(10000) { history.state.value.period == range }
-      compose.onNodeWithTag(HistoryTags.PERIOD).performClick()
+      compose.onNodeWithTag(HistoryTags.FILTER).performClick()
       compose.onNodeWithTag(HistoryTags.PERIOD_CUSTOM).performClick()
       compose.onNodeWithText("تم").assertIsEnabled().performClick()
       compose.onNodeWithTag(HistoryTags.PERIOD).assertIsDisplayed()
@@ -152,6 +198,72 @@ class HistoryScreenTest {
     assertEquals(tops.sorted(), tops)
     compose.onNodeWithTag("history:day:2026-10-15").assertDoesNotExist()
     compose.onNodeWithTag(HistoryTags.EXPORT).assertIsDisplayed()
+  }
+
+  @Test
+  fun movementRowsShowTheTimeAloneAndSpeakTheKindAndSignInBothSettings() {
+    val at = LocalDate.of(2026, 10, 17).atTime(14, 5).atZone(ZoneId.systemDefault()).toInstant()
+    val rows =
+        listOf(
+            HistoryMovement(
+                "d",
+                "c-d",
+                "سامي",
+                MovementKind.DEBT,
+                Direction.RECEIVABLE,
+                Cents(2_500),
+                at,
+                false,
+            ),
+            HistoryMovement(
+                "p",
+                "c-p",
+                "ليلى",
+                MovementKind.PAYMENT,
+                Direction.RECEIVABLE,
+                Cents(1_000),
+                at.plusSeconds(60),
+                false,
+            ),
+        )
+    var sign by mutableStateOf(SignChoice.DEFAULT)
+    compose.setContent {
+      SadadTheme {
+        CompositionLocalProvider(
+            LocalLayoutDirection provides LayoutDirection.Rtl,
+            LocalSignChoice provides sign,
+        ) {
+          WithAppSnackbar {
+            HistoryContent(
+                state = HistoryUiState(period = Period.All, movements = rows, loaded = true),
+                onNewestFirst = {},
+                onPresetSelected = {},
+                onCustomRange = { _, _ -> },
+                onOpenContact = {},
+                onSaveStatement = {},
+            )
+          }
+        }
+      }
+    }
+    compose.onNodeWithContentDescription("دين −").assertIsDisplayed()
+    compose.onNodeWithContentDescription("دفعة +").assertIsDisplayed()
+    // The type word is spoken, not drawn, and the time stands alone.
+    compose.onAllNodesWithText("دين").assertCountEquals(0)
+    compose.onAllNodesWithText("دفعة").assertCountEquals(0)
+    compose.onNodeWithText("14:05").assertIsDisplayed()
+    compose.onNodeWithText("14:06").assertIsDisplayed()
+    for (id in listOf("d", "p")) {
+      val node = compose.onNodeWithTag("history:movement:$id").fetchSemanticsNode()
+      val texts = node.config.getOrNull(SemanticsProperties.Text)?.map { it.text }.orEmpty()
+      assertTrue("row $id text $texts", texts.none { it.contains("·") })
+    }
+    compose.runOnUiThread { sign = SignChoice.FLIPPED }
+    compose.waitUntil(5_000) {
+      compose.onAllNodesWithContentDescription("دين +").fetchSemanticsNodes().isNotEmpty()
+    }
+    compose.onNodeWithContentDescription("دين +").assertIsDisplayed()
+    compose.onNodeWithContentDescription("دفعة −").assertIsDisplayed()
   }
 
   /** Asserts inside the fixture's lifetime: closing the store empties every state flow. */

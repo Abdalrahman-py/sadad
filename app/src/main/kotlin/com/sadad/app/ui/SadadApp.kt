@@ -5,28 +5,40 @@ import androidx.compose.animation.AnimatedContentTransitionScope.SlideDirection
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.ScaffoldDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
@@ -36,19 +48,29 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.createSavedStateHandle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavDestination
 import androidx.navigation.NavDestination.Companion.hasRoute
@@ -73,6 +95,10 @@ import com.sadad.app.feature.contactform.ContactFormScreen
 import com.sadad.app.feature.contactpicker.ContactPickerScreen
 import com.sadad.app.feature.contactpicker.PickedContact
 import com.sadad.app.feature.contacts.ContactDetailScreen
+import com.sadad.app.feature.history.HistoryScreen
+import com.sadad.app.feature.history.HistoryViewModel
+import com.sadad.app.feature.history.Period
+import com.sadad.app.feature.history.statementSource
 import com.sadad.app.feature.home.HomeScreen
 import com.sadad.app.feature.lock.LockGate
 import com.sadad.app.feature.notifications.NotificationsScreen
@@ -87,10 +113,13 @@ import com.sadad.app.feature.updates.AppUpdateScreen
 import com.sadad.app.feature.updates.UpdateCenter
 import com.sadad.app.feature.updates.UpdateState
 import com.sadad.app.rememberGraph
+import com.sadad.app.requireGraph
 import com.sadad.app.ui.components.AppSnackbarHost
 import com.sadad.app.ui.components.sadadPageBackground
 import com.sadad.app.ui.theme.SadadTheme
 import com.sadad.app.ui.theme.sadadBrand
+import com.sadad.app.ui.theme.sadadPalette
+import java.time.LocalDate
 import kotlin.reflect.KClass
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOf
@@ -135,19 +164,10 @@ fun SadadApp(
           composable<Home> {
             HomeScreen(
                 onOpenContact = { navController.navigate(ContactDetail(it)) },
-                // Not navigateTab: restoring the tab's saved entry would bring back its old filter.
-                onOpenPeople = { filter ->
-                  navController.navigate(People(filter)) {
-                    popUpTo(navController.graph.findStartDestination().id) { saveState = true }
-                    launchSingleTop = true
-                  }
-                },
                 onRecord = { navController.navigate(QuickAdd()) },
-                // Not navigateTab either: a restored Statement entry keeps its old period.
-                onOpenMonth = {
-                  navController.navigate(
-                      Activity(period = com.sadad.app.feature.history.HistoryViewModel.ROUTE_MONTH)
-                  ) {
+                // Not navigateTab: a restored Statement entry keeps its old period.
+                onOpenYesterday = {
+                  navController.navigate(Activity(period = ROUTE_YESTERDAY)) {
                     popUpTo(navController.graph.findStartDestination().id) { saveState = true }
                     launchSingleTop = true
                   }
@@ -217,11 +237,15 @@ fun SadadApp(
                 onOpenTrash = {
                   navController.navigate(Trash) { popUpTo<QuickAdd> { inclusive = true } }
                 },
-                onOpenContact = navController::returnToContact,
             )
           }
           composable<Activity> {
-            ActivityScreen(onOpenContact = { navController.navigate(ContactDetail(it)) })
+            val openContact: (String) -> Unit = { navController.navigate(ContactDetail(it)) }
+            if (it.toRoute<Activity>().period == ROUTE_YESTERDAY) {
+              HistoryScreen(onOpenContact = openContact, historyViewModel = yesterdayStatement())
+            } else {
+              ActivityScreen(onOpenContact = openContact)
+            }
           }
           composable<Store> {
             StoreScreen(
@@ -524,34 +548,81 @@ private fun NavHostController.navigateTab(destination: Any) {
   }
 }
 
+/** The bar's two top corners are rounded; the bottom stays flat on the screen edge. */
+private val BottomBarShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+
+/** The four tabs' row height, as the stock bar had. */
+private val BottomBarHeight = 80.dp
+
+/** The raised centre button: a 64 dp green circle whose top sits 16 dp above the bar. */
+private val RecordSize = 64.dp
+private val RecordLift = 16.dp
+
 /**
- * الرئيسية · الأشخاص · «+» تسجيل · الحركات · المتجر, right to left (the Nav board), on the M3
- * [NavigationBar]. المتجر carries the [syncDot] badge. `internal` so the shell tests can render it
- * alone.
+ * الرئيسية · الأشخاص · «+» تسجيل · الحركات · المتجر, right to left (the Nav board). The bar has
+ * rounded top corners and a flat bottom; the centre «+» is a raised green circle with no visible
+ * text, spoken as [R.string.nav_record_description]. The four tabs are stock Expressive items.
+ * المتجر carries the [syncDot] badge. `internal` so the shell tests can render it alone.
  */
 @Composable
 internal fun SadadBottomBar(navController: NavHostController, syncDot: SyncDot) {
   val active = activeTab(navController.currentBackStackEntryAsState().value?.destination)
-  NavigationBar {
-    TabItem(
-        R.string.nav_home,
-        R.drawable.ic_home,
-        R.drawable.ic_home_fill,
-        ScreenTag.NAV_HOME,
-        active == Tab.HOME,
+  Box(Modifier.fillMaxWidth()) {
+    Surface(
+        shape = BottomBarShape,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        modifier = Modifier.fillMaxWidth().padding(top = RecordLift),
     ) {
-      navController.navigateTab(Home)
+      Row(
+          modifier =
+              Modifier.fillMaxWidth()
+                  .windowInsetsPadding(WindowInsets.navigationBars)
+                  .height(BottomBarHeight)
+                  .selectableGroup(),
+          verticalAlignment = Alignment.CenterVertically,
+      ) {
+        TabItem(
+            R.string.nav_home,
+            R.drawable.ic_home,
+            R.drawable.ic_home_fill,
+            ScreenTag.NAV_HOME,
+            active == Tab.HOME,
+        ) {
+          navController.navigateTab(Home)
+        }
+        TabItem(
+            R.string.nav_people,
+            R.drawable.ic_people,
+            R.drawable.ic_people_fill,
+            ScreenTag.NAV_PEOPLE,
+            active == Tab.PEOPLE,
+        ) {
+          navController.navigateTab(People())
+        }
+        // The centre slot: «+» is drawn above the bar, outside its rounded surface.
+        Spacer(Modifier.weight(1f))
+        TabItem(
+            R.string.nav_activity,
+            R.drawable.ic_activity,
+            R.drawable.ic_activity_fill,
+            ScreenTag.NAV_ACTIVITY,
+            active == Tab.ACTIVITY,
+        ) {
+          navController.navigateTab(Activity())
+        }
+        TabItem(
+            R.string.nav_store,
+            R.drawable.ic_store,
+            R.drawable.ic_store_fill,
+            ScreenTag.NAV_STORE,
+            active == Tab.STORE,
+            syncDot,
+        ) {
+          navController.navigateTab(Store)
+        }
+      }
     }
-    TabItem(
-        R.string.nav_people,
-        R.drawable.ic_people,
-        R.drawable.ic_people_fill,
-        ScreenTag.NAV_PEOPLE,
-        active == Tab.PEOPLE,
-    ) {
-      navController.navigateTab(People())
-    }
-    RecordItem {
+    RecordItem(modifier = Modifier.align(Alignment.TopCenter)) {
       val entry = navController.currentBackStackEntry
       if (entry?.destination?.hasRoute<QuickAdd>() == true) {
         // Already adding an entry: the screen starts a new one, asking before typing is lost.
@@ -559,25 +630,6 @@ internal fun SadadBottomBar(navController: NavHostController, syncDot: SyncDot) 
       } else {
         navController.navigate(QuickAdd()) { launchSingleTop = true }
       }
-    }
-    TabItem(
-        R.string.nav_activity,
-        R.drawable.ic_activity,
-        R.drawable.ic_activity_fill,
-        ScreenTag.NAV_ACTIVITY,
-        active == Tab.ACTIVITY,
-    ) {
-      navController.navigateTab(Activity())
-    }
-    TabItem(
-        R.string.nav_store,
-        R.drawable.ic_store,
-        R.drawable.ic_store_fill,
-        ScreenTag.NAV_STORE,
-        active == Tab.STORE,
-        syncDot,
-    ) {
-      navController.navigateTab(Store)
     }
   }
 }
@@ -640,20 +692,44 @@ private fun SyncBadge(syncDot: SyncDot) {
 private data class BadgeLook(val fill: Color, val ink: Color, val glyph: Int, val tag: String)
 
 /**
- * «تسجيل»: a debt or a payment, starting from the person. A stock item that opens Quick Add; its
- * filled icon sets it apart from the tabs, and it is never the selected one.
+ * «تسجيل»: the raised green «+» circle. It carries no visible text and is never selected; the same
+ * look opens Quick Add and while it is open.
  */
 @Composable
-private fun RowScope.RecordItem(onClick: () -> Unit) {
+private fun RecordItem(modifier: Modifier = Modifier, onClick: () -> Unit) {
   val description = stringResource(R.string.nav_record_description)
-  NavigationBarItem(
-      selected = false,
-      onClick = onClick,
-      icon = { Icon(painterResource(R.drawable.ic_add_circle_fill), null) },
-      label = { Text(stringResource(R.string.nav_record)) },
+  val primary = sadadPalette.primary
+  Box(
       modifier =
-          Modifier.semantics { contentDescription = description }.testTag(ScreenTag.NAV_RECORD),
-  )
+          modifier
+              .size(RecordSize)
+              .shadow(6.dp, CircleShape)
+              .clip(CircleShape)
+              .background(primary, CircleShape)
+              .clickable(role = Role.Button, onClick = onClick)
+              .semantics { contentDescription = description }
+              .testTag(ScreenTag.NAV_RECORD),
+      contentAlignment = Alignment.Center,
+  ) {
+    Canvas(Modifier.size(26.dp)) {
+      val stroke = 3.5.dp.toPx()
+      val arm = size.minDimension / 2f - stroke / 2f
+      drawLine(
+          Color.White,
+          Offset(center.x - arm, center.y),
+          Offset(center.x + arm, center.y),
+          stroke,
+          StrokeCap.Round,
+      )
+      drawLine(
+          Color.White,
+          Offset(center.x, center.y - arm),
+          Offset(center.x, center.y + arm),
+          stroke,
+          StrokeCap.Round,
+      )
+    }
+  }
 }
 
 /** The back-stack key the contacts picker stores its [PickedContact] result under. */
@@ -677,13 +753,27 @@ internal fun NavHostController.openFirstDebtRecording(id: String) {
   }
 }
 
+/** The `Activity` route's period from Home's «عرض الأمس». */
+private const val ROUTE_YESTERDAY = "yesterday"
+
 /**
- * A save from a Contact's «دين / دفعة»: Quick Add leaves the stack and that Contact shows, the one
- * underneath when it came from there (single top), not a second copy.
+ * The Statement on yesterday. A one-day custom range, because the Statement names a [Period.Day]
+ * «اليوم» whatever its date.
  */
-internal fun NavHostController.returnToContact(id: String) {
-  navigate(ContactDetail(id)) {
-    popUpTo<QuickAdd> { inclusive = true }
-    launchSingleTop = true
-  }
+@Composable
+private fun yesterdayStatement(): HistoryViewModel {
+  val graph = requireGraph()
+  return viewModel(
+      factory =
+          viewModelFactory {
+            initializer {
+              val yesterday = LocalDate.now().minusDays(1)
+              HistoryViewModel(
+                  graph.statementSource(),
+                  createSavedStateHandle(),
+                  initialPeriod = Period.Custom(yesterday, yesterday),
+              )
+            }
+          }
+  )
 }

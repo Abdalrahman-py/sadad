@@ -31,6 +31,7 @@ import com.sadad.app.testing.TestGraph
 import com.sadad.app.testing.seedDebt
 import com.sadad.app.ui.UiTestApplication
 import com.sadad.app.ui.WithAppSnackbar
+import com.sadad.app.ui.components.SignChoice
 import com.sadad.app.ui.theme.SadadTheme
 import com.sadad.ledger.Cents
 import kotlinx.coroutines.flow.first
@@ -209,6 +210,26 @@ class SettingsScreenTest {
       // One connected group: choosing «داكن» turns the other two off.
       compose.onAllNodes(hasText("فاتح") and isOff()).assertCountEquals(1)
       compose.onAllNodes(hasText("حسب النظام") and isOff()).assertCountEquals(1)
+    }
+  }
+
+  @Test
+  fun theSignControlChangesTheSavedChoice() {
+    show { kit, _, _ ->
+      scrollTo(hasTag(SettingsTags.SIGN))
+      compose.onNodeWithTag(SettingsTags.SIGN_FLIPPED).performClick()
+
+      compose.waitUntil(timeoutMillis = 10_000) {
+        runBlocking { kit.preferences.sign.first() } == SignChoice.FLIPPED
+      }
+      assertEquals(SignChoice.FLIPPED, runBlocking { kit.preferences.sign.first() })
+      compose.waitUntil(timeoutMillis = 10_000) {
+        compose
+            .onAllNodes(hasTestTag(SettingsTags.SIGN_FLIPPED) and isOn())
+            .fetchSemanticsNodes()
+            .isNotEmpty()
+      }
+      compose.onAllNodes(hasTestTag(SettingsTags.SIGN_DEFAULT) and isOff()).assertCountEquals(1)
     }
   }
 

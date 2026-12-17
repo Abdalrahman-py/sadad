@@ -2,9 +2,9 @@ package com.sadad.app.feature.quickadd
 
 import android.content.Context
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.Arrangement
@@ -23,7 +23,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -101,12 +102,16 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.navigation.NavBackStackEntry
 import com.sadad.app.R
 import com.sadad.app.requireGraph
-import com.sadad.app.ui.components.BalanceWord
 import com.sadad.app.ui.components.Chip as ComponentChip
 import com.sadad.app.ui.components.ChipFlow
+import com.sadad.app.ui.components.PersonAvatar
+import com.sadad.app.ui.components.PersonRow as SharedPersonRow
 import com.sadad.app.ui.components.SHEKEL
+import com.sadad.app.ui.components.SadadFieldHint
 import com.sadad.app.ui.components.SadadTextField
-import com.sadad.app.ui.components.balanceWord
+import com.sadad.app.ui.components.SegmentedGap
+import com.sadad.app.ui.components.balanceSign
+import com.sadad.app.ui.components.currentSignChoice
 import com.sadad.app.ui.components.formatAmount
 import com.sadad.app.ui.components.sadadPageBackground
 import com.sadad.app.ui.components.toneColor
@@ -130,6 +135,8 @@ object QuickAddTags {
   const val ERROR = "quickadd:error"
   const val DUE_CHIP = "quickadd:due-chip"
   const val NOTE_CHIP = "quickadd:note-chip"
+  const val NOTE_NONE = "quickadd:note-none"
+  const val NOTE_ROW = "quickadd:note-row"
   const val DUE_DIALOG = "quickadd:due-dialog"
   const val NOTE_DIALOG = "quickadd:note-dialog"
   const val NOTE_EDIT_ITEMS = "quickadd:note-edit-items"
@@ -140,8 +147,11 @@ object QuickAddTags {
   const val PAY = "quickadd:mode-pay"
   const val ANOMALY = "quickadd:anomaly"
   const val RESTART = "quickadd:restart"
+  const val NOW = "quickadd:now"
 
   fun person(id: String) = "quickadd:person-$id"
+
+  fun noteItem(item: String) = "quickadd:note-item-$item"
 
   fun key(label: String) = "quickadd:key-$label"
 
@@ -159,7 +169,7 @@ const val QUICK_ADD_RESTART = "quickadd:restart-signal"
 fun QuickAddScreen(
     contactId: String?,
     payment: Boolean,
-    onOpenContact: (String) -> Unit,
+    onOpenContact: (String) -> Unit = {},
     onOpenTrash: () -> Unit,
     viewModel: QuickAddViewModel = quickAddViewModel(contactId, payment),
     frequentItems: FrequentItems = FrequentItems.get(LocalContext.current),
@@ -182,13 +192,6 @@ fun QuickAddScreen(
       }
     }
   }
-  // Saved from a Contact's «دين / دفعة»: back to them, the undo snackbar shows there.
-  LaunchedEffect(state.openContact) {
-    state.openContact?.let { id ->
-      viewModel.onContactOpened()
-      onOpenContact(id)
-    }
-  }
   // A picked phone number of someone in the archive: they are restored from the trash, not here.
   LaunchedEffect(state.openTrash) {
     if (state.openTrash) {
@@ -206,7 +209,7 @@ fun QuickAddScreen(
               state,
               viewModel,
               context,
-              fromContact = contactId != null,
+              fromContact = state.fromContact,
               frequentItems = frequentItems,
           )
     }
@@ -305,8 +308,6 @@ private fun PickerStep(state: QuickAddState, model: QuickAddViewModel) {
         onQuery = model::onQueryChange,
         onClear = model::clearQuery,
     )
-    // A new person is someone to record a debt for; the payment flow has nobody new to pay.
-    if (!state.payment) FromContactsRow(model)
     if (state.blocked) BlockedCard()
     state.error?.let {
       Text(
@@ -316,19 +317,19 @@ private fun PickerStep(state: QuickAddState, model: QuickAddViewModel) {
       )
     }
 
-    Text(
-        text = listLabelText(state),
-        color = scheme.onSurfaceVariant,
-        style = MaterialTheme.typography.bodySmall,
-    )
-
     LazyColumn(
         Modifier.fillMaxWidth().weight(1f).testTag(QuickAddTags.PEOPLE),
         contentPadding = PaddingValues(bottom = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(SegmentedGap),
     ) {
-      items(state.people, key = { it.id }) { person ->
-        PersonRow(person, onClick = { model.pick(person.id) })
+      itemsIndexed(state.people, key = { _, person -> person.id }) { index, person ->
+        QuickAddPersonRow(
+            person = person,
+            index = index,
+            count = state.people.size,
+            recent = person.id == state.recentId,
+            onClick = { model.pick(person.id) },
+        )
       }
       if (state.query.isNotBlank() && state.people.isEmpty()) {
         item {
@@ -387,6 +388,7 @@ private fun SearchField(query: String, onQuery: (String) -> Unit, onClear: () ->
           modifier =
               Modifier.weight(1f).focusRequester(focus).testTag(QuickAddTags.SEARCH).semantics {
                 contentDescription = hint
+                this[SadadFieldHint] = hint
               },
           decorationBox = { inner ->
             Box(Modifier.fillMaxWidth()) {
@@ -445,54 +447,46 @@ private fun BlockedCard() {
 }
 
 @Composable
-private fun PersonRow(person: QuickAddPerson, onClick: () -> Unit) {
-  val scheme = MaterialTheme.colorScheme
-  val supplier = person.kind == ContactKind.SUPPLIER
-  Surface(
-      color = scheme.surfaceContainerLowest,
-      shape = RoundedCornerShape(12.dp),
-      border = BorderStroke(1.dp, scheme.outlineVariant),
-      modifier =
-          Modifier.fillMaxWidth()
-              .heightIn(min = 64.dp)
-              .testTag(QuickAddTags.person(person.id))
-              .clip(RoundedCornerShape(12.dp))
-              .clickable(onClick = onClick)
-              .semantics { role = Role.Button },
-  ) {
-    Row(
-        Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-      Initials(person.initials, supplier)
-      Column(Modifier.weight(1f)) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-          Text(person.name, style = MaterialTheme.typography.titleSmall, color = scheme.onSurface)
-          if (supplier) SupplierBadge()
-        }
-        if (person.detailLine.isNotEmpty()) {
-          Text(person.detailLine, fontSize = 12.sp, color = scheme.onSurfaceVariant)
-        }
-      }
-      BalanceWord(person.balance)
-    }
-  }
-}
-
-@Composable
-private fun SupplierBadge() {
-  val scheme = MaterialTheme.colorScheme
-  Surface(color = scheme.surfaceVariant, shape = RoundedCornerShape(8.dp)) {
-    Text(
-        stringResource(R.string.quickadd_supplier_badge),
-        color = scheme.onSurfaceVariant,
-        style = MaterialTheme.typography.bodySmall,
-        modifier = Modifier.padding(horizontal = 8.dp, vertical = 1.dp),
+private fun QuickAddPersonRow(
+    person: QuickAddPerson,
+    index: Int,
+    count: Int,
+    recent: Boolean,
+    onClick: () -> Unit,
+) {
+  val row: @Composable (Modifier) -> Unit = { modifier ->
+    SharedPersonRow(
+        name = person.name,
+        phone = person.phone,
+        balance = balanceSign(person.net.value, currentSignChoice()),
+        index = index,
+        count = count,
+        supplier = person.kind == ContactKind.SUPPLIER,
+        onClick = onClick,
+        modifier = modifier,
     )
+  }
+  if (!recent) {
+    row(Modifier.testTag(QuickAddTags.person(person.id)))
+    return
+  }
+  Box(Modifier.fillMaxWidth()) {
+    row(Modifier.fillMaxWidth().testTag(QuickAddTags.person(person.id)))
+    Surface(
+        color = MaterialTheme.colorScheme.primary,
+        contentColor = MaterialTheme.colorScheme.onPrimary,
+        shape = RoundedCornerShape(8.dp),
+        modifier =
+            Modifier.align(Alignment.TopEnd)
+                .padding(top = 4.dp, end = 8.dp)
+                .testTag(QuickAddTags.NOW),
+    ) {
+      Text(
+          stringResource(R.string.quickadd_now),
+          style = MaterialTheme.typography.labelSmall,
+          modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+      )
+    }
   }
 }
 
@@ -547,8 +541,11 @@ private fun AmountStep(
   val scheme = MaterialTheme.colorScheme
   var choosingDue by rememberSaveable { mutableStateOf(false) }
   var writingNote by rememberSaveable { mutableStateOf(false) }
+  val loadedItems by frequentItems.items.collectAsState(null)
+  val suggestions = loadedItems.orEmpty()
   val person = state.selected
   val supplier = person?.kind == ContactKind.SUPPLIER
+  val signChoice = currentSignChoice()
   Column(Modifier.fillMaxSize().padding(start = 16.dp, end = 16.dp, bottom = 20.dp)) {
     Row(
         Modifier.fillMaxWidth().height(64.dp),
@@ -564,7 +561,7 @@ private fun AmountStep(
           )
         }
       }
-      Initials(person?.initials ?: "؟", supplier == true)
+      PersonAvatar(supplier = supplier == true)
       Column(Modifier.weight(1f)) {
         Text(
             person?.name.orEmpty(),
@@ -572,14 +569,14 @@ private fun AmountStep(
             fontSize = 16.sp,
             color = scheme.onSurface,
         )
-        val balance = balanceWord(person?.net?.value ?: 0L)
+        val balance = balanceSign(person?.net?.value ?: 0L, signChoice)
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
           Text(
               text =
                   stringResource(
                       if (supplier == true) R.string.quickadd_supplier_badge
                       else R.string.quickadd_customer
-                  ) + " · " + balance.word,
+                  ),
               fontSize = 13.sp,
               color = scheme.onSurfaceVariant,
           )
@@ -588,6 +585,12 @@ private fun AmountStep(
                 balance.amount,
                 style = MaterialTheme.typography.titleSmall,
                 color = toneColor(balance.tone),
+            )
+          } else {
+            Text(
+                balance.word,
+                style = MaterialTheme.typography.titleSmall,
+                color = scheme.onSurfaceVariant,
             )
           }
         }
@@ -652,8 +655,37 @@ private fun AmountStep(
       }
     }
 
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-      if (!state.payment) {
+    if (!state.payment) {
+      // One scrollable row: «بدون بيان», «بيان آخر», the frequent items, then «الاستحقاق».
+      val tokens = noteTokens(state.note)
+      val customNote =
+          state.note.isNotBlank() && tokens.any { token -> suggestions.none { it == token } }
+      Row(
+          Modifier.fillMaxWidth()
+              .horizontalScroll(rememberScrollState())
+              .testTag(QuickAddTags.NOTE_ROW),
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+      ) {
+        Chip(
+            label = stringResource(R.string.quickadd_note_none),
+            active = state.noNote && state.note.isBlank(),
+            onClick = model::chooseNoNote,
+            tag = QuickAddTags.NOTE_NONE,
+        )
+        Chip(
+            label = stringResource(R.string.quickadd_note_other),
+            active = customNote,
+            onClick = { writingNote = true },
+            tag = QuickAddTags.NOTE_CHIP,
+        )
+        for (item in suggestions) {
+          Chip(
+              label = item,
+              active = tokens.contains(item),
+              onClick = { model.tapFrequentItem(item) },
+              tag = QuickAddTags.noteItem(item),
+          )
+        }
         // A due date belongs to what a customer owes; a supplier's goods have none.
         if (supplier != true) {
           Chip(
@@ -665,15 +697,9 @@ private fun AmountStep(
               tag = QuickAddTags.DUE_CHIP,
           )
         }
-        Chip(
-            label =
-                state.note.takeIf { it.isNotBlank() }?.let { it.trim().take(NOTE_CHIP_CHARS) }
-                    ?: stringResource(R.string.quickadd_note),
-            active = state.note.isNotEmpty(),
-            onClick = { writingNote = true },
-            tag = QuickAddTags.NOTE_CHIP,
-        )
-      } else {
+      }
+    } else {
+      Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         for (method in QUICK_METHODS) {
           Chip(
               label = methodLabel(method),
@@ -682,8 +708,8 @@ private fun AmountStep(
               tag = QuickAddTags.method(method),
           )
         }
+        Spacer(Modifier.weight(1f))
       }
-      Spacer(Modifier.weight(1f))
     }
     Spacer(Modifier.height(12.dp))
 
@@ -1034,7 +1060,6 @@ private fun NoteDialog(
 }
 
 private const val NOTE_MAX_CHARS = 200
-private const val NOTE_CHIP_CHARS = 14
 
 /** The stock save button: `error` for a debt, `primary` for a payment. */
 @Composable
@@ -1057,28 +1082,7 @@ private fun SaveButton(text: String, payment: Boolean, enabled: Boolean, onClick
 
 /* --------------------------------------------------------- small parts */
 
-@Composable
-private fun Initials(initials: String, supplier: Boolean) {
-  val scheme = MaterialTheme.colorScheme
-  val shape = if (supplier) RoundedCornerShape(12.dp) else CircleShape
-  Box(
-      Modifier.size(40.dp).clip(shape).background(scheme.primaryContainer),
-      contentAlignment = Alignment.Center,
-  ) {
-    Text(
-        initials,
-        color = scheme.onPrimaryContainer,
-        style = MaterialTheme.typography.titleSmall,
-    )
-  }
-}
-
 /* --------------------------------------------------------------- text */
-
-@Composable
-private fun listLabelText(state: QuickAddState): String =
-    if (state.query.isBlank()) stringResource(R.string.quickadd_recent)
-    else "${state.people.size} " + stringResource(R.string.quickadd_result)
 
 @Composable
 private fun methodLabel(method: PaymentMethod): String =

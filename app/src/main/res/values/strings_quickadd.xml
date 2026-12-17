@@ -10,6 +10,10 @@
     <string name="quickadd_sentence_payment">سجّل دفعة ₪%1$s من %2$s</string>
     <string name="quickadd_sentence_supplier_debt">سجّل ₪%1$s ل%2$s</string>
     <string name="quickadd_sentence_supplier_payment">سجّل دفع ₪%1$s ل%2$s</string>
+    <string name="quickadd_sentence_debt_note">سجّل ₪%1$s على %2$s: %3$s</string>
+    <string name="quickadd_sentence_payment_note">سجّل دفعة ₪%1$s من %2$s: %3$s</string>
+    <string name="quickadd_sentence_supplier_debt_note">سجّل ₪%1$s ل%2$s: %3$s</string>
+    <string name="quickadd_sentence_supplier_payment_note">سجّل دفع ₪%1$s ل%2$s: %3$s</string>
 
     <!-- The line under the amount that states what the entry does to the balance. -->
     <string name="quickadd_preview_empty">اكتب المبلغ</string>
@@ -31,12 +35,10 @@
 
     <!-- The picker. -->
     <string name="quickadd_picker_title">تسجيل لمن؟</string>
-    <string name="quickadd_search_hint">ابحث بالاسم أو رقم الهاتف</string>
+    <string name="quickadd_search_hint">مثال: مريم حسن</string>
     <string name="quickadd_clear_search">مسح البحث</string>
-    <string name="quickadd_recent">الأحدث والأكثر تعاملًا</string>
     <string name="quickadd_supplier_badge">مورد</string>
     <string name="quickadd_new_result">إضافة «%1$s» كشخص جديد</string>
-    <string name="quickadd_result">نتيجة</string>
     <string name="quickadd_no_results">لا يوجد شخص بهذا الاسم أو الرقم. البحث يتجاهل الفرق بين أ وا وإ، وة وه، وى وي.</string>
     <string name="quickadd_blocked_title">لا يمكن الحفظ الآن</string>
     <string name="quickadd_blocked_body">هذا الجهاز غير معتمد للتسجيل. راجع صاحب المتجر.</string>
@@ -50,17 +52,19 @@
     <string name="quickadd_pay_customer">استلام دفعة</string>
     <string name="quickadd_debt_supplier">بضاعة بالدين</string>
     <string name="quickadd_pay_supplier">دفع للمورد</string>
-    <string name="quickadd_due">موعد الاستحقاق</string>
+    <string name="quickadd_due">الاستحقاق</string>
     <string name="quickadd_note">ملاحظة</string>
+    <string name="quickadd_note_none">بدون بيان</string>
+    <string name="quickadd_note_other">بيان آخر</string>
     <string name="quickadd_due_on">يستحق %1$s</string>
     <string name="quickadd_due_confirm">تم</string>
     <string name="quickadd_due_clear">إزالة</string>
-    <string name="quickadd_note_hint">مثلا: كولا و حاجات</string>
+    <string name="quickadd_note_hint">خبز وحليب</string>
     <string name="quickadd_note_save">حفظ</string>
     <!-- The frequent items editor the note dialog opens; the list is kept on this phone only. -->
     <string name="quickadd_items_edit">تعديل</string>
     <string name="quickadd_items_title">الأصناف المتكررة</string>
-    <string name="quickadd_items_hint">صنف جديد</string>
+    <string name="quickadd_items_hint">مثال: خبز</string>
     <string name="quickadd_items_add">إضافة</string>
     <string name="quickadd_items_up">أعلى</string>
     <string name="quickadd_items_down">أسفل</string>
@@ -86,11 +90,11 @@
 
     <!-- The undo snackbar after a save; its text is the save sentence. -->
     <string name="quickadd_undo">تراجع</string>
-    <string name="quickadd_contacts_section">اختر من جهات الاتصال</string>
     <string name="quickadd_new_person_title">شخص جديد</string>
     <string name="quickadd_new_person_continue">متابعة</string>
     <string name="quickadd_open_record">فتح سجل الشخص</string>
     <string name="quickadd_restart_title">تجاهل المدخل الحالي؟</string>
     <string name="quickadd_restart_confirm">تجاهل</string>
     <string name="quickadd_restart_keep">متابعة</string>
+    <string name="quickadd_now">الآن</string>
 </resources>

@@ -1,0 +1,73 @@
+package com.sadad.app.feature.quickadd
+
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.viewModelScope
+import com.sadad.app.feature.auth.MainDispatcherRule
+import com.sadad.app.testing.TestGraph
+import com.sadad.app.testing.seedDebt
+import com.sadad.app.ui.UiTestApplication
+import com.sadad.app.ui.theme.SadadTheme
+import com.sadad.ledger.Cents
+import kotlinx.coroutines.runBlocking
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/** People and the Quick Add picker draw the same shared person row, without initials. */
+@RunWith(RobolectricTestRunner::class)
+@Config(application = UiTestApplication::class)
+class QuickAddPickerRowTest {
+  @get:Rule val compose = createComposeRule()
+  @get:Rule val main = MainDispatcherRule()
+
+  @Test
+  fun thePickerRowShowsTheSameContentAsPeopleWithoutInitials() {
+    val fixture = runBlocking {
+      TestGraph.signedIn().also { fixture ->
+        val id =
+            checkNotNull(fixture.graph.current.value)
+                .repository
+                .addContact("سامي", "0599123456", null, null, null)
+                .getOrThrow()
+        fixture.settleAll()
+        checkNotNull(fixture.graph.current.value).seedDebt(id, amount = Cents(12_500))
+        fixture.settleAll()
+      }
+    }
+    fixture.use {
+      val model =
+          QuickAddViewModel(fixture.graph.quickAddSource(), null, false, SavedStateHandle()).also {
+            fixture.closeWithStore(it.viewModelScope)
+          }
+      compose.setContent {
+        SadadTheme {
+          QuickAddScreen(
+              contactId = null,
+              payment = false,
+              onOpenContact = {},
+              onOpenTrash = {},
+              viewModel = model,
+          )
+        }
+      }
+      compose.waitUntil(10_000) { model.state.value.loaded && model.state.value.people.size == 1 }
+      val person = model.state.value.people.single()
+
+      compose.onNodeWithTag(QuickAddTags.person(person.id)).assertIsDisplayed()
+      compose.onNodeWithText("سامي").assertIsDisplayed()
+      compose.onNodeWithText("0599123456").assertIsDisplayed()
+      compose.onNodeWithText("…456").assertDoesNotExist()
+      compose.onNodeWithText("الأحدث والأكثر تعاملًا").assertDoesNotExist()
+      compose.onNodeWithText("اختر من جهات الاتصال").assertDoesNotExist()
+      compose.onNodeWithText("سا").assertDoesNotExist()
+      compose.onNodeWithContentDescription("−125 شيكل").assertIsDisplayed()
+    }
+  }
+}

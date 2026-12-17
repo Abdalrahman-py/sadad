@@ -28,7 +28,7 @@ import com.sadad.app.R
 @Composable
 fun EmptyState(
     title: String,
-    detail: String,
+    detail: String? = null,
     modifier: Modifier = Modifier,
     icon: Int = R.drawable.ic_ledger,
 ) {
@@ -59,12 +59,14 @@ fun EmptyState(
           style = MaterialTheme.typography.titleMedium,
           textAlign = TextAlign.Center,
       )
-      Text(
-          text = detail,
-          color = scheme.onSurfaceVariant,
-          style = MaterialTheme.typography.bodyMedium,
-          textAlign = TextAlign.Center,
-      )
+      if (!detail.isNullOrBlank()) {
+        Text(
+            text = detail,
+            color = scheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodyMedium,
+            textAlign = TextAlign.Center,
+        )
+      }
     }
   }
 }
