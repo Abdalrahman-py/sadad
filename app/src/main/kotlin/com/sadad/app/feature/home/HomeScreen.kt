@@ -280,7 +280,7 @@ private fun DayTile(kind: MovementKind, amount: Cents, label: String, modifier: 
         verticalAlignment = Alignment.CenterVertically,
     ) {
       MovementCircle(kind, movementSign(kind, Direction.RECEIVABLE))
-      // One line beside the circle: ₪ never wraps above the number; a narrow phone shrinks it.
+      // One line beside the circle: ₪ never wraps above the number.
       MoneyText(
           amount,
           style = MaterialTheme.typography.titleMedium,
