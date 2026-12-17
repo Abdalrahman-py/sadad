@@ -1,9 +1,9 @@
 package com.sadad.app.feature.home
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
@@ -35,9 +35,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -50,9 +48,11 @@ import com.sadad.app.R
 import com.sadad.app.export.MovementKind
 import com.sadad.app.requireGraph
 import com.sadad.app.ui.components.BalanceTone
+import com.sadad.app.ui.components.CentredEmpty
 import com.sadad.app.ui.components.MoneyText
 import com.sadad.app.ui.components.MovementCircle
 import com.sadad.app.ui.components.MovementRow
+import com.sadad.app.ui.components.SadadButton
 import com.sadad.app.ui.components.SegmentedGap
 import com.sadad.app.ui.components.formatTime
 import com.sadad.app.ui.components.movementSign
@@ -79,6 +79,7 @@ object HomeTags {
   const val SHOW_ALL = "home:show-all"
   const val YESTERDAY = "home:yesterday"
   const val OFFLINE = "home:offline"
+  const val EMPTY = "home:empty"
   const val EMPTY_CTA = "home:empty-cta"
 
   fun movement(id: String) = "home:movement-$id"
@@ -137,19 +138,23 @@ fun HomeContent(
       return@Column
     }
     PullToRefreshBox(isRefreshing = state.refreshing, onRefresh = onRefresh) {
-      Column(
-          Modifier.fillMaxSize()
-              .verticalScroll(rememberScrollState())
-              .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
-          verticalArrangement = Arrangement.spacedBy(16.dp),
-      ) {
-        state.offline?.let { OfflineBanner(it) }
-        // Ticket 238 builds the new store's centred «سجّل أول دين» here.
-        if (state.empty) {
-          EmptyStart(onRecord)
-        } else {
-          Hero(state)
-          TodayList(state, onOpenContact, onOpenYesterday, onToggleExpanded)
+      BoxWithConstraints {
+        val page = maxHeight
+        Column(
+            Modifier.fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+          state.offline?.let { OfflineBanner(it) }
+          if (state.empty) {
+            // The scroll column has no height of its own: the block takes the page's (less the
+            // column's 28dp padding) to sit in its middle.
+            EmptyStart(onRecord, Modifier.fillMaxWidth().heightIn(min = page - 28.dp))
+          } else {
+            Hero(state)
+            TodayList(state, onOpenContact, onOpenYesterday, onToggleExpanded)
+          }
         }
       }
     }
@@ -345,36 +350,18 @@ private fun HeaderLink(text: String, tag: String, onClick: () -> Unit) {
 
 /* ------------------------------------------------------------------ empty */
 
+/** A store with no people yet: one centred block whose only action is the first Debt. */
 @Composable
-private fun EmptyStart(onRecord: () -> Unit) {
-  val scheme = MaterialTheme.colorScheme
-  Column(
-      Modifier.fillMaxWidth().padding(top = 48.dp),
-      horizontalAlignment = Alignment.CenterHorizontally,
-      verticalArrangement = Arrangement.spacedBy(16.dp),
+private fun EmptyStart(onRecord: () -> Unit, modifier: Modifier) {
+  CentredEmpty(
+      line = stringResource(R.string.home_empty_card_title),
+      modifier = modifier.testTag(HomeTags.EMPTY),
   ) {
-    Text(
-        stringResource(R.string.home_empty_card_title),
-        style = MaterialTheme.typography.titleLarge,
-        color = scheme.onSurface,
-        textAlign = TextAlign.Center,
+    SadadButton(
+        text = stringResource(R.string.home_empty_cta),
+        onClick = onRecord,
+        modifier = Modifier.fillMaxWidth().testTag(HomeTags.EMPTY_CTA),
     )
-    Box(
-        Modifier.fillMaxWidth()
-            .height(52.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(scheme.primary)
-            .clickable(onClick = onRecord)
-            .testTag(HomeTags.EMPTY_CTA)
-            .semantics { role = Role.Button },
-        contentAlignment = Alignment.Center,
-    ) {
-      Text(
-          stringResource(R.string.home_empty_cta),
-          style = MaterialTheme.typography.titleMedium,
-          color = scheme.onPrimary,
-      )
-    }
   }
 }
 

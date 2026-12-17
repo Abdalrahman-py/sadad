@@ -35,6 +35,7 @@
 
     <!-- The picker. -->
     <string name="quickadd_picker_title">تسجيل لمن؟</string>
+    <string name="quickadd_nobody">لا أشخاص بعد</string>
     <string name="quickadd_search_hint">مثال: مريم حسن</string>
     <string name="quickadd_clear_search">مسح البحث</string>
     <string name="quickadd_supplier_badge">مورد</string>

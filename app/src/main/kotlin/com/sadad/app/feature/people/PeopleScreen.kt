@@ -59,7 +59,9 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.sadad.app.R
 import com.sadad.app.requireGraph
+import com.sadad.app.ui.components.CentredEmpty
 import com.sadad.app.ui.components.PersonRow as SharedPersonRow
+import com.sadad.app.ui.components.SadadButton
 import com.sadad.app.ui.components.SadadFieldHint
 import com.sadad.app.ui.components.SegmentedGap
 import com.sadad.app.ui.components.balanceSign
@@ -75,6 +77,7 @@ internal object PeopleTags {
   const val SEARCH = "people:search"
   const val LIST = "people:list"
   const val TOTAL = "people:total"
+  const val EMPTY = "people:empty"
 
   fun row(id: String) = "people:row:$id"
 }
@@ -109,7 +112,27 @@ fun PeopleContent(
     onAdd: () -> Unit = {},
 ) {
   val list = rememberLazyListState()
+  // Nobody at all, not a search or chip that found nobody: one centred action, no search, no FAB.
+  val nobody =
+      state.loaded &&
+          state.rows.isEmpty() &&
+          state.query.isEmpty() &&
+          state.filter == PeopleFilter.ALL
   Box(Modifier.fillMaxSize().sadadPageBackground().testTag(PeopleTags.SCREEN)) {
+    if (nobody) {
+      CentredEmpty(
+          line = null,
+          icon = R.drawable.ic_people,
+          modifier = Modifier.fillMaxSize().padding(24.dp).testTag(PeopleTags.EMPTY),
+      ) {
+        SadadButton(
+            text = stringResource(R.string.people_add_first),
+            onClick = onAdd,
+            modifier = Modifier.fillMaxWidth(),
+        )
+      }
+      return@Box
+    }
     Column(Modifier.fillMaxSize()) {
       Column(
           Modifier.padding(16.dp),

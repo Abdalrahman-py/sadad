@@ -57,9 +57,10 @@ class HistoryScreenTest {
   @get:Rule val main = MainDispatcherRule()
 
   @Test
-  fun anEmptyStoreShowsTheArabicEmptyState() {
+  fun anEmptyStatementShowsOneLineAndNoAction() {
     show(seed = false) {
       compose.onNodeWithText("السجل فارغ").assertIsDisplayed()
+      compose.onNodeWithText("ستظهر الديون والدفعات هنا بعد تسجيلها.").assertDoesNotExist()
     }
   }
 

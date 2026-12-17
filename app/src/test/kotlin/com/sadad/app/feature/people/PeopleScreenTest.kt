@@ -291,6 +291,26 @@ class PeopleScreenTest {
   }
 
   @Test
+  fun aStoreWithNobodyOffersTheFirstPersonInTheMiddleAndNoFloatingButton() {
+    var added = 0
+    compose.setContent {
+      SadadTheme { PeopleContent(PeopleState(loaded = true), onAdd = { added++ }) }
+    }
+
+    compose.onNodeWithTag(PeopleTags.ADD).assertDoesNotExist()
+    compose.onNodeWithTag(PeopleTags.SEARCH).assertDoesNotExist()
+    compose.onNodeWithText("لا توجد نتائج").assertDoesNotExist()
+    val screen = compose.onNodeWithTag(PeopleTags.SCREEN).fetchSemanticsNode().boundsInRoot
+    val block = compose.onNodeWithTag(PeopleTags.EMPTY).fetchSemanticsNode().boundsInRoot
+    assertTrue(
+        "the block sits in the middle, not at the top: $block in $screen",
+        Math.abs(block.center.y - screen.center.y) < screen.height * 0.05f,
+    )
+    compose.onNodeWithText("أضف أول شخص").assertIsDisplayed().performClick()
+    assertEquals(1, added)
+  }
+
+  @Test
   fun theSignSettingFlipsAPersonRowWithoutARestart() {
     val sami = row("1", "سامي", supplier = false, net = Cents(12_500))
     var sign by mutableStateOf(SignChoice.DEFAULT)
