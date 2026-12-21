@@ -32,6 +32,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.Insets
@@ -87,8 +88,8 @@ import org.robolectric.annotation.Config
 /**
  * Target 36 draws edge-to-edge with no opt-out, so a screen that sits under the status or
  * navigation bar hides content or a tap target. Each root destination is rendered in the real
- * `SadadShell` (no top bar: each screen draws its own header), with simulated bar insets, and every
- * tap target on screen must lie between the bars.
+ * `SadadShell` (the bar, when the destination has one, sits under the status bar), with simulated
+ * bar insets, and every tap target on screen must lie between the bars.
  *
  * The device is a Pixel 7 (411 x 914 dp at 420 dpi); Robolectric 4.17 ships no
  * `RobolectricDeviceQualifiers` constant, so the qualifier is spelled out.
@@ -122,7 +123,6 @@ class EdgeToEdgeTest {
                       monthDebts = Cents(3_000),
                       monthPayments = Cents(1_000),
                       monthPaymentsCount = 1,
-                      collectionPercent = 33,
                   )
           )
         }
@@ -145,7 +145,7 @@ class EdgeToEdgeTest {
 
   @Test
   fun historyClearsTheBars() =
-      inShellWithStore(Activity) { fixture ->
+      inShellWithStore(Activity()) { fixture ->
         awaiting { seedContacts(fixture) }
         val history = HistoryViewModel(fixture.graph.statementSource(), SavedStateHandle())
         fixture.closeWithStore(history.viewModelScope)
@@ -291,6 +291,50 @@ class EdgeToEdgeTest {
         composable<Home> { KeyboardStubDestination() }
       }
 
+  /** The bottom bar hides under the keyboard, so the snackbar must clear the keyboard itself. */
+  @Test
+  fun aSnackbarSitsAboveTheKeyboard() =
+      inShell(
+          Home,
+          check = {
+            compose.runOnUiThread {
+              val ime =
+                  WindowInsetsCompat.Builder()
+                      .setInsets(
+                          WindowInsetsCompat.Type.ime(),
+                          Insets.of(0, 0, 0, (IME_DP * density).toInt()),
+                      )
+                      .setVisible(WindowInsetsCompat.Type.ime(), true)
+                      .build()
+              ViewCompat.dispatchApplyWindowInsets(
+                  compose.activity.findViewById<View>(android.R.id.content),
+                  ime,
+              )
+            }
+            compose.waitForIdle()
+            compose.onNodeWithTag(SHOW_SNACKBAR).performClick()
+            val height = compose.onRoot().fetchSemanticsNode().size.height
+            val imeTop = height - (IME_DP * density).toInt()
+            val shown = compose.onNodeWithText("تم الحفظ").fetchSemanticsNode().boundsInWindow
+            assertTrue(
+                "the snackbar is under the keyboard (snackbar ${shown.bottom}, keyboard $imeTop)",
+                shown.bottom <= imeTop + 0.5f,
+            )
+          },
+      ) {
+        composable<Home> {
+          val snackbar = LocalAppSnackbar.current
+          Box(Modifier.fillMaxSize()) {
+            Button(
+                onClick = { snackbar?.show("تم الحفظ") },
+                modifier = Modifier.testTag(SHOW_SNACKBAR),
+            ) {
+              Text("show")
+            }
+          }
+        }
+      }
+
   /** A form destination: text fields the keyboard could cover, ending in the save button. */
   @Composable
   private fun KeyboardStubDestination() {
@@ -431,6 +475,7 @@ class EdgeToEdgeTest {
     const val OUTER = "outer-top"
     const val INNER = "inner-top"
     const val FORM_SAVE = "form-save"
+    const val SHOW_SNACKBAR = "show-snackbar"
     const val IME_DP = 300
   }
 }

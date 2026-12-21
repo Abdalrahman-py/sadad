@@ -457,6 +457,36 @@ class ContactDetailViewModelTest {
   }
 
   @Test
+  fun aPaymentOnAZeroBalanceIsAPaymentRowNotAPayableDebt() = runTest {
+    TestGraph.signedIn().use { fixture ->
+      val person = contact("سمير", contactId(1), minute = 0)
+      // Nothing owed: the quick-add flow writes only the credit Debt, with no payment parts.
+      val credit = creditDebt(person.entityId, amount = 30_000, minute = 1)
+      val later = debt(person.entityId, amount = 20_000, minute = 2)
+      fixture.seedCommands(
+          listOf(person, credit, later, offset(later.entityId, credit.entityId, 20_000, minute = 2))
+      )
+
+      val model =
+          ContactDetailViewModel(fixture.graph.contactDetailSource(), person.entityId, context)
+              .also {
+                fixture.closeWithStore(it.viewModelScope)
+              }
+      val state = model.state.first { it.loaded && it.movements.size == 2 }
+
+      val row = state.movements.first { it.id == credit.entityId }
+      assertEquals(MovementKind.PAYMENT, row.kind)
+      assertEquals(Direction.RECEIVABLE, row.direction)
+      assertEquals(Cents(30_000), row.amount)
+      assertEquals(null, row.offsetted)
+      assertEquals(Cents.ZERO, row.settled)
+      assertEquals(Cents(30_000), row.credit)
+      assertFalse("a later Debt used the credit", row.canDelete)
+      assertEquals(context.getString(R.string.contacts_delete_credit_used), row.blockedReason)
+    }
+  }
+
+  @Test
   fun aDebtPaidFromCreditSaysHowMuchWasDeducted() = runTest {
     TestGraph.signedIn().use { fixture ->
       val person = contact("سمير", contactId(1), minute = 0)
@@ -579,7 +609,7 @@ class ContactDetailViewModelTest {
   }
 
   @Test
-  fun aDebtIsDeletedOnlyAfterTheSecondConfirm() = runTest {
+  fun aDebtIsDeletedOnlyWhenItsUndoWindowEnds() = runTest {
     TestGraph.signedIn().use { fixture ->
       val person = contact("سمير", contactId(1), minute = 0)
       val open = debt(person.entityId, 10_000, id = contactId(11), minute = 1)
@@ -591,12 +621,12 @@ class ContactDetailViewModelTest {
       assertTrue(row.canDelete)
 
       model.askDeleteMovement(row.id)
-      assertFalse(model.state.first { it.deleting != null }.deleteFinal)
+      model.state.first { it.deleting != null }
       model.confirmDeleteMovement()
-      assertTrue(model.state.first { it.deleteFinal }.deleting != null)
-      assertTrue("nothing is queued before the final confirm", outboxRows(fixture).isEmpty())
+      assertEquals(MovementKind.DEBT, model.state.first { it.undoMovement != null }.undoMovement)
+      assertTrue("nothing is queued inside the undo window", outboxRows(fixture).isEmpty())
 
-      model.confirmDeleteMovement()
+      model.commitMovementDelete()
       val correction = awaitOutbox(fixture, 1).single().command.payload() as DebtCorrect
       assertEquals(open.entityId, correction.debtId)
       assertEquals(Cents.ZERO, correction.amountCents)
@@ -644,11 +674,16 @@ class ContactDetailViewModelTest {
       val row = model.state.first { it.movements.isNotEmpty() }.movements.single()
 
       model.askDeleteMovement(row.id)
-      model.confirmDeleteMovement()
       model.dismissDeleteMovement()
       model.confirmDeleteMovement()
+      model.askDeleteMovement(row.id)
+      model.confirmDeleteMovement()
+      model.undoMovementDelete()
+      model.commitMovementDelete()
 
-      assertNull(model.state.first { it.deleting == null }.deleting)
+      // State is combined on its own coroutine, so wait for it to settle, not for the first
+      // emission without an undo: that can still be the one from the second ask.
+      model.state.first { it.undoMovement == null && it.deleting == null }
       assertTrue(outboxRows(fixture).isEmpty())
     }
   }
@@ -887,7 +922,7 @@ class ContactDetailViewModelTest {
   private fun ContactDetailViewModel.deleteConfirmed(movementId: String) {
     askDeleteMovement(movementId)
     confirmDeleteMovement()
-    confirmDeleteMovement()
+    commitMovementDelete()
   }
 
   private suspend fun outboxRows(fixture: TestGraph) =

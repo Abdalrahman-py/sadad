@@ -6,7 +6,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.sadad.app.R
-import com.sadad.app.data.ledger.paymentGroups
+import com.sadad.app.data.ledger.paymentMovements
 import com.sadad.app.export.MovementKind
 import com.sadad.app.export.StatementExport
 import com.sadad.app.export.StatementFormat
@@ -63,46 +63,34 @@ internal fun historyMovements(
 ): List<HistoryMovement> {
   val names = view.contacts.associate { it.id to it.name }
   val debts = view.debts.associateBy { it.id }
-  val credits =
-      view.debts
-          .filter { it.origin == DebtOrigin.OVERPAYMENT && it.amount > Cents.ZERO }
-          .associateBy { Triple(it.contactId, it.createdAt, it.createdBy) }
-  val pairedCredits = HashSet<String>()
   val rows = mutableListOf<HistoryMovement>()
-  for (parts in paymentGroups(view.payments.filter { !it.reversed }, debts)) {
-    val first = parts.first()
-    val direction = debts.getValue(first.debtId).direction
-    val credit =
-        credits[Triple(first.contactId, first.createdAt, first.createdBy)]?.takeIf {
-          direction == Direction.RECEIVABLE
-        }
-    credit?.let { pairedCredits += it.id }
-    if (first.createdAt !in bounds) continue
-    val name = names[first.contactId] ?: continue
+  for (payment in paymentMovements(view.payments.filter { !it.reversed }, debts)) {
+    if (payment.createdAt !in bounds) continue
+    val name = names[payment.contactId] ?: continue
     rows +=
         HistoryMovement(
-            id = first.id,
-            contactId = first.contactId,
+            id = payment.id,
+            contactId = payment.contactId,
             name = name,
             kind = MovementKind.PAYMENT,
-            direction = direction,
-            amount = parts.fold(credit?.amount ?: Cents.ZERO) { sum, part -> sum + part.amount },
-            createdAt = first.createdAt,
-            pending = parts.any { it.pending } || credit?.pending == true,
+            direction = payment.direction,
+            amount = payment.amount,
+            createdAt = payment.createdAt,
+            pending = payment.pending,
         )
   }
   for (debt in view.debts) {
-    // A Debt corrected to zero was deleted.
-    if (debt.amount == Cents.ZERO || debt.createdAt !in bounds || debt.id in pairedCredits) continue
+    // A Debt corrected to zero was deleted; a credit belongs to its payment.
+    if (debt.amount == Cents.ZERO || debt.origin == DebtOrigin.OVERPAYMENT) continue
+    if (debt.createdAt !in bounds) continue
     val name = names[debt.contactId] ?: continue
-    val creditOnly = debt.origin == DebtOrigin.OVERPAYMENT
     rows +=
         HistoryMovement(
             id = debt.id,
             contactId = debt.contactId,
             name = name,
-            kind = if (creditOnly) MovementKind.PAYMENT else MovementKind.DEBT,
-            direction = if (creditOnly) Direction.RECEIVABLE else debt.direction,
+            kind = MovementKind.DEBT,
+            direction = debt.direction,
             amount = debt.amount,
             createdAt = debt.createdAt,
             pending = debt.pending,
@@ -118,8 +106,13 @@ class HistoryViewModel(
     private val source: StatementSource,
     private val saved: SavedStateHandle,
     private val clock: Clock = Clock.systemDefaultZone(),
-    /** The period a first open shows; once the user picks one, the saved filter wins. */
-    initialPeriod: Period = Period.Month(YearMonth.now(clock)),
+    /**
+     * The period a first open shows: today, or this month when the route's `period` is `month`.
+     * Once the user picks one, the saved filter wins, also across tab switches.
+     */
+    initialPeriod: Period =
+        if (saved.get<String>(ROUTE_PERIOD) == ROUTE_MONTH) Period.Month(YearMonth.now(clock))
+        else Period.Day(LocalDate.now(clock)),
 ) : ViewModel() {
   private val newestFirst = MutableStateFlow(saved.get<Boolean>(NEWEST_FIRST) ?: true)
   private val period =
@@ -231,8 +224,12 @@ class HistoryViewModel(
       val error: String? = null,
   )
 
-  private companion object {
-    const val NEWEST_FIRST = "history:newest-first"
-    const val PERIOD = "history:period"
+  companion object {
+    /** The `Activity` route's argument, read from its saved state. */
+    private const val ROUTE_PERIOD = "period"
+    /** The route value that opens this month, as Home's month card does. */
+    const val ROUTE_MONTH = "month"
+    private const val NEWEST_FIRST = "history:newest-first"
+    private const val PERIOD = "history:period"
   }
 }

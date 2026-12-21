@@ -48,8 +48,6 @@ data class HomeUiState(
     val monthDebts: Cents = Cents.ZERO,
     val monthPayments: Cents = Cents.ZERO,
     val monthPaymentsCount: Int = 0,
-    /** Collection ÷ month debts, capped at 100. */
-    val collectionPercent: Int = 0,
     val followUps: List<HomeFollowUp> = emptyList(),
     /** Everyone who needs chasing, not only the rows drawn. */
     val followUpCount: Int = 0,
@@ -69,17 +67,6 @@ private val followUpOrder: Comparator<HomeFollowUp> =
     compareByDescending<HomeFollowUp> { it.lateDays ?: 0 }
         .thenByDescending { it.amount.value }
         .thenBy { it.name }
-
-/** Collection ÷ month debts, capped at 100; no debts means no share. */
-private fun collectionPercent(monthDebts: Cents, monthPayments: Cents): Int =
-    if (monthDebts.value > 0L) {
-          ((monthPayments.value * 100L + monthDebts.value / 2) / monthDebts.value).coerceAtMost(
-              100L
-          )
-        } else {
-          0L
-        }
-        .toInt()
 
 /**
  * Follows the open store: its stored summary, the queue, the connection, and the store's name. Room
@@ -165,7 +152,6 @@ internal constructor(
         monthDebts = data.monthDebts,
         monthPayments = data.monthPayments,
         monthPaymentsCount = data.monthPaymentsCount,
-        collectionPercent = collectionPercent(data.monthDebts, data.monthPayments),
         followUps = followUps.take(FOLLOW_UP_ROWS),
         followUpCount = followUps.size,
         empty = data.empty,

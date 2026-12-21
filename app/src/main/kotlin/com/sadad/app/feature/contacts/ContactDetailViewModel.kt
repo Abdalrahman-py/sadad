@@ -4,20 +4,19 @@ import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.sadad.app.R
+import com.sadad.app.data.ledger.PaymentMovement
 import com.sadad.app.data.ledger.Refusal
 import com.sadad.app.data.ledger.WhatsAppPhone
-import com.sadad.app.data.ledger.paymentGroups
+import com.sadad.app.data.ledger.paymentMovements
 import com.sadad.app.export.MovementKind
 import com.sadad.app.export.StatementExport
 import com.sadad.app.export.StatementHeader
 import com.sadad.ledger.Cents
 import com.sadad.ledger.Commands
 import com.sadad.ledger.DebtOrigin
-import com.sadad.ledger.DebtView
 import com.sadad.ledger.Direction
 import com.sadad.ledger.LedgerView
 import com.sadad.ledger.PaymentMethod
-import com.sadad.ledger.PaymentView
 import java.time.Instant
 import java.time.YearMonth
 import java.time.ZoneId
@@ -99,10 +98,12 @@ data class ContactDetailState(
     val confirmDelete: Boolean = false,
     /** «حذف المسودة» waits for its confirm dialog. */
     val confirmDiscard: Boolean = false,
-    /** The row whose delete dialogs are open. */
+    /** The row whose delete dialog is open. */
     val deleting: ContactMovement? = null,
-    /** The first dialog was accepted: the second, final one is showing. */
-    val deleteFinal: Boolean = false,
+    /**
+     * The kind of the row whose delete waits in its undo window; nothing is queued until it ends.
+     */
+    val undoMovement: MovementKind? = null,
     /** The Contact waiting in the undo banner; nothing is queued until the banner expires. */
     val undoName: String? = null,
     val error: String? = null,
@@ -149,7 +150,8 @@ class ContactDetailViewModel(
       val confirmDelete: Boolean = false,
       val confirmDiscard: Boolean = false,
       val deleting: String? = null,
-      val deleteFinal: Boolean = false,
+      val undoMovement: String? = null,
+      val undoMovementKind: MovementKind? = null,
       val submittingDelete: String? = null,
       val undoName: String? = null,
       val error: String? = null,
@@ -161,6 +163,7 @@ class ContactDetailViewModel(
   val state: StateFlow<ContactDetailState> = mutable.asStateFlow()
 
   private var undoJob: Job? = null
+  private var undoMovementJob: Job? = null
 
   @Volatile private var currentView: LedgerView? = null
 
@@ -290,24 +293,47 @@ class ContactDetailViewModel(
   fun askDeleteMovement(movementId: String) = dialogs.update {
     if (
         it.submittingDelete == null &&
+            it.undoMovement == null &&
             mutable.value.movements.any { row -> row.id == movementId && row.canDelete }
     ) {
-      it.copy(deleting = movementId, deleteFinal = false)
+      it.copy(deleting = movementId)
     } else it
   }
 
-  fun dismissDeleteMovement() = dialogs.update { it.copy(deleting = null, deleteFinal = false) }
+  fun dismissDeleteMovement() = dialogs.update { it.copy(deleting = null) }
 
-  /** The first accept only opens the final dialog; the second one deletes. */
+  /** The confirm opens the undo window; the delete is queued only when it ends. */
   fun confirmDeleteMovement() {
-    val current = dialogs.value
-    val movementId = current.deleting ?: return
-    if (current.deleteFinal) {
-      dismissDeleteMovement()
-      deleteMovement(movementId)
-    } else {
-      dialogs.update { it.copy(deleteFinal = true) }
+    val movementId = dialogs.value.deleting ?: return
+    val movement = mutable.value.movements.firstOrNull { it.id == movementId }
+    dismissDeleteMovement()
+    if (movement == null || !movement.canDelete) return
+    // Said now, not after the window: an Undo for a delete that cannot be sent would mislead.
+    if (source.open()?.isOnline() != true) {
+      reportError(appContext.getString(R.string.contacts_delete_entry_offline))
+      return
     }
+    dialogs.update { it.copy(undoMovement = movementId, undoMovementKind = movement.kind) }
+    undoMovementJob?.cancel()
+    undoMovementJob = undoScope.launch {
+      delay(undoWindowMs)
+      commitMovementDelete()
+    }
+  }
+
+  fun undoMovementDelete() {
+    undoMovementJob?.cancel()
+    undoMovementJob = null
+    dialogs.update { it.copy(undoMovement = null, undoMovementKind = null) }
+  }
+
+  /** The undo window ended: queue the delete now. */
+  fun commitMovementDelete() {
+    undoMovementJob?.cancel()
+    undoMovementJob = null
+    val movementId = dialogs.value.undoMovement ?: return
+    dialogs.update { it.copy(undoMovement = null, undoMovementKind = null) }
+    deleteMovement(movementId)
   }
 
   /**
@@ -390,38 +416,30 @@ class ContactDetailViewModel(
         }
   }
 
-  /** One row per saved payment, including its allocations and any excess kept as credit. */
-  private fun paymentRows(
-      groups: Collection<List<PaymentView>>,
-      credits: Map<Instant, DebtView>,
-      debts: Map<String, DebtView>,
+  /** One row per Payment: its parts and any credit it left. */
+  private fun paymentRow(
+      payment: PaymentMovement,
       allowedPayments: Boolean,
       allowedRecords: Boolean,
-  ): List<ContactMovement> = groups.map { parts ->
-    val first = parts.first()
-    val credit =
-        credits[first.createdAt]?.takeIf {
-          debts.getValue(first.debtId).direction == Direction.RECEIVABLE &&
-              it.createdBy == first.createdBy
-        }
-    val settled = parts.fold(Cents.ZERO) { total, part -> total + part.amount }
-    val pending = parts.any { it.pending } || credit?.pending == true
+  ): ContactMovement {
+    val credit = payment.credit
     // An offset, or a correction, out of the credit means the delete belongs to a later step.
     val spent = credit != null && credit.remaining < credit.amount
-    ContactMovement(
-        id = first.id,
+    return ContactMovement(
+        id = payment.id,
         kind = MovementKind.PAYMENT,
-        direction = debts.getValue(first.debtId).direction,
-        amount = settled + (credit?.amount ?: Cents.ZERO),
-        method = first.method,
-        note = first.note,
-        createdAt = first.createdAt,
-        pending = pending,
-        parts = parts.map { it.id },
+        direction = payment.direction,
+        amount = payment.amount,
+        method = payment.method,
+        note = payment.note,
+        createdAt = payment.createdAt,
+        pending = payment.pending,
+        parts = payment.parts.map { it.id },
         creditDebtId = credit?.id,
-        settled = settled.takeIf { credit != null },
+        settled = payment.settled.takeIf { credit != null },
         credit = credit?.amount,
-        canDelete = allowedPayments && (credit == null || allowedRecords) && !pending && !spent,
+        canDelete =
+            allowedPayments && (credit == null || allowedRecords) && !payment.pending && !spent,
         blockedReason =
             if (spent) appContext.getString(R.string.contacts_delete_credit_used) else null,
     )
@@ -458,19 +476,11 @@ class ContactDetailViewModel(
     val payable =
         own.filter { it.direction == Direction.PAYABLE }
             .fold(Cents.ZERO) { total, debt -> total + debt.remaining }
-    val ownById = own.associateBy { it.id }
-    // A credit Debt is the second half of the payment that left it, never a row of its own: the
-    // quick-add flow writes both commands at one instant, and that instant is how they pair here.
-    val credits =
-        own.filter { it.origin == DebtOrigin.OVERPAYMENT && it.amount > Cents.ZERO }
-            .associateBy { it.createdAt }
     val visible = view.payments.filter { it.contactId == contactId && !it.reversed }
-    val groups = paymentGroups(visible, ownById)
-    val paymentTimes = visible.mapTo(HashSet()) { it.createdAt }
     val movements =
         own.filter { debt ->
-              debt.amount > Cents.ZERO &&
-                  !(debt.origin == DebtOrigin.OVERPAYMENT && debt.createdAt in paymentTimes)
+              // A credit belongs to the payment that left it, never a row of its own.
+              debt.amount > Cents.ZERO && debt.origin != DebtOrigin.OVERPAYMENT
             }
             .map { debt ->
               val pending = debt.pending || debt.hasPendingPayments
@@ -493,7 +503,10 @@ class ContactDetailViewModel(
                   canDelete = allowedRecords && !pending && blocked == null,
                   blockedReason = blocked?.let(appContext::getString),
               )
-            } + paymentRows(groups, credits, ownById, allowedPayments, allowedRecords)
+            } +
+            paymentMovements(visible, own.associateBy { it.id }).map {
+              paymentRow(it, allowedPayments, allowedRecords)
+            }
     val ordered =
         movements
             .map { movement ->
@@ -535,7 +548,7 @@ class ContactDetailViewModel(
         timeline = timeline,
         isSupplier = payable > Cents.ZERO || ordered.any { it.direction == Direction.PAYABLE },
         deleting = ordered.firstOrNull { it.id == dialogs.deleting && it.canDelete },
-        deleteFinal = dialogs.deleteFinal,
+        undoMovement = dialogs.undoMovementKind,
         newestFirst = dialogs.newestFirst,
         canRegisterPayments = allowedPayments,
         canDeleteContacts = allowedDelete,

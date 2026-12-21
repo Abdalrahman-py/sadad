@@ -61,7 +61,7 @@ class QuickAddNoteDialogTest {
                     contact,
                     false,
                     SavedStateHandle(),
-                    100,
+                    PendingEntries(100),
                 )
                 .also { fixture.closeWithStore(it.viewModelScope) }
         compose.setContent {
@@ -69,7 +69,6 @@ class QuickAddNoteDialogTest {
             QuickAddScreen(
                 contactId = contact,
                 payment = false,
-                onClose = {},
                 onOpenContact = {},
                 onOpenTrash = {},
                 viewModel = model,

@@ -1,8 +1,10 @@
 package com.sadad.app.a11y
 
 import android.content.Context
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
 import androidx.lifecycle.viewModelScope
 import androidx.test.core.app.ApplicationProvider
 import com.sadad.app.R
@@ -47,6 +49,10 @@ class ContactA11yTest {
       }
       compose.waitUntil(AWAIT_MS) { model.state.value.loaded }
       compose.assertAccessible(hasText(context.getString(R.string.contacts_record_debt)))
+      // The button group must not push «دفعة» into its overflow menu at any font size.
+      compose
+          .onNodeWithText(context.getString(R.string.contacts_record_payment))
+          .assertIsDisplayed()
     }
   }
 }

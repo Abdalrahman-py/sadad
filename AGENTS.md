@@ -62,6 +62,7 @@
 
 - العربية أولًا في ملفات المستخدم والتشغيل، والإنجليزية مقبولة في التوثيق التقني.
 - وثّق الحقائق المتحققة فقط؛ كل ما لم يُتحقق منه يُوسم صراحةً بعبارة «غير محقّق».
+- Icons: only through `tools/icon.py` (Material Symbols Rounded, recorded in `tools/icons.tsv`); never draw or edit vector path data.
 
 ## الحفظ والاسترجاع
 

@@ -11,8 +11,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -37,9 +39,6 @@ import com.sadad.app.feature.notifications.DueReminders
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
-
-/** The one tint the top and bottom bars share: a clear step darker than the page. */
-@Composable internal fun barContainerColor() = MaterialTheme.colorScheme.surfaceContainerHigh
 
 /** The bell's test tag, as it was on Home before the bar was shared by every tab. */
 const val BELL_TAG = "home:bell"
@@ -66,23 +65,27 @@ val LocalTopBarActions = staticCompositionLocalOf<TopBarActionsHolder?> { null }
 fun TopBarActions(content: @Composable RowScope.() -> Unit) {
   val holder = LocalTopBarActions.current ?: return
   val latest by rememberUpdatedState(content)
-  val mine: @Composable RowScope.() -> Unit = remember { { latest() } }
+  // The lambda itself, after every composition: a fixed wrapper that read the latest lambda never
+  // redrew the bar when the screen's state changed.
+  SideEffect { holder.content = content }
   DisposableEffect(holder) {
-    holder.content = mine
     // The next tab may have set its own actions before this one leaves; keep those.
-    onDispose { if (holder.content === mine) holder.content = null }
+    onDispose { if (holder.content === latest) holder.content = null }
   }
 }
 
 /**
- * The bar every tab shares: the tab's [title] at the start, then the screen's actions and the bell
- * with its unread count. The bar owns the status-bar inset.
+ * The one bar: the [title] at the start, then the screen's actions and, on a tab's own page, the
+ * bell with its unread count. A pushed page passes [onBack] and gets back instead of the bell. The
+ * bar owns the status-bar inset.
  */
 @OptIn(ExperimentalCoroutinesApi::class, ExperimentalMaterial3Api::class)
 @Composable
 internal fun AppTopBar(
     title: String,
     onOpenNotifications: () -> Unit,
+    onBack: (() -> Unit)? = null,
+    scrollBehavior: TopAppBarScrollBehavior? = null,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
   val context = LocalContext.current
@@ -99,6 +102,8 @@ internal fun AppTopBar(
       title = title,
       unread = unread,
       onOpenNotifications = onOpenNotifications,
+      onBack = onBack,
+      scrollBehavior = scrollBehavior,
       actions = actions,
   )
 }
@@ -110,6 +115,8 @@ internal fun AppTopBarContent(
     title: String,
     unread: Int,
     onOpenNotifications: () -> Unit,
+    onBack: (() -> Unit)? = null,
+    scrollBehavior: TopAppBarScrollBehavior? = null,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
   // The button's label carries the count, so TalkBack reads it once; the badge only draws it.
@@ -125,26 +132,39 @@ internal fun AppTopBarContent(
             overflow = TextOverflow.Ellipsis,
         )
       },
-      actions = {
-        actions()
-        IconButton(
-            onClick = onOpenNotifications,
-            modifier = Modifier.testTag(BELL_TAG).semantics { contentDescription = bellLabel },
-        ) {
-          BadgedBox(badge = { if (unread > 0) Badge { Text("$unread") } }) {
+      navigationIcon = {
+        if (onBack != null) {
+          IconButton(onClick = onBack) {
             Icon(
-                painterResource(R.drawable.ic_notifications),
-                contentDescription = null,
-                modifier = Modifier.size(24.dp),
+                painterResource(R.drawable.ic_back),
+                contentDescription = stringResource(R.string.common_back),
             )
           }
         }
       },
+      actions = {
+        actions()
+        if (onBack == null)
+            IconButton(
+                onClick = onOpenNotifications,
+                modifier = Modifier.testTag(BELL_TAG).semantics { contentDescription = bellLabel },
+            ) {
+              BadgedBox(badge = { if (unread > 0) Badge { Text("$unread") } }) {
+                Icon(
+                    painterResource(R.drawable.ic_notifications),
+                    contentDescription = null,
+                    modifier = Modifier.size(24.dp),
+                )
+              }
+            }
+      },
+      // The page colour at rest; a step darker once content scrolls under it.
       colors =
-          barContainerColor().let { bar ->
-            // The bottom bar's tint at rest and when scrolled, so the bar never flashes.
-            TopAppBarDefaults.topAppBarColors(containerColor = bar, scrolledContainerColor = bar)
-          },
+          TopAppBarDefaults.topAppBarColors(
+              containerColor = MaterialTheme.colorScheme.surface,
+              scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+          ),
+      scrollBehavior = scrollBehavior,
       modifier = Modifier.testTag(TOP_BAR_TAG),
   )
 }

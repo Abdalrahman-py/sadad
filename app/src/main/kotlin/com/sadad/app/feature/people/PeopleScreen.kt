@@ -1,24 +1,20 @@
 package com.sadad.app.feature.people
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -28,6 +24,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.InputChip
 import androidx.compose.material3.InputChipDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SearchBar
 import androidx.compose.material3.SearchBarDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -40,7 +37,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -52,9 +48,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -66,9 +60,9 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.sadad.app.R
 import com.sadad.app.requireGraph
 import com.sadad.app.ui.components.BalanceWord
-import com.sadad.app.ui.components.EntrySign
+import com.sadad.app.ui.components.SegmentedGap
+import com.sadad.app.ui.components.SegmentedRow
 import com.sadad.app.ui.components.sadadPageBackground
-import com.sadad.app.ui.theme.sadadPalette
 
 /** Stable handles the people tests find the screen's parts by. */
 internal object PeopleTags {
@@ -112,7 +106,6 @@ fun PeopleContent(
     onFilter: (PeopleFilter) -> Unit = {},
     onAdd: () -> Unit = {},
 ) {
-  val p = sadadPalette
   val list = rememberLazyListState()
   Box(Modifier.fillMaxSize().sadadPageBackground().testTag(PeopleTags.SCREEN)) {
     Column(Modifier.fillMaxSize()) {
@@ -123,8 +116,8 @@ fun PeopleContent(
         if (state.incomplete > 0)
             Text(
                 stringResource(R.string.people_incomplete_count, state.incomplete),
-                color = p.owes,
-                fontSize = 13.sp,
+                color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodySmall,
             )
         PeopleSearch(
             value = state.queryInput,
@@ -143,9 +136,8 @@ fun PeopleContent(
             total,
             modifier =
                 Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp).testTag(PeopleTags.TOTAL),
-            fontSize = 13.sp,
-            lineHeight = 20.sp,
-            color = p.muted,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
       }
       PeopleList(state, list, onOpenContact)
@@ -227,7 +219,7 @@ private fun FilterButton(
         modifier = Modifier.testTag(PeopleTags.FILTER).semantics { contentDescription = label },
     ) {
       BadgedBox(badge = { if (filter != PeopleFilter.ALL) Badge() }) {
-        Icon(painterResource(R.drawable.ic_filter), contentDescription = null)
+        Icon(painterResource(R.drawable.ic_filter_alt), contentDescription = null)
       }
     }
     DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
@@ -252,7 +244,10 @@ private fun FilterButton(
 
 /* ------------------------------------------------------------------ search */
 
-/** The M3 search bar, always shown: search glyph at the start, the filter icon at the end. */
+/**
+ * The stock M3 search bar, always shown and collapsed: search glyph at the start, the filter icon
+ * at the end.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun PeopleSearch(
@@ -267,28 +262,42 @@ private fun PeopleSearch(
   // and the cursor jumps while the owner types. Only a reset to empty flows back in.
   var text by rememberSaveable { mutableStateOf(value) }
   LaunchedEffect(value) { if (value.isEmpty()) text = "" }
-  SearchBarDefaults.InputField(
-      query = text,
-      onQueryChange = {
-        text = it
-        onValueChange(it)
+  val container = MaterialTheme.colorScheme.surfaceContainerHigh
+  SearchBar(
+      inputField = {
+        SearchBarDefaults.InputField(
+            query = text,
+            onQueryChange = {
+              text = it
+              onValueChange(it)
+            },
+            onSearch = {},
+            expanded = false,
+            onExpandedChange = {},
+            placeholder = { Text(hint, maxLines = 1) },
+            leadingIcon = {
+              Icon(painterResource(R.drawable.ic_search), contentDescription = null)
+            },
+            trailingIcon = { FilterButton(filter, counts, onFilter) },
+            colors =
+                SearchBarDefaults.inputFieldColors(
+                    focusedContainerColor = container,
+                    unfocusedContainerColor = container,
+                ),
+            modifier =
+                Modifier.fillMaxWidth().testTag(PeopleTags.SEARCH).semantics {
+                  contentDescription = hint
+                },
+        )
       },
-      onSearch = {},
+      // Always collapsed: the list below is the results, so there is no expanded view.
       expanded = false,
       onExpandedChange = {},
-      placeholder = { Text(hint, maxLines = 1) },
-      leadingIcon = { Icon(painterResource(R.drawable.ic_search), contentDescription = null) },
-      trailingIcon = { FilterButton(filter, counts, onFilter) },
-      colors =
-          SearchBarDefaults.inputFieldColors(
-              focusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
-              unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
-          ),
-      modifier =
-          Modifier.fillMaxWidth().testTag(PeopleTags.SEARCH).semantics {
-            contentDescription = hint
-          },
-  )
+      colors = SearchBarDefaults.colors(containerColor = container),
+      // The shell's top bar already clears the status bar.
+      windowInsets = WindowInsets(0),
+      modifier = Modifier.fillMaxWidth(),
+  ) {}
 }
 
 /* -------------------------------------------------------------------- list */
@@ -303,101 +312,53 @@ private fun PeopleList(state: PeopleState, list: LazyListState, onOpenContact: (
       modifier = Modifier.fillMaxSize().testTag(PeopleTags.LIST),
       // The bottom clears the add button, so the last balance is never under it.
       contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 0.dp, bottom = 88.dp),
-      verticalArrangement = Arrangement.spacedBy(8.dp),
+      verticalArrangement = Arrangement.spacedBy(SegmentedGap),
   ) {
     if (state.loaded && state.rows.isEmpty()) item { NoResults() }
-    items(state.rows, key = { it.id }) { row -> PeopleRowItem(row, onOpenContact) }
-  }
-}
-
-/**
- * One person: avatar, name and the «مورد» badge, the phone tail with their last activity, balance.
- */
-@Composable
-private fun PeopleRowItem(row: PeopleRow, onOpenContact: (String) -> Unit) {
-  val p = sadadPalette
-  val late = row.lateDays != null
-  Card(
-      onClick = { onOpenContact(row.id) },
-      colors =
-          CardDefaults.cardColors(
-              containerColor = MaterialTheme.colorScheme.surfaceContainerLowest
-          ),
-      modifier = Modifier.fillMaxWidth().testTag(PeopleTags.row(row.id)),
-  ) {
-    Row(
-        Modifier.padding(horizontal = 16.dp, vertical = 16.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-      EntrySign(row.balance.tone)
-      Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-          Text(
-              row.name,
-              style = MaterialTheme.typography.titleMedium,
-              color = p.text,
-              maxLines = 1,
-              overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-          )
-          if (row.supplier) SupplierBadge()
-        }
-        // One line: how late they are when they are, otherwise how to reach them.
-        when {
-          late ->
-              Text(
-                  row.activity,
-                  style = MaterialTheme.typography.bodyMedium,
-                  color = p.credit,
-                  maxLines = 1,
-              )
-          row.phone.isNotBlank() ->
-              Text(
-                  row.phone,
-                  style =
-                      MaterialTheme.typography.bodyMedium.copy(
-                          color = p.muted,
-                          textDirection = TextDirection.Ltr,
-                      ),
-              )
-          else ->
-              Text(
-                  row.identityLine.ifEmpty { stringResource(R.string.people_no_details) },
-                  style = MaterialTheme.typography.bodyMedium,
-                  color = p.muted,
-                  maxLines = 1,
-              )
-        }
-      }
-      if (row.syncFailed) {
-        Text(stringResource(R.string.contacts_saved_draft), color = p.owes, fontSize = 12.sp)
-      } else {
-        BalanceWord(row.balance)
-      }
+    itemsIndexed(state.rows, key = { _, row -> row.id }) { index, row ->
+      PeopleRowItem(row, index, state.rows.size, onOpenContact)
     }
   }
 }
 
+/** One person: initials, name, when they last moved (or how late they are), and the balance. */
 @Composable
-private fun SupplierBadge() {
-  val p = sadadPalette
-  Box(
-      Modifier.clip(RoundedCornerShape(8.dp)).background(p.surface).padding(horizontal = 8.dp),
-  ) {
-    Text(
-        stringResource(R.string.people_supplier),
-        color = p.muted,
-        style = MaterialTheme.typography.bodySmall,
-    )
-  }
+private fun PeopleRowItem(
+    row: PeopleRow,
+    index: Int,
+    count: Int,
+    onOpenContact: (String) -> Unit,
+) {
+  SegmentedRow(
+      index = index,
+      count = count,
+      headline = row.name,
+      leading = { Text(row.initials, style = MaterialTheme.typography.titleMedium) },
+      supporting = row.activity,
+      trailing = {
+        Column(
+            horizontalAlignment = Alignment.End,
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+          if (row.supplier) Badge { Text(stringResource(R.string.people_supplier)) }
+          if (row.syncFailed) {
+            Text(
+                stringResource(R.string.contacts_saved_draft),
+                color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.labelMedium,
+            )
+          } else {
+            BalanceWord(row.balance)
+          }
+        }
+      },
+      onClick = { onOpenContact(row.id) },
+      modifier = Modifier.testTag(PeopleTags.row(row.id)),
+  )
 }
 
 @Composable
 private fun NoResults() {
-  val p = sadadPalette
   Column(
       Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 32.dp),
       horizontalAlignment = Alignment.CenterHorizontally,
@@ -406,14 +367,13 @@ private fun NoResults() {
     Text(
         stringResource(R.string.people_no_results),
         style = MaterialTheme.typography.titleMedium,
-        color = p.text,
+        color = MaterialTheme.colorScheme.onSurface,
         textAlign = TextAlign.Center,
     )
     Text(
         stringResource(R.string.people_no_results_detail),
-        fontSize = 14.sp,
-        lineHeight = 21.sp,
-        color = p.muted,
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
         textAlign = TextAlign.Center,
     )
   }
