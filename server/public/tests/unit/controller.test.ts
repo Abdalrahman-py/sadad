@@ -214,3 +214,133 @@ describe("controller: the notice timer", () => {
     expect(controller.model.notice).toBeNull();
   });
 });
+
+describe("controller: notify with a link", () => {
+  afterEach(() => vi.useRealTimers());
+
+  type Notify = (text: string, error?: boolean, link?: { href: string; label: string }) => void;
+  const notifyOf = (controller: Controller) =>
+    (controller as unknown as { notify: Notify }).notify.bind(controller);
+
+  it("stores the link and clears the notice after 6000 ms", () => {
+    vi.useFakeTimers();
+    const { controller } = setup({});
+    const link = { href: "#/stores/1/devices", label: "عرض الأجهزة" };
+
+    notifyOf(controller)("اعتُمد الجهاز.", false, link);
+    expect(controller.model.notice).toMatchObject({ text: "اعتُمد الجهاز.", error: false, link });
+
+    vi.advanceTimersByTime(5999);
+    expect(controller.model.notice).not.toBeNull();
+    vi.advanceTimersByTime(1);
+    expect(controller.model.notice).toBeNull();
+  });
+
+  it("without a link stores none and clears after NOTICE_MS", () => {
+    vi.useFakeTimers();
+    const { controller } = setup({});
+
+    notifyOf(controller)("حُفظ.");
+    expect(controller.model.notice?.link).toBeUndefined();
+
+    vi.advanceTimersByTime(5999); // NOTICE_MS is 6000 today
+    expect(controller.model.notice).not.toBeNull();
+    vi.advanceTimersByTime(1);
+    expect(controller.model.notice).toBeNull();
+  });
+});
+
+describe("controller: create store request", () => {
+  const allPermissions = {
+    contacts: true,
+    debts: true,
+    payments: true,
+    reports: true,
+    analytics: true,
+    export: true,
+    whatsapp: true,
+    appLock: true,
+  };
+
+  async function create(change: (controller: Controller) => void) {
+    const createStore = vi.fn(async (body: Record<string, unknown>) => ({
+      ok: true as const,
+      storeId: STORE_ID,
+      username: String(body.username),
+      temporaryPassword: "K7M2QX",
+    }));
+    const { controller } = setup({
+      createStore,
+      overview: vi.fn(async () => ({
+        stores: 0,
+        active: 0,
+        suspended: 0,
+        archived: 0,
+        verified: 0,
+        pendingDevices: 0,
+      })),
+      stores: vi.fn(async () => ({ stores: [], nextCursor: null })),
+    } as unknown as Partial<Api>);
+    controller.model.screen = "create";
+    controller.setName("بقالة الأمل");
+    controller.setUsername("amal-grocery");
+    change(controller);
+    await controller.createStore();
+    expect(createStore).toHaveBeenCalledTimes(1);
+    return createStore.mock.calls[0]?.[0];
+  }
+
+  it("sends timed 30/90/365 days and the chosen limits, with every permission on", async () => {
+    expect(
+      await create((controller) => {
+        controller.setPlan(90);
+        controller.setAllowedDevices("4");
+        controller.setDebtorLimit("450");
+      }),
+    ).toEqual({
+      name: "بقالة الأمل",
+      username: "amal-grocery",
+      subscriptionMode: "timed",
+      subscriptionDays: 90,
+      allowedDevices: 4,
+      debtorLimit: 450,
+      permissions: allPermissions,
+    });
+    expect(
+      await create((controller) => {
+        controller.setPlan(30);
+      }),
+    ).toMatchObject({ subscriptionMode: "timed", subscriptionDays: 30 });
+    expect(
+      await create((controller) => {
+        controller.setPlan(365);
+      }),
+    ).toMatchObject({ subscriptionMode: "timed", subscriptionDays: 365 });
+  });
+
+  it("sends permanent without subscriptionDays", async () => {
+    const body = await create((controller) => controller.setPlan("permanent"));
+    expect(body).toMatchObject({ subscriptionMode: "permanent" });
+    expect(body).not.toHaveProperty("subscriptionDays");
+  });
+
+  it("paused overrides the chosen plan", async () => {
+    const body = await create((controller) => {
+      controller.setPlan(90);
+      controller.setPaused(true);
+    });
+    expect(body).toMatchObject({ subscriptionMode: "paused" });
+    expect(body).not.toHaveProperty("subscriptionDays");
+  });
+
+  it("refuses a cleared customer limit instead of sending 0", async () => {
+    const createStore = vi.fn();
+    const { controller } = setup({ createStore } as unknown as Partial<Api>);
+    controller.setName("بقالة الأمل");
+    controller.setUsername("amal-grocery");
+    controller.setDebtorLimit("");
+    await controller.createStore();
+    expect(createStore).not.toHaveBeenCalled();
+    expect(controller.model.create.error).toContain("أدخل عددًا صحيحًا");
+  });
+});

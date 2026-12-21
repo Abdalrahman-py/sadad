@@ -11,7 +11,7 @@ test("the placeholder app loads on the dark tokens with self-hosted fonts", asyn
   });
 
   await page.goto("/");
-  await expect(page.getByText("قيد النقل").first()).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "دخول لوحة إدارة سدد" })).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
 
   const colors = await page.evaluate(() => ({
@@ -39,7 +39,9 @@ test.describe("control", () => {
 
   test("an injected <style> is reported as a style-src-elem violation", async ({ page }) => {
     await page.goto("/");
-    await expect(page.getByText("قيد النقل").first()).toBeVisible();
+    await expect(
+      page.getByRole("heading", { level: 1, name: "دخول لوحة إدارة سدد" }),
+    ).toBeVisible();
     await page.evaluate(() => {
       const style = document.createElement("style");
       style.textContent = "body { color: red }";

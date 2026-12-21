@@ -1,6 +1,13 @@
+import { render } from "@testing-library/react";
+import { createElement } from "react";
+import { vi } from "vitest";
+import { App } from "../../src/App";
+import type { Api } from "../../src/api";
+import { Controller } from "../../src/controller";
 import type { Actions, LedgerState, Model } from "../../src/model";
 import { initialModel } from "../../src/model";
-import { callerFromJwt } from "../../src/session";
+import { ControllerProvider } from "../../src/react/controller-context";
+import { callerFromJwt, type SessionPort } from "../../src/session";
 import { auditEvent, detail, jwtFor, overview, pending, STORE_ID, storeRow } from "../data";
 
 const noop = () => undefined;
@@ -28,7 +35,10 @@ export const noActions: Actions = {
   dismissSecret: noop,
   setName: noop,
   setUsername: noop,
-  setMode: noop,
+  setPlan: noop,
+  setPaused: noop,
+  setAllowedDevices: noop,
+  setDebtorLimit: noop,
   createStore: noop,
   restartCreate: noop,
   setRecovery: noop,
@@ -124,4 +134,31 @@ export function loadedModel(role: "admin" | "support", text?: string): Model {
     },
   };
   return model;
+}
+
+const fakeSession: SessionPort = {
+  current: async () => null,
+  signIn: async () => {
+    throw new Error("not used");
+  },
+  signOut: async () => undefined,
+};
+
+/**
+ * Renders the React App on a controller holding `model`; neither the api nor GitHub is called.
+ * `fetch` answers GitHub's version calls; by default they never settle.
+ */
+export function renderApp(
+  model: Model,
+  fetch: () => Promise<never> = () => new Promise(() => undefined),
+) {
+  // The tasks page and the secret card ask GitHub for app versions; tests never reach the network.
+  vi.stubGlobal("fetch", fetch);
+  const controller = new Controller(fakeSession, {} as Api);
+  controller.model = model;
+  const view = render(
+    // biome-ignore lint/correctness/noChildrenProp: a .ts file has no JSX, and the provider's props type requires children.
+    createElement(ControllerProvider, { controller, children: createElement(App) }),
+  );
+  return { controller, ...view };
 }

@@ -1,13 +1,16 @@
 import type { Screen } from "./model";
 import { useModel } from "./react/controller-context";
+import { Placeholder } from "./screens/Placeholder";
+import { Shell } from "./screens/Shell";
+import { SignIn } from "./screens/SignIn";
 
-// Every screen is a placeholder until its ticket ports it (190-196).
-const TITLES: Record<Screen | "signIn", string> = {
-  signIn: "تسجيل الدخول",
+// Screens stay placeholders until their tickets port them (192-196). The store page has no
+// title: its sheet header shows breadcrumbs.
+const TITLES: Record<Screen, string> = {
   tasks: "المهام",
   stores: "المتاجر",
-  store: "صفحة المتجر",
-  create: "متجر جديد",
+  store: "",
+  create: "إنشاء متجر",
   audit: "سجل الإدارة",
 };
 
@@ -20,16 +23,10 @@ export function App() {
       </main>
     );
   }
-  const title = TITLES[model.caller ? model.screen : "signIn"];
+  if (!model.caller) return <SignIn />;
   return (
-    <main className="grid min-h-screen place-items-center bg-background text-foreground">
-      <section className="flex flex-col items-center gap-2 text-center">
-        <h1 className="text-xl font-bold">{title}</h1>
-        <p className="text-muted-foreground">قيد النقل</p>
-        <p className="text-sm text-faint" dir="ltr">
-          Sadad Admin
-        </p>
-      </section>
-    </main>
+    <Shell>
+      <Placeholder key={model.screen} title={TITLES[model.screen]} />
+    </Shell>
   );
 }

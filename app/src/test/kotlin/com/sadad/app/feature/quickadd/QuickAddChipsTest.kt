@@ -3,9 +3,12 @@ package com.sadad.app.feature.quickadd
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.lifecycle.SavedStateHandle
@@ -15,6 +18,7 @@ import com.sadad.app.feature.auth.MainDispatcherRule
 import com.sadad.app.testing.TestGraph
 import com.sadad.app.ui.UiTestApplication
 import com.sadad.app.ui.theme.SadadTheme
+import com.sadad.ledger.PaymentMethod
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -47,7 +51,6 @@ class QuickAddChipsTest {
           QuickAddScreen(
               null,
               false,
-              {},
               {},
               onOpenTrash = {},
               viewModel = model,
@@ -82,7 +85,13 @@ class QuickAddChipsTest {
             .also { fixture.settleAll() }
       }
       val model =
-          QuickAddViewModel(fixture.graph.quickAddSource(), contact, false, SavedStateHandle(), 100)
+          QuickAddViewModel(
+                  fixture.graph.quickAddSource(),
+                  contact,
+                  false,
+                  SavedStateHandle(),
+                  PendingEntries(100),
+              )
               .also {
                 fixture.closeWithStore(it.viewModelScope)
               }
@@ -92,7 +101,6 @@ class QuickAddChipsTest {
             QuickAddScreen(
                 contactId = contact,
                 payment = false,
-                onClose = {},
                 onOpenContact = {},
                 onOpenTrash = {},
                 viewModel = model,
@@ -114,6 +122,52 @@ class QuickAddChipsTest {
           "the due chip opens a date picker",
           compose.onAllNodesWithTag(QuickAddTags.DUE_DIALOG).fetchSemanticsNodes().isNotEmpty(),
       )
+    }
+  }
+
+  @Test
+  fun theChipsSayWhichOneIsOn() {
+    val fixture = runBlocking { TestGraph.signedIn() }
+    fixture.use {
+      val contact = runBlocking {
+        checkNotNull(fixture.graph.current.value)
+            .repository
+            .addContact("خالد", null, null, null, null)
+            .getOrThrow()
+            .also { fixture.settleAll() }
+      }
+      val model =
+          QuickAddViewModel(
+                  fixture.graph.quickAddSource(),
+                  contact,
+                  false,
+                  SavedStateHandle(),
+                  PendingEntries(100),
+              )
+              .also { fixture.closeWithStore(it.viewModelScope) }
+      compose.setContent {
+        SadadTheme {
+          QuickAddScreen(
+              contactId = contact,
+              payment = false,
+              onOpenContact = {},
+              onOpenTrash = {},
+              viewModel = model,
+          )
+        }
+      }
+      compose.waitUntil(5_000) {
+        compose.onAllNodesWithTag(QuickAddTags.NOTE_CHIP).fetchSemanticsNodes().isNotEmpty()
+      }
+
+      compose.onNodeWithTag(QuickAddTags.NOTE_CHIP).assertIsNotSelected()
+      compose.runOnIdle { model.onNoteChange("كولا") }
+      compose.onNodeWithTag(QuickAddTags.NOTE_CHIP).assertIsSelected()
+
+      compose.runOnIdle { model.toPayment() }
+      compose.onNodeWithTag(QuickAddTags.method(PaymentMethod.BANK)).performClick()
+      compose.onNodeWithTag(QuickAddTags.method(PaymentMethod.BANK)).assertIsSelected()
+      compose.onNodeWithTag(QuickAddTags.method(PaymentMethod.CASH)).assertIsNotSelected()
     }
   }
 }

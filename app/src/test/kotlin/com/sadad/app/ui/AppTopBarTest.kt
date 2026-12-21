@@ -8,6 +8,7 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -132,6 +133,51 @@ class AppTopBarTest {
     compose
         .onNode(hasText("action-export") and hasAnyAncestor(hasTestTag(TOP_BAR_TAG)))
         .assertIsDisplayed()
+  }
+
+  @Test
+  fun aPushedScreenShowsItsTitleWithBackAndNoBell() {
+    lateinit var nav: NavHostController
+    compose.setContent {
+      SadadTheme {
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+          nav = rememberNavController()
+          SadadShell(navController = nav, startDestination = Store, syncDot = SyncDot.NONE) {
+            composable<Store> { Text("stub-store") }
+            composable<Notifications> { Text("stub-notifications") }
+            composable<Trash> { Text("stub-trash") }
+            composable<Recovery> { Text("stub-recovery") }
+            composable<AppUpdate> { Text("stub-update") }
+            composable<Login> { Text("stub-login") }
+          }
+        }
+      }
+    }
+    for ((route, title) in
+        listOf(
+            Notifications to "الإشعارات",
+            Trash to "المحذوفات",
+            Recovery to "الاستعادة",
+            AppUpdate to "تحديث التطبيق",
+            Login to "إضافة متجر",
+        )) {
+      compose.runOnIdle { nav.navigate(route) }
+      compose
+          .onNode(
+              hasText(title) and hasAnyAncestor(hasTestTag(TOP_BAR_TAG)),
+              useUnmergedTree = true,
+          )
+          .assertIsDisplayed()
+      compose.onNodeWithTag(BELL_TAG).assertDoesNotExist()
+      compose
+          .onNode(
+              hasContentDescription("رجوع إلى الشاشة السابقة") and
+                  hasAnyAncestor(hasTestTag(TOP_BAR_TAG))
+          )
+          .assertIsDisplayed()
+          .performClick()
+      compose.onNodeWithText("stub-store").assertIsDisplayed()
+    }
   }
 
   private fun show(unread: Int) {

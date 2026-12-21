@@ -52,7 +52,7 @@ class NotificationsA11yTest {
         )
       }
     }
-    compose.showAt(fontScale) { NotificationsScreen(reminders, "store", onBack = {}) }
+    compose.showAt(fontScale) { NotificationsScreen(reminders, "store") }
     compose.assertAccessible()
   }
 }

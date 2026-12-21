@@ -2,15 +2,12 @@ package com.sadad.app.ui.components
 
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import com.sadad.app.ui.theme.sadadPalette
 
-/**
- * A yes/no question on the white 24dp sheet. A [destructive] confirm («حذف نهائي», «أرشفة») is
- * written in the debt red, as the boards draw it.
- */
+/** A yes/no question in the stock dialog. A [destructive] confirm («حذف», «أرشفة») is `error`. */
 @Composable
 fun ConfirmDialog(
     title: String,
@@ -21,33 +18,21 @@ fun ConfirmDialog(
     onDismiss: () -> Unit,
     destructive: Boolean = false,
 ) {
-  val p = sadadPalette
   AlertDialog(
       onDismissRequest = onDismiss,
       title = { Text(title) },
-      text = { Text(message, color = p.muted) },
+      text = { Text(message) },
       confirmButton = {
         TextButton(
             onClick = onConfirm,
             colors =
-                ButtonDefaults.textButtonColors(
-                    contentColor =
-                        if (destructive) p.owes else if (p.isDark) p.accent else p.primary
-                ),
+                if (destructive)
+                    ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
+                else ButtonDefaults.textButtonColors(),
         ) {
           Text(confirmText)
         }
       },
-      dismissButton = {
-        TextButton(
-            onClick = onDismiss,
-            colors =
-                ButtonDefaults.textButtonColors(
-                    contentColor = if (p.isDark) p.accent else p.primary
-                ),
-        ) {
-          Text(dismissText)
-        }
-      },
+      dismissButton = { TextButton(onClick = onDismiss) { Text(dismissText) } },
   )
 }

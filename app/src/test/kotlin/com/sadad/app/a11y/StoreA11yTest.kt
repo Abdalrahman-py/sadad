@@ -1,5 +1,9 @@
 package com.sadad.app.a11y
 
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasTestTag
@@ -43,6 +47,7 @@ class StoreA11yTest {
     compose
         .onNode(isToggleable() and hasAnyDescendant(hasText("قفل التطبيق")), useUnmergedTree = true)
         .assertIsOff()
+        .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Switch))
   }
 
   private fun store(fontScale: Float) = compose.withStore { fixture ->

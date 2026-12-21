@@ -1,9 +1,11 @@
 package com.sadad.app.ui.theme
 
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.LocalTextStyle
+import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
@@ -15,15 +17,10 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.TextUnit
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 
 /**
- * The Java app's palette (`NativeScreens.java` at tag `pre-kotlin-app-2026-10`): bg, surface, soft,
- * primary, accent, text, muted, line and warn, plus the few colours its views set inline. Every
- * Material role is filled so no baseline (purple) role shows through.
+ * The old palette's fields, now read from the scheme roles by [paletteFor]. Ticket 223 deletes it.
  */
 @Immutable
 data class SadadPalette(
@@ -58,51 +55,32 @@ data class SadadPalette(
     get() = bg.luminance() < 0.5f
 }
 
-val SadadLightPalette =
+/*
+ * The old palette fields read the scheme roles (ticket 218, the expand step; ticket 223 deletes the
+ * palette). Screens still draw `Color.White` on `primary` and `onSurface` on `creditSoft`, so those
+ * two keep fills that hold that ink: a dark green and a light neutral. docs/ui-theme.md has the map.
+ */
+internal fun paletteFor(c: ColorScheme, dark: Boolean) =
     SadadPalette(
-        bg = Color(0xFFF5F8F3),
-        surface = Color(0xFFE7F3ED),
-        soft = Color(0xFFD6EFE4),
-        primary = Color(0xFF064B42),
-        accent = Color(0xFF159D89),
-        text = Color(0xFF142C24),
-        // 4.5:1 on the page; the Java app's #65796C fails.
-        muted = Color(0xFF5B6F63),
-        line = Color(0xFFD5E5D9),
-        warn = Color(0xFF9A5A13),
-        card = Color.White,
-        heroEnd = Color(0xFF02302B),
-        onHeroMuted = Color(0xFFC6F0E0),
-        debt = Color(0xFFAB323A),
-        debtSoft = Color(0xFFFFE1E1),
-        badge = Color(0xFFC13634),
-        owes = Color(0xFFAB323A),
-        owesSoft = Color(0xFFFFE1E1),
-        credit = Color(0xFF9A5A13),
-        creditSoft = Color(0xFFFFF1DD),
-    )
-
-val SadadDarkPalette =
-    SadadPalette(
-        bg = Color(0xFF121514),
-        surface = Color(0xFF1A1E1C),
-        soft = Color(0xFF252B28),
-        primary = Color(0xFF256C5A),
-        accent = Color(0xFF78DEC0),
-        text = Color(0xFFEDF1EE),
-        muted = Color(0xFFA3ADA8),
-        line = Color(0xFF2E3532),
-        warn = Color(0xFFFFD08A),
-        card = Color(0xFF1A1E1C),
-        heroEnd = Color(0xFF02302B),
-        onHeroMuted = Color(0xFFC6F0E0),
-        debt = Color(0xFFF59A9F),
-        debtSoft = Color(0xFF583B3D),
-        badge = Color(0xFFC13634),
-        owes = Color(0xFFF59A9F),
-        owesSoft = Color(0xFF583B3D),
-        credit = Color(0xFFFFD08A),
-        creditSoft = Color(0xFF4A3A22),
+        bg = c.surface,
+        surface = c.surfaceVariant,
+        soft = c.surfaceContainerHighest,
+        primary = if (dark) c.inversePrimary else c.primary,
+        accent = if (dark) c.primary else c.secondary,
+        text = c.onSurface,
+        muted = c.onSurfaceVariant,
+        line = c.outlineVariant,
+        warn = c.secondary,
+        card = c.surfaceContainerLowest,
+        heroEnd = c.primaryContainer,
+        onHeroMuted = c.onPrimaryContainer,
+        debt = c.error,
+        debtSoft = c.errorContainer,
+        badge = c.error,
+        owes = c.error,
+        owesSoft = c.errorContainer,
+        credit = c.tertiary,
+        creditSoft = c.surfaceContainerHighest,
     )
 
 val LocalSadadPalette = staticCompositionLocalOf { SadadLightPalette }
@@ -110,7 +88,7 @@ val LocalSadadPalette = staticCompositionLocalOf { SadadLightPalette }
 /** The palette of the current theme, for the brand components the Material roles do not cover. */
 @Deprecated(
     "Read MaterialTheme.colorScheme for common roles and sadadBrand for the brand ones; " +
-        "the mapping is in docs/ui-theme.md. Ticket 208 removes the last reads."
+        "the mapping is in docs/ui-theme.md. Ticket 223 removes the last reads."
 )
 val sadadPalette: SadadPalette
   @Composable get() = LocalSadadPalette.current
@@ -144,176 +122,171 @@ data class SadadBrand(
     val syncOffline: Color,
 )
 
-internal fun brandFor(p: SadadPalette) =
+internal fun brandFor(c: ColorScheme, dark: Boolean) =
     SadadBrand(
-        isDark = p.isDark,
-        link = if (p.isDark) p.accent else p.primary,
-        owes = p.owes,
-        owesSoft = p.owesSoft,
-        credit = p.credit,
-        creditSoft = p.creditSoft,
-        debt = p.debt,
-        debtSoft = p.debtSoft,
-        heroStart = p.primary,
-        heroEnd = p.heroEnd,
-        onHero = Color.White,
-        onHeroMuted = p.onHeroMuted,
-        badge = p.badge,
+        isDark = dark,
+        link = c.primary,
+        owes = c.error,
+        owesSoft = c.errorContainer,
+        credit = c.tertiary,
+        creditSoft = c.tertiaryContainer,
+        debt = c.error,
+        debtSoft = c.errorContainer,
+        // The hero is flat now: both ends are the container.
+        heroStart = c.primaryContainer,
+        heroEnd = c.primaryContainer,
+        onHero = c.onPrimaryContainer,
+        onHeroMuted = c.onPrimaryContainer,
+        badge = c.error,
         syncPending = Color(0xFFE0A23A),
         syncOffline = Color(0xFFC13634),
     )
 
-val LocalSadadBrand = staticCompositionLocalOf { brandFor(SadadLightPalette) }
+val LocalSadadBrand = staticCompositionLocalOf { brandFor(SadadLightColors, dark = false) }
 
 /** The brand roles of the current theme. */
 val sadadBrand: SadadBrand
   @Composable get() = LocalSadadBrand.current
 
 /*
- * Every role is set on purpose (docs/ui-theme.md has the contrast of each pair):
- * - `outline` is at least 3:1 on `surface` and every container step, for field and switch borders;
- *   `outlineVariant` stays the light `line` for dividers.
- * - The container steps run Lowest (cards) → Highest in brand greens, distinct in both themes.
- * - The three containers differ, and every on-colour pair is at least 4.5:1.
+ * The owner's high-contrast green roles (ticket 218; docs/ui-theme.md has every value and ratio).
+ * Changes to the canvas prompt: `outlineVariant` is weaker than `outline` (dividers only), and the
+ * roles the prompt leaves out (tertiary, onSecondary, surfaceVariant, Lowest, Dim, Bright) are set
+ * so no baseline purple shows through. Money: «عليه» error, «له» tertiary, «مسدد» onSurfaceVariant.
  */
-internal fun colorsFor(p: SadadPalette, dark: Boolean) =
-    if (dark)
-        darkColorScheme(
-            primary = p.primary,
-            onPrimary = Color.White,
-            primaryContainer = Color(0xFF1F4D43),
-            onPrimaryContainer = p.onHeroMuted,
-            secondary = p.accent,
-            onSecondary = p.bg,
-            secondaryContainer = Color(0xFF2E3833),
-            onSecondaryContainer = p.text,
-            tertiary = p.warn,
-            onTertiary = p.bg,
-            tertiaryContainer = p.creditSoft,
-            onTertiaryContainer = p.warn,
-            background = p.bg,
-            onBackground = p.text,
-            surface = p.bg,
-            onSurface = p.text,
-            surfaceVariant = p.surface,
-            onSurfaceVariant = p.muted,
-            surfaceTint = Color.Transparent,
-            surfaceBright = p.soft,
-            surfaceDim = p.bg,
-            surfaceContainerLowest = p.card,
-            surfaceContainerLow = Color(0xFF1C201E),
-            surfaceContainer = Color(0xFF1F2321),
-            surfaceContainerHigh = Color(0xFF222826),
-            surfaceContainerHighest = p.soft,
-            inverseSurface = p.text,
-            inverseOnSurface = p.bg,
-            // The snackbar action sits on the light inverse surface.
-            inversePrimary = SadadLightPalette.primary,
-            outline = Color(0xFF75827C),
-            outlineVariant = p.line,
-            error = p.debt,
-            onError = p.bg,
-            errorContainer = p.debtSoft,
-            onErrorContainer = p.text,
-            scrim = Color.Black,
-        )
-    else
-        lightColorScheme(
-            primary = p.primary,
-            onPrimary = Color.White,
-            primaryContainer = Color(0xFFB5E6D2),
-            onPrimaryContainer = p.primary,
-            secondary = p.accent,
-            // White on the accent is 3.38:1; this deep green is 5.09:1.
-            onSecondary = Color(0xFF00201A),
-            // A step darker than the bars, so the selected tab and chips stand out on them.
-            secondaryContainer = Color(0xFFC3E4D5),
-            onSecondaryContainer = p.primary,
-            tertiary = p.warn,
-            onTertiary = Color.White,
-            tertiaryContainer = p.creditSoft,
-            onTertiaryContainer = p.warn,
-            background = p.bg,
-            onBackground = p.text,
-            surface = p.bg,
-            onSurface = p.text,
-            surfaceVariant = p.surface,
-            // 4.5:1 or more on every container step, the darker bar step included.
-            onSurfaceVariant = Color(0xFF51655A),
-            surfaceTint = Color.Transparent,
-            surfaceBright = Color.White,
-            surfaceDim = p.soft,
-            surfaceContainerLowest = p.card,
-            surfaceContainerLow = Color(0xFFEEF6F1),
-            surfaceContainer = p.surface,
-            // The top and bottom bars: a clear step below the page, not a near-match.
-            surfaceContainerHigh = Color(0xFFD9E9E0),
-            // A step below the bars, so the steps stay ordered.
-            surfaceContainerHighest = Color(0xFFD1E4D9),
-            inverseSurface = p.text,
-            inverseOnSurface = p.bg,
-            // The snackbar action and the toast mark on the dark inverse surface.
-            inversePrimary = Color(0xFF78DEC0),
-            // 3:1 or more on every container step.
-            outline = Color(0xFF667D72),
-            outlineVariant = p.line,
-            error = p.debt,
-            onError = Color.White,
-            errorContainer = p.debtSoft,
-            onErrorContainer = p.debt,
-            scrim = Color.Black,
-        )
-
-/** The radii, all on the 4dp grid: 12dp buttons, fields and cards, 16dp blocks, 24dp sheets. */
-val SadadShapes =
-    Shapes(
-        extraSmall = RoundedCornerShape(8.dp),
-        small = RoundedCornerShape(12.dp),
-        medium = RoundedCornerShape(12.dp),
-        large = RoundedCornerShape(16.dp),
-        extraLarge = RoundedCornerShape(24.dp),
+val SadadLightColors =
+    lightColorScheme(
+        primary = Color(0xFF00391C),
+        onPrimary = Color(0xFFFEFFFE),
+        primaryContainer = Color(0xFF12512E),
+        onPrimaryContainer = Color(0xFFFEFFFE),
+        inversePrimary = Color(0xFF96D5A9),
+        secondary = Color(0xFF243429),
+        onSecondary = Color(0xFFFEFFFE),
+        secondaryContainer = Color(0xFF3A4B3F),
+        onSecondaryContainer = Color(0xFFFEFFFE),
+        tertiary = Color(0xFF005B66),
+        onTertiary = Color.White,
+        tertiaryContainer = Color(0xFF1E4D54),
+        onTertiaryContainer = Color(0xFFFEFFFF),
+        background = Color(0xFFF5FBF6),
+        onBackground = Color.Black,
+        surface = Color(0xFFF5FBF6),
+        onSurface = Color.Black,
+        surfaceVariant = Color(0xFFDEE4E0),
+        onSurfaceVariant = Color(0xFF141E17),
+        surfaceTint = Color.Transparent,
+        inverseSurface = Color(0xFF2D312E),
+        inverseOnSurface = Color(0xFFECF2EE),
+        error = Color(0xFFB3261E),
+        onError = Color.White,
+        errorContainer = Color(0xFFF9DEDC),
+        onErrorContainer = Color(0xFF410E0B),
+        outline = Color(0xFF28332B),
+        outlineVariant = Color(0xFFBFC9C2),
+        scrim = Color.Black,
+        surfaceBright = Color(0xFFF5FBF6),
+        surfaceContainer = Color(0xFFEAEFEB),
+        surfaceContainerHigh = Color(0xFFE4EAE5),
+        surfaceContainerHighest = Color(0xFFDEE4E0),
+        surfaceContainerLow = Color(0xFFEFF5F1),
+        surfaceContainerLowest = Color.White,
+        surfaceDim = Color(0xFFD6DBD7),
     )
 
-private fun style(size: Int, line: Int, weight: FontWeight = FontWeight.Normal) =
-    TextStyle(
-        fontSize = size.sp,
-        lineHeight = line.sp,
-        fontWeight = weight,
-        fontFeatureSettings = "tnum",
+val SadadDarkColors =
+    darkColorScheme(
+        primary = Color(0xFFC6FED6),
+        onPrimary = Color.Black,
+        primaryContainer = Color(0xFF96D5A9),
+        onPrimaryContainer = Color.Black,
+        inversePrimary = Color(0xFF2E6A45),
+        secondary = Color(0xFFE1F6E7),
+        onSecondary = Color.Black,
+        secondaryContainer = Color(0xFFB7CBBD),
+        onSecondaryContainer = Color.Black,
+        tertiary = Color(0xFF9EE2EC),
+        onTertiary = Color.Black,
+        tertiaryContainer = Color(0xFF9FCFD6),
+        onTertiaryContainer = Color.Black,
+        background = Color(0xFF101411),
+        onBackground = Color(0xFFFEFFFE),
+        surface = Color(0xFF101411),
+        onSurface = Color(0xFFFEFFFE),
+        surfaceVariant = Color(0xFF313633),
+        onSurfaceVariant = Color(0xFFE7F4EA),
+        surfaceTint = Color.Transparent,
+        inverseSurface = Color(0xFFDEE4E0),
+        inverseOnSurface = Color(0xFF2D312E),
+        error = Color(0xFFF2B8B5),
+        onError = Color(0xFF601410),
+        errorContainer = Color(0xFF8C1D18),
+        onErrorContainer = Color(0xFFF9DEDC),
+        outline = Color(0xFFD8E6DC),
+        outlineVariant = Color(0xFF414943),
+        scrim = Color.Black,
+        surfaceBright = Color(0xFF363A37),
+        surfaceContainer = Color(0xFF1C211E),
+        surfaceContainerHigh = Color(0xFF272B28),
+        surfaceContainerHighest = Color(0xFF313633),
+        surfaceContainerLow = Color(0xFF181C1A),
+        surfaceContainerLowest = Color(0xFF0B0F0C),
+        surfaceDim = Color(0xFF101411),
     )
 
-/**
- * One scale in the system face, six sizes and two weights, every style in tabular digits: 32 the
- * hero figure, the only SemiBold; 24 page titles, 20 card figures and 16 section titles, Medium; 16
- * fields and body, 14 body and buttons, 12 notes, captions and the bottom bar.
- */
+val SadadLightPalette = paletteFor(SadadLightColors, dark = false)
+val SadadDarkPalette = paletteFor(SadadDarkColors, dark = true)
+
+private fun TextStyle.tnum() = copy(fontFeatureSettings = "tnum")
+
+/** The stock M3 type scale in the system face, every style in tabular digits. */
 val SadadTypography =
-    Typography(
-        displaySmall = style(32, 40, FontWeight.SemiBold),
-        headlineLarge = style(24, 32, FontWeight.Medium),
-        headlineMedium = style(24, 32, FontWeight.Medium),
-        headlineSmall = style(24, 32, FontWeight.Medium),
-        titleLarge = style(20, 28, FontWeight.Medium),
-        titleMedium = style(16, 24, FontWeight.Medium),
-        titleSmall = style(14, 20, FontWeight.Medium),
-        bodyLarge = style(16, 24),
-        bodyMedium = style(14, 20),
-        bodySmall = style(12, 16),
-        labelLarge = style(14, 20, FontWeight.Medium),
-        labelMedium = style(12, 16, FontWeight.Medium),
-        labelSmall = style(12, 16),
-    )
+    Typography().run {
+      Typography(
+          displayLarge = displayLarge.tnum(),
+          displayMedium = displayMedium.tnum(),
+          displaySmall = displaySmall.tnum(),
+          headlineLarge = headlineLarge.tnum(),
+          headlineMedium = headlineMedium.tnum(),
+          headlineSmall = headlineSmall.tnum(),
+          titleLarge = titleLarge.tnum(),
+          titleMedium = titleMedium.tnum(),
+          titleSmall = titleSmall.tnum(),
+          bodyLarge = bodyLarge.tnum(),
+          bodyMedium = bodyMedium.tnum(),
+          bodySmall = bodySmall.tnum(),
+          labelLarge = labelLarge.tnum(),
+          labelMedium = labelMedium.tnum(),
+          labelSmall = labelSmall.tnum(),
+          displayLargeEmphasized = displayLargeEmphasized.tnum(),
+          displayMediumEmphasized = displayMediumEmphasized.tnum(),
+          displaySmallEmphasized = displaySmallEmphasized.tnum(),
+          headlineLargeEmphasized = headlineLargeEmphasized.tnum(),
+          headlineMediumEmphasized = headlineMediumEmphasized.tnum(),
+          headlineSmallEmphasized = headlineSmallEmphasized.tnum(),
+          titleLargeEmphasized = titleLargeEmphasized.tnum(),
+          titleMediumEmphasized = titleMediumEmphasized.tnum(),
+          titleSmallEmphasized = titleSmallEmphasized.tnum(),
+          bodyLargeEmphasized = bodyLargeEmphasized.tnum(),
+          bodyMediumEmphasized = bodyMediumEmphasized.tnum(),
+          bodySmallEmphasized = bodySmallEmphasized.tnum(),
+          labelLargeEmphasized = labelLargeEmphasized.tnum(),
+          labelMediumEmphasized = labelMediumEmphasized.tnum(),
+          labelSmallEmphasized = labelSmallEmphasized.tnum(),
+      )
+    }
 
 @Composable
 fun SadadTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
-  val palette = if (dark) SadadDarkPalette else SadadLightPalette
+  val colors = if (dark) SadadDarkColors else SadadLightColors
   CompositionLocalProvider(
-      LocalSadadPalette provides palette,
-      LocalSadadBrand provides brandFor(palette),
+      LocalSadadPalette provides if (dark) SadadDarkPalette else SadadLightPalette,
+      LocalSadadBrand provides brandFor(colors, dark),
   ) {
-    MaterialTheme(
-        colorScheme = colorsFor(palette, dark),
-        shapes = SadadShapes,
+    MaterialExpressiveTheme(
+        colorScheme = colors,
+        motionScheme = MotionScheme.expressive(),
+        shapes = Shapes(),
         typography = SadadTypography,
     ) {
       // A Text that sets only its size keeps a line height of that size, not bodyLarge's 24sp,
