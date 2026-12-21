@@ -114,16 +114,112 @@ class SigningTest {
     }
   }
 
+  @Test
+  fun aRetriedProofThatIsAlsoRefusedIsNotSentAThirdTime() = runTest {
+    MockWebServer().use { server ->
+      server.start()
+      val serverNow = Instant.now().plus(Duration.ofHours(3)).truncatedTo(ChronoUnit.SECONDS)
+      server.enqueue(refusedProof(serverNow))
+      server.enqueue(refusedProof(serverNow))
+      val signer = SoftwareSigner(INSTALLATION_ID)
+
+      val refused = runCatching {
+        api(server).changes(SESSION, signer, after = 1, limit = 200)
+      }
+
+      assertEquals("invalid_proof", (refused.exceptionOrNull() as ApiException).code)
+      assertEquals(2, server.requestCount)
+      val first = server.takeRequest()
+      val second = server.takeRequest()
+      assertTrue(abs(signedTime(second) - serverNow.toEpochMilli()) < 60_000)
+      assertNotEquals(first.headers["x-sadad-nonce"], second.headers["x-sadad-nonce"])
+      verifyProof(second, signer, "/v1/mobile/changes?after=1&limit=200")
+    }
+  }
+
+  @Test
+  fun aPhoneAheadOfTheServerIsCorrectedFromTheRefusalsDateToo() = runTest {
+    MockWebServer().use { server ->
+      server.start()
+      val serverNow = Instant.now().minus(Duration.ofHours(3)).truncatedTo(ChronoUnit.SECONDS)
+      server.enqueue(refusedProof(serverNow))
+      server.enqueue(okChanges(serverNow))
+      val signer = SoftwareSigner(INSTALLATION_ID)
+
+      val page = api(server).changes(SESSION, signer, after = 1, limit = 200)
+
+      assertEquals(3L, page.nextCursor)
+      val first = server.takeRequest()
+      val second = server.takeRequest()
+      assertTrue(abs(signedTime(first) - System.currentTimeMillis()) < 60_000)
+      assertTrue(abs(signedTime(second) - serverNow.toEpochMilli()) < 60_000)
+      verifyProof(second, signer, "/v1/mobile/changes?after=1&limit=200")
+    }
+  }
+
+  @Test
+  fun aRefusalWithoutAUsableDateHeaderIsNotRetried() = runTest {
+    for (date in listOf(null, "not-a-date")) {
+      MockWebServer().use { server ->
+        server.start()
+        server.enqueue(refusedProofHeader(date))
+
+        val refused = runCatching {
+          api(server).changes(SESSION, SoftwareSigner(INSTALLATION_ID), after = 1, limit = 200)
+        }
+
+        assertEquals("invalid_proof", (refused.exceptionOrNull() as ApiException).code)
+        assertEquals(1, server.requestCount)
+      }
+    }
+  }
+
+  @Test
+  fun theOffsetFromARefusalIsKeptForLaterCalls() = runTest {
+    MockWebServer().use { server ->
+      server.start()
+      val serverNow = Instant.now().plus(Duration.ofHours(3)).truncatedTo(ChronoUnit.SECONDS)
+      server.enqueue(refusedProof(serverNow))
+      server.enqueue(okChanges(serverNow))
+      server.enqueue(okChanges(serverNow))
+      val signer = SoftwareSigner(INSTALLATION_ID)
+      val ledger = api(server)
+
+      ledger.changes(SESSION, signer, after = 1, limit = 200)
+      ledger.changes(SESSION, signer, after = 1, limit = 200)
+
+      assertEquals(3, server.requestCount)
+      server.takeRequest()
+      server.takeRequest()
+      val third = server.takeRequest()
+      assertTrue(abs(signedTime(third) - serverNow.toEpochMilli()) < 60_000)
+      verifyProof(third, signer, "/v1/mobile/changes?after=1&limit=200")
+    }
+  }
+
   private fun api(server: MockWebServer) =
       LedgerApi(OkHttpClient(), server.url("/functions/v1/api").toString(), "publishable")
 
   private fun httpDate(time: Instant): String =
       DateTimeFormatter.RFC_1123_DATE_TIME.format(time.atOffset(ZoneOffset.UTC))
 
+  private fun okChanges(serverNow: Instant): MockResponse =
+      MockResponse.Builder()
+          .addHeader("Date", httpDate(serverNow))
+          .body(envelope("changes", changes()))
+          .build()
+
   private fun refusedProof(serverNow: Instant): MockResponse =
       MockResponse.Builder()
           .code(401)
           .addHeader("Date", httpDate(serverNow))
+          .body("""{"ok":false,"code":"invalid_proof","message":"x"}""")
+          .build()
+
+  private fun refusedProofHeader(date: String?): MockResponse =
+      MockResponse.Builder()
+          .code(401)
+          .apply { if (date != null) addHeader("Date", date) }
           .body("""{"ok":false,"code":"invalid_proof","message":"x"}""")
           .build()
 
