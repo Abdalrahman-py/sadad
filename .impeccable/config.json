@@ -48,6 +48,9 @@
       {
         "rule": "design-system-font",
         "value": "tahoma",
+        "files": [
+          "server/public/privacy.html"
+        ],
         "createdAt": "2026-11-14T14:45:54.282Z",
         "reason": "Claude: system fallback in the standalone privacy page's font stack (system-ui first), no webfont allowed by its CSP; not brand type"
       }
