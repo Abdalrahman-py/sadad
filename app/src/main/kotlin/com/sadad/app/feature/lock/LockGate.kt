@@ -55,13 +55,12 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import com.sadad.app.R
 import com.sadad.app.SadadApplication
-import com.sadad.app.ui.components.Appear
 import com.sadad.app.ui.components.KeypadKey
 import com.sadad.app.ui.components.PinDots
 import com.sadad.app.ui.components.SadadKeypad
 import com.sadad.app.ui.components.SadadLogo
 import com.sadad.app.ui.components.sadadPageBackground
-import com.sadad.app.ui.theme.sadadPalette
+import com.sadad.app.ui.theme.sadadBrand
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -166,7 +165,7 @@ private fun UnlockScreen(lock: AppLock, biometric: BiometricAuth) {
         wrong -> stringResource(R.string.lock_wrong)
         else -> null
       }
-  val p = sadadPalette
+  val scheme = MaterialTheme.colorScheme
   val keys =
       (1..9).map { KeypadKey.Char(it.toString()) } +
           listOf(
@@ -202,7 +201,7 @@ private fun UnlockScreen(lock: AppLock, biometric: BiometricAuth) {
               horizontalAlignment = Alignment.CenterHorizontally,
               verticalArrangement = Arrangement.spacedBy(8.dp),
           ) {
-            Appear { SadadLogo(64.dp, dark = p.isDark) }
+            SadadLogo(64.dp, dark = sadadBrand.isDark)
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -210,19 +209,19 @@ private fun UnlockScreen(lock: AppLock, biometric: BiometricAuth) {
               Icon(
                   painterResource(R.drawable.ic_lock),
                   null,
-                  tint = if (p.isDark) p.accent else p.primary,
+                  tint = scheme.primary,
                   modifier = Modifier.size(24.dp),
               )
               Text(
                   stringResource(R.string.lock_title),
-                  color = p.text,
+                  color = scheme.onSurface,
                   style = MaterialTheme.typography.headlineMedium,
                   modifier = Modifier.semantics { heading() },
               )
             }
             Text(
                 stringResource(if (canBiometric) R.string.lock_hint else R.string.lock_hint_pin),
-                color = p.muted,
+                color = scheme.onSurfaceVariant,
                 fontSize = 14.sp,
                 lineHeight = 21.sp,
                 textAlign = TextAlign.Center,
@@ -236,7 +235,7 @@ private fun UnlockScreen(lock: AppLock, biometric: BiometricAuth) {
           )
           Text(
               message ?: if (pin.isEmpty()) stringResource(R.string.lock_pin_range) else "",
-              color = if (message != null) p.owes else p.muted,
+              color = if (message != null) scheme.error else scheme.onSurfaceVariant,
               fontSize = 13.sp,
               textAlign = TextAlign.Center,
               modifier =
@@ -269,9 +268,6 @@ private fun UnlockScreen(lock: AppLock, biometric: BiometricAuth) {
                 }
               },
               onDelete = { if (!locked && !checking) pin = pin.dropLast(1) },
-              keyHeight = 60.dp,
-              fontSize = 26,
-              plainSpecials = true,
               tagFor = { key -> (key as? KeypadKey.Char)?.let { LockTag.key(it.label) } },
           )
         }

@@ -3,10 +3,10 @@
     <string name="home_remind_invalid_phone">أضف رقم واتساب صحيحًا في بيانات الزبون أولًا.</string>
     <!-- The board's two questions: what people owe the store, and what the store owes. -->
     <string name="home_owed_to_store">لك عند الناس</string>
-    <string name="home_store_owes">عليك للناس</string>
-    <string name="home_month_debts">هذا الشهر · ديون</string>
-    <string name="home_month_collection">تحصيل %1$s · %2$s</string>
-    <string name="home_month_share">%1$d٪ من ديون الشهر</string>
+    <!-- The hero's one line; the isolates keep «₪ 1,240» left to right inside the Arabic. -->
+    <string name="home_store_owes_line">عليك \u2066%1$s\u2069</string>
+    <string name="home_month_debts">ديون</string>
+    <string name="home_month_collection">تحصيل</string>
 
     <!-- Read aloud while the store's ledger is still being read. -->
     <string name="home_loading">جارٍ تحميل الحسابات</string>

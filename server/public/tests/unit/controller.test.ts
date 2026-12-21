@@ -13,13 +13,11 @@ const session: SessionPort = {
   signOut: async () => undefined,
 };
 
-/** A controller over the loaded admin model, drawing into a real (happy-dom) root. */
+/** A controller over the loaded admin model. */
 function setup(api: Partial<Api>) {
-  const root = document.createElement("div");
-  document.body.append(root);
-  const controller = new Controller(root, session, api as Api);
+  const controller = new Controller(session, api as Api);
   controller.model = loadedModel("admin");
-  return { controller, root };
+  return { controller };
 }
 
 type AuditQuery = Parameters<Api["audit"]>[0];
@@ -57,18 +55,50 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe("controller: one action mutates and renders", () => {
-  it("filters the store list and repaints the chip", () => {
-    const { controller, root } = setup({});
-    controller.model.screen = "stores";
+describe("controller: one action mutates and publishes", () => {
+  it("filters the store list and tells each listener once", () => {
+    const { controller } = setup({});
+    const listener = vi.fn();
+    controller.subscribe(listener);
 
     controller.setStoreFilter("suspended");
 
-    expect(controller.model.stores.filter).toBe("suspended");
-    const pressed = [...root.querySelectorAll<HTMLElement>(".chip[aria-pressed=true]")];
-    expect(pressed.map((chip) => chip.textContent?.trim())).toEqual([
-      expect.stringContaining("مجمّدة"),
-    ]);
+    expect(controller.getSnapshot().stores.filter).toBe("suspended");
+    expect(listener).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("controller: subscribe and getSnapshot", () => {
+  it("calls every listener once per set, and never after unsubscribe", () => {
+    const { controller } = setup({});
+    const first = vi.fn();
+    const second = vi.fn();
+    const unsubscribe = controller.subscribe(first);
+    controller.subscribe(second);
+
+    controller.dismissNotice();
+    expect(first).toHaveBeenCalledTimes(1);
+    expect(second).toHaveBeenCalledTimes(1);
+
+    expect(typeof unsubscribe).toBe("function");
+    unsubscribe();
+    controller.dismissNotice();
+    expect(first).toHaveBeenCalledTimes(1);
+    expect(second).toHaveBeenCalledTimes(2);
+  });
+
+  it("hands out a new snapshot after each set and the same one when nothing changed", () => {
+    const { controller } = setup({});
+    const before = controller.getSnapshot();
+    expect(controller.getSnapshot()).toBe(before);
+
+    controller.setStoreFilter("suspended");
+    const after = controller.getSnapshot();
+    expect(after).not.toBe(before);
+    expect(controller.getSnapshot()).toBe(after);
+
+    controller.setStoreFilter("all");
+    expect(controller.getSnapshot()).not.toBe(after);
   });
 });
 
@@ -182,5 +212,135 @@ describe("controller: the notice timer", () => {
     expect(controller.model.notice).toBe(second);
     vi.advanceTimersByTime(4000);
     expect(controller.model.notice).toBeNull();
+  });
+});
+
+describe("controller: notify with a link", () => {
+  afterEach(() => vi.useRealTimers());
+
+  type Notify = (text: string, error?: boolean, link?: { href: string; label: string }) => void;
+  const notifyOf = (controller: Controller) =>
+    (controller as unknown as { notify: Notify }).notify.bind(controller);
+
+  it("stores the link and clears the notice after 6000 ms", () => {
+    vi.useFakeTimers();
+    const { controller } = setup({});
+    const link = { href: "#/stores/1/devices", label: "عرض الأجهزة" };
+
+    notifyOf(controller)("اعتُمد الجهاز.", false, link);
+    expect(controller.model.notice).toMatchObject({ text: "اعتُمد الجهاز.", error: false, link });
+
+    vi.advanceTimersByTime(5999);
+    expect(controller.model.notice).not.toBeNull();
+    vi.advanceTimersByTime(1);
+    expect(controller.model.notice).toBeNull();
+  });
+
+  it("without a link stores none and clears after NOTICE_MS", () => {
+    vi.useFakeTimers();
+    const { controller } = setup({});
+
+    notifyOf(controller)("حُفظ.");
+    expect(controller.model.notice?.link).toBeUndefined();
+
+    vi.advanceTimersByTime(5999); // NOTICE_MS is 6000 today
+    expect(controller.model.notice).not.toBeNull();
+    vi.advanceTimersByTime(1);
+    expect(controller.model.notice).toBeNull();
+  });
+});
+
+describe("controller: create store request", () => {
+  const allPermissions = {
+    contacts: true,
+    debts: true,
+    payments: true,
+    reports: true,
+    analytics: true,
+    export: true,
+    whatsapp: true,
+    appLock: true,
+  };
+
+  async function create(change: (controller: Controller) => void) {
+    const createStore = vi.fn(async (body: Record<string, unknown>) => ({
+      ok: true as const,
+      storeId: STORE_ID,
+      username: String(body.username),
+      temporaryPassword: "K7M2QX",
+    }));
+    const { controller } = setup({
+      createStore,
+      overview: vi.fn(async () => ({
+        stores: 0,
+        active: 0,
+        suspended: 0,
+        archived: 0,
+        verified: 0,
+        pendingDevices: 0,
+      })),
+      stores: vi.fn(async () => ({ stores: [], nextCursor: null })),
+    } as unknown as Partial<Api>);
+    controller.model.screen = "create";
+    controller.setName("بقالة الأمل");
+    controller.setUsername("amal-grocery");
+    change(controller);
+    await controller.createStore();
+    expect(createStore).toHaveBeenCalledTimes(1);
+    return createStore.mock.calls[0]?.[0];
+  }
+
+  it("sends timed 30/90/365 days and the chosen limits, with every permission on", async () => {
+    expect(
+      await create((controller) => {
+        controller.setPlan(90);
+        controller.setAllowedDevices("4");
+        controller.setDebtorLimit("450");
+      }),
+    ).toEqual({
+      name: "بقالة الأمل",
+      username: "amal-grocery",
+      subscriptionMode: "timed",
+      subscriptionDays: 90,
+      allowedDevices: 4,
+      debtorLimit: 450,
+      permissions: allPermissions,
+    });
+    expect(
+      await create((controller) => {
+        controller.setPlan(30);
+      }),
+    ).toMatchObject({ subscriptionMode: "timed", subscriptionDays: 30 });
+    expect(
+      await create((controller) => {
+        controller.setPlan(365);
+      }),
+    ).toMatchObject({ subscriptionMode: "timed", subscriptionDays: 365 });
+  });
+
+  it("sends permanent without subscriptionDays", async () => {
+    const body = await create((controller) => controller.setPlan("permanent"));
+    expect(body).toMatchObject({ subscriptionMode: "permanent" });
+    expect(body).not.toHaveProperty("subscriptionDays");
+  });
+
+  it("paused overrides the chosen plan", async () => {
+    const body = await create((controller) => {
+      controller.setPlan(90);
+      controller.setPaused(true);
+    });
+    expect(body).toMatchObject({ subscriptionMode: "paused" });
+    expect(body).not.toHaveProperty("subscriptionDays");
+  });
+
+  it("refuses a cleared customer limit instead of sending 0", async () => {
+    const createStore = vi.fn();
+    const { controller } = setup({ createStore } as unknown as Partial<Api>);
+    controller.setName("بقالة الأمل");
+    controller.setUsername("amal-grocery");
+    controller.setDebtorLimit("");
+    await controller.createStore();
+    expect(createStore).not.toHaveBeenCalled();
+    expect(controller.model.create.error).toContain("أدخل عددًا صحيحًا");
   });
 });

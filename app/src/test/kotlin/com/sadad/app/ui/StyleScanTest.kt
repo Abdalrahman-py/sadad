@@ -31,6 +31,24 @@ class StyleScanTest {
     assertTrue(offenders.joinToString("\n"), offenders.isEmpty())
   }
 
+  /** Icons come only from `tools/icon.py` (ticket 217); launcher files stay outside the rule. */
+  @Test
+  fun everyIconIsInTheManifest() {
+    val root = featureDir().resolve("../../../../../../../..").canonicalFile
+    val manifest = root.resolve("tools/icons.tsv")
+    val listed =
+        if (manifest.isFile) manifest.readLines().drop(1).map { it.substringBefore('\t') }.toSet()
+        else emptySet()
+    val offenders =
+        root
+            .resolve("app/src/main/res/drawable")
+            .listFiles { file -> file.name.startsWith("ic_") && file.extension == "xml" }!!
+            .map { it.nameWithoutExtension }
+            .filterNot { it.startsWith("ic_launcher_") || it in listed }
+            .sorted()
+    assertTrue("Not in tools/icons.tsv: $offenders", offenders.isEmpty())
+  }
+
   // Hand strokes like 1.5.dp stay; the integer before `.dp` is the value scanned.
 
   /** `file:line` for every press target with no clip just before it and its own indication. */

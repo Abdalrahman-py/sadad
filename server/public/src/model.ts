@@ -14,18 +14,22 @@ import type {
   StoreRow,
 } from "./api";
 import type { Caller } from "./session";
+import { needsDecision } from "./subscription";
 
 export type Screen = "tasks" | "stores" | "store" | "create" | "audit";
 
-/** The store page's tabs, in the order the design shows them. */
+/**
+ * The store page's routes: the four tabs in the order the design shows them, then the rare tools
+ * the ⋯ menu opens (owner decision 2026-11-14), which are routes but not tabs.
+ */
 export const STORE_TABS = [
   "overview",
   "devices",
   "subscription",
-  "settings",
-  "ledger",
   "recovery",
-  "audit",
+  "permissions",
+  "ledger",
+  "activity",
 ] as const;
 
 export type StoreTab = (typeof STORE_TABS)[number];
@@ -34,10 +38,10 @@ export const STORE_TAB_LABELS: Record<StoreTab, string> = {
   overview: "نظرة عامة",
   devices: "الأجهزة",
   subscription: "الاشتراك",
-  settings: "الإعدادات",
-  ledger: "الدفتر",
   recovery: "الاسترداد",
-  audit: "سجل النشاط",
+  permissions: "الصلاحيات والحدود",
+  ledger: "قراءة الدفتر",
+  activity: "سجل نشاط المتجر",
 };
 
 /** Chips above the store table. `over` is a timed subscription that already ran out. */
@@ -159,21 +163,33 @@ export type Dialog =
       run: () => Promise<void>;
     };
 
+export type CreatePlan = 30 | 90 | 365 | "permanent";
+
 export interface CreateState {
   name: string;
   username: string;
-  mode: "permanent" | "timed" | "paused";
+  plan: CreatePlan;
+  paused: boolean;
+  /** Kept as typed so a cleared field is refused instead of silently becoming 0. */
+  allowedDevices: string;
+  debtorLimit: string;
   busy: boolean;
   error: string;
   /** Set once the store exists: the temporary password is shown once and never fetched again. */
-  done: { storeId: number; username: string; password: string } | null;
+  done: { storeId: number; name: string; username: string; password: string } | null;
 }
 
 export interface Model {
   booting: boolean;
   caller: Caller | null;
   signIn: { error: string; busy: boolean };
-  notice: { text: string; error: boolean; id: number } | null;
+  notice: {
+    text: string;
+    error: boolean;
+    id: number;
+    /** One link the toast carries, for example to the store's devices. */
+    link?: { href: string; label: string };
+  } | null;
   screen: Screen;
   overview: Overview | null;
   stores: StoreList;
@@ -198,13 +214,29 @@ export function initialModel(): Model {
     pending: { rows: [], loading: false, error: "", complete: true },
     audit: { ...emptyPage(), source: "control", q: "" },
     store: null,
-    create: { name: "", username: "", mode: "timed", busy: false, error: "", done: null },
+    create: {
+      name: "",
+      username: "",
+      plan: 30,
+      paused: false,
+      allowedDevices: "2",
+      debtorLimit: "300",
+      busy: false,
+      error: "",
+      done: null,
+    },
     dialog: null,
     secret: null,
   };
 }
 
 export const canWrite = (model: Model): boolean => model.caller?.role === "admin";
+
+/** Pending devices plus subscriptions ending within a week: what the queue would show. */
+export function taskCount(model: Model): number {
+  if (!model.pending.complete || !model.stores.complete) return 0;
+  return model.pending.rows.length + model.stores.rows.filter(needsDecision).length;
+}
 
 export type PageStep = "next" | "prev";
 
@@ -253,8 +285,11 @@ export interface StoreActions extends Pick<QueueActions, "quickExtend"> {
 export interface CreateActions {
   setName(value: string): void;
   setUsername(value: string): void;
-  setMode(mode: CreateState["mode"]): void;
-  createStore(form: FormData): void;
+  setPlan(plan: CreatePlan): void;
+  setPaused(paused: boolean): void;
+  setAllowedDevices(value: string): void;
+  setDebtorLimit(value: string): void;
+  createStore(): void;
   restartCreate(): void;
 }
 

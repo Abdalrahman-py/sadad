@@ -4,42 +4,33 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
+import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sadad.app.BuildConfig
 import com.sadad.app.R
 import com.sadad.app.ui.components.SadadButton
 import com.sadad.app.ui.components.SadadButtonStyle
-import com.sadad.app.ui.components.ScreenHeader
-import com.sadad.app.ui.theme.sadadPalette
 import java.util.Locale
 
 /** Stable handles for the tests and for anything that needs to find a control by name. */
@@ -64,141 +55,115 @@ fun AppUpdateScreen(onBack: (() -> Unit)? = null, modifier: Modifier = Modifier)
     center.restore()
     center.check(force = true)
   }
-  val p = sadadPalette
-  Scaffold(
-      modifier = modifier.testTag(UpdateTags.SCREEN),
-      containerColor = Color.Transparent,
-      topBar = { ScreenHeader(stringResource(R.string.updates_title), onBack = onBack) },
-  ) { padding ->
-    Column(
-        Modifier.fillMaxSize()
-            .padding(padding)
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 4.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
+  Column(
+      modifier
+          .testTag(UpdateTags.SCREEN)
+          .fillMaxSize()
+          .verticalScroll(rememberScrollState())
+          .padding(horizontal = 16.dp, vertical = 4.dp),
+      verticalArrangement = Arrangement.spacedBy(16.dp),
+  ) {
+    UpdateCard {
+      Text(
+          stringResource(R.string.updates_installed, BuildConfig.VERSION_NAME),
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+          style = MaterialTheme.typography.bodyMedium,
+      )
+      Text(
+          stringResource(
+              R.string.updates_channel,
+              stringResource(
+                  if (UpdateChannel.current() == UpdateChannel.STABLE) {
+                    R.string.updates_channel_stable
+                  } else {
+                    R.string.updates_channel_team
+                  }
+              ),
+          ),
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+          style = MaterialTheme.typography.bodySmall,
+      )
+      val manifest = state.manifest
+      if (manifest != null) {
+        Text(
+            stringResource(R.string.updates_new_version, manifest.versionName),
+            style = MaterialTheme.typography.titleMedium,
+        )
+        Text(
+            stringResource(R.string.updates_size, sizeText(manifest.sizeBytes)),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodyMedium,
+        )
+      }
+    }
+    val manifest = state.manifest
+    if (manifest != null && manifest.notes.isNotBlank()) {
       UpdateCard {
         Text(
-            stringResource(R.string.updates_installed, BuildConfig.VERSION_NAME),
-            color = p.muted,
-            fontSize = 13.sp,
-            lineHeight = 20.sp,
+            manifest.notes,
+            style = MaterialTheme.typography.bodyMedium,
         )
-        Text(
-            stringResource(
-                R.string.updates_channel,
-                stringResource(
-                    if (UpdateChannel.current() == UpdateChannel.STABLE) {
-                      R.string.updates_channel_stable
-                    } else {
-                      R.string.updates_channel_team
-                    }
-                ),
-            ),
-            color = p.muted,
-            fontSize = 12.sp,
-            lineHeight = 18.sp,
-        )
-        val manifest = state.manifest
-        if (manifest != null) {
-          Text(
-              stringResource(R.string.updates_new_version, manifest.versionName),
-              color = p.text,
-              style = MaterialTheme.typography.titleMedium,
-          )
-          Text(
-              stringResource(R.string.updates_size, sizeText(manifest.sizeBytes)),
-              color = p.muted,
-              fontSize = 13.sp,
-              lineHeight = 20.sp,
-          )
-        }
       }
-      val manifest = state.manifest
-      if (manifest != null && manifest.notes.isNotBlank()) {
-        UpdateCard {
-          Text(
-              manifest.notes,
-              color = p.text,
-              fontSize = 14.sp,
-              lineHeight = 22.sp,
-          )
-        }
-      }
-      Status(state)
-      Actions(state, center, context, onBack)
     }
+    Status(state)
+    Actions(state, center, context, onBack)
   }
 }
 
 @Composable
 private fun Status(state: UpdateState) {
-  val p = sadadPalette
   val error = state.error
   when {
     state.phase == UpdateState.Phase.DOWNLOADING -> {
       LinearProgressIndicator(
           progress = { state.progress / 100f },
-          modifier =
-              Modifier.fillMaxWidth()
-                  .height(8.dp)
-                  .clip(RoundedCornerShape(4.dp))
-                  .testTag(UpdateTags.PROGRESS),
-          color = if (p.isDark) p.accent else p.primary,
-          trackColor = p.soft,
-          gapSize = 0.dp,
-          drawStopIndicator = {},
+          modifier = Modifier.fillMaxWidth().testTag(UpdateTags.PROGRESS),
       )
       Text(
           stringResource(R.string.updates_downloading, state.progress),
-          color = p.muted,
-          fontSize = 13.sp,
-          lineHeight = 20.sp,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+          style = MaterialTheme.typography.bodyMedium,
       )
     }
     error != null -> {
       Text(
           stringResource(error.text()),
-          color = p.muted,
-          fontSize = 13.sp,
-          lineHeight = 20.sp,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+          style = MaterialTheme.typography.bodyMedium,
       )
     }
     state.phase == UpdateState.Phase.CHECKING -> {
       Text(
           stringResource(R.string.updates_checking),
-          color = p.muted,
-          fontSize = 13.sp,
-          lineHeight = 20.sp,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+          style = MaterialTheme.typography.bodyMedium,
       )
     }
     state.phase == UpdateState.Phase.UP_TO_DATE -> {
       Text(
           stringResource(R.string.updates_up_to_date),
-          color = p.muted,
-          fontSize = 13.sp,
-          lineHeight = 20.sp,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+          style = MaterialTheme.typography.bodyMedium,
       )
     }
     state.phase == UpdateState.Phase.READY && state.manifest != null -> {
       Text(
           stringResource(R.string.updates_ready),
-          color = p.muted,
-          fontSize = 13.sp,
-          lineHeight = 20.sp,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+          style = MaterialTheme.typography.bodyMedium,
       )
     }
     state.phase == UpdateState.Phase.INSTALLING -> {
       Text(
           stringResource(R.string.updates_installing),
-          color = p.muted,
-          fontSize = 13.sp,
-          lineHeight = 20.sp,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+          style = MaterialTheme.typography.bodyMedium,
       )
     }
   }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun Actions(
     state: UpdateState,
@@ -206,11 +171,10 @@ internal fun Actions(
     context: Context,
     onBack: (() -> Unit)?,
 ) {
-  val p = sadadPalette
   val error = state.error
   Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
     if (state.phase == UpdateState.Phase.CHECKING) {
-      CircularProgressIndicator(color = p.primary, modifier = Modifier.size(28.dp))
+      LoadingIndicator()
     }
     val primary: Pair<Int, () -> Unit>? =
         when (state.phase) {
@@ -278,16 +242,10 @@ internal fun Actions(
   }
 }
 
-/** A card in the settings board's shape: `--card`, a 1 dp `--line`, 13 dp corners. */
+/** A stock outlined card. */
 @Composable
 private fun UpdateCard(content: @Composable () -> Unit) {
-  val p = sadadPalette
-  Surface(
-      modifier = Modifier.fillMaxWidth(),
-      shape = RoundedCornerShape(12.dp),
-      color = p.card,
-      border = BorderStroke(1.dp, p.line),
-  ) {
+  OutlinedCard(Modifier.fillMaxWidth()) {
     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { content() }
   }
 }

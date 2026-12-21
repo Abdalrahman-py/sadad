@@ -30,13 +30,10 @@ import com.sadad.ledger.PaymentAllocation
 import com.sadad.ledger.PaymentMethod
 import java.time.Instant
 import java.util.UUID
-import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -50,6 +47,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** Where the one recording flow stands. */
 enum class QuickAddStep {
@@ -57,18 +55,7 @@ enum class QuickAddStep {
   /** A person who is not in Sadad yet: name, phone, code and kind, then the amount. */
   NEW_PERSON,
   AMOUNT,
-  DONE,
 }
-
-/** What the saved step shows: the sentence that was recorded, and the person's balance after it. */
-data class QuickAddDone(
-    val name: String,
-    val sentence: String,
-    val net: Cents,
-    val secondsLeft: Int,
-    /** The device was offline when it saved: the entry waits in the outbox for the network. */
-    val offline: Boolean = false,
-)
 
 data class QuickAddState(
     val step: QuickAddStep = QuickAddStep.PICKER,
@@ -96,7 +83,8 @@ data class QuickAddState(
     val overBalance: Cents = Cents.ZERO,
     val error: String? = null,
     val busy: Boolean = false,
-    val done: QuickAddDone? = null,
+    /** Saved from a Contact's «دين / دفعة»: the screen returns to this Contact, then clears it. */
+    val openContact: String? = null,
     /** The new person's fields; kept through the amount step, saved with the debt as one batch. */
     val newPerson: ContactFormState? = null,
     /** A picked number belongs to someone in the archive: the screen leaves for the trash. */
@@ -133,9 +121,9 @@ data class QuickAddState(
 
 /**
  * The one flow that records anything: pick a saved person, type the amount, save with a sentence
- * that states what will be recorded, and undo for eight seconds. The save holds the commands in the
- * outbox before the done step shows (ticket 181), so a process death inside the window cannot lose
- * them; a held row is not sent or shown. The window's end releases them, «تراجع» deletes them.
+ * that states what will be recorded. The save holds the commands in the outbox (ticket 181), so a
+ * process death inside the undo window cannot lose them, and hands them to [pending], which owns
+ * the window. Then the flow starts a blank entry, or returns to the Contact it was opened for.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class QuickAddViewModel(
@@ -143,7 +131,7 @@ class QuickAddViewModel(
     private val contactId: String?,
     private val payment: Boolean,
     private val saved: SavedStateHandle,
-    private val undoWindowMs: Long = UNDO_WINDOW_MS,
+    private val pending: PendingEntries = PendingEntries(),
     /**
      * The picker's searches, named so a test can record the thread they run on: finding the rows is
      * heavy and must run on [Dispatchers.Default], never on the main thread.
@@ -207,18 +195,8 @@ class QuickAddViewModel(
   /** Whether the Contact this flow was opened for has been made the subject already. */
   private var startContactApplied = false
 
-  /**
-   * The store and operation ids the done step holds; [commitJob] releases them when the window
-   * ends. Taken atomically, so exactly one of release and undo acts on them.
-   */
-  private val pending = AtomicReference<Held?>(null)
-  @Volatile private var commitJob: Job? = null
-
   /** The hold write of a save; a second tap while it runs saves nothing. */
   @Volatile private var holdJob: Job? = null
-
-  /** The user left while the hold was running: release as soon as it returns. */
-  @Volatile private var leftDuringHold = false
   private var anomalyApproved: String? = null
 
   init {
@@ -358,7 +336,6 @@ class QuickAddViewModel(
           terms = emptyList(),
           anomaly = null,
           error = null,
-          done = null,
       )
     }
   }
@@ -553,7 +530,7 @@ class QuickAddViewModel(
    */
   fun save(context: Context) {
     val current = mutable.value
-    // Saving is the amount step's action; the done step cannot queue the same entry again.
+    // Saving is the amount step's action; a second tap while the hold runs saves nothing.
     if (current.step != QuickAddStep.AMOUNT || holdJob?.isActive == true) return
     val amount = current.total
     if (!current.canSave) return
@@ -587,15 +564,12 @@ class QuickAddViewModel(
       return
     }
     val sentence = sentence(context)
-    // The window belongs to the store, not the screen: leaving (back, home, the lock) during it
-    // must still end in the commands the done step promised.
     val store = source.open()
     if (store == null) {
       mutable.update { it.copy(error = context.getString(R.string.quickadd_failed)) }
       return
     }
     val failed = context.getString(R.string.quickadd_failed)
-    leftDuringHold = false
     // The hold runs on the store's jobs, not the screen's: a screen torn down mid-write still gets
     // its window. A store closed mid-write leaves the row held; the next open queues it.
     holdJob =
@@ -608,56 +582,29 @@ class QuickAddViewModel(
             mutable.update { it.copy(error = failed) }
             return@launch
           }
-          showDone(context, store, commands.map { it.operationId }, current, amount, sentence)
+          pending.add(store, commands.map { it.operationId }, sentence)
+          // Inside the hold job, so a tap before the reset lands cannot save the entry twice.
+          withContext(Dispatchers.Main.immediate) { afterSave(current) }
         }
   }
 
-  /** The entry is held: start the window and show the done step. */
-  private fun showDone(
-      context: Context,
-      store: QuickAddStore,
-      operationIds: List<String>,
-      current: QuickAddState,
-      amount: Cents,
-      sentence: String,
-  ) {
-    pending.set(Held(store, operationIds))
-    commitJob?.cancel()
-    if (leftDuringHold) {
-      commit(context)
-      return
-    }
-    // One tick a second (the window split evenly, so a short test window still ends), counting
-    // «تراجع · N ث» down to zero, where the entry is queued and the button goes grey.
-    val ticks = maxOf(1, (undoWindowMs / 1_000).toInt())
-    val tick = undoWindowMs / ticks
-    commitJob =
-        store.jobs.launch {
-          var left = ticks
-          while (left > 1) {
-            delay(tick)
-            left--
-            mutable.update { it.copy(done = it.done?.copy(secondsLeft = left)) }
-          }
-          delay(tick)
-          commit(context)
-        }
-    mutable.update {
-      it.copy(
-          step = QuickAddStep.DONE,
-          anomaly = null,
-          error = null,
-          done =
-              QuickAddDone(
-                  name = current.personName,
-                  sentence = sentence,
-                  net = netAfter(current, amount),
-                  secondsLeft = ticks,
-                  offline = !store.isOnline(),
-              ),
-      )
+  /** From a Contact: back to them. From «+»: a blank entry, the picker's search focused. */
+  private fun afterSave(entry: QuickAddState) {
+    val person = entry.selected
+    if (contactId != null && person != null) {
+      // Emptied, so a tap in the frame before the screen leaves cannot save the entry twice.
+      saved[AMOUNT] = ""
+      saved[TERMS] = ""
+      mutable.update {
+        it.copy(openContact = person.id, amount = "", terms = emptyList(), anomaly = null)
+      }
+    } else {
+      startOver()
     }
   }
+
+  /** The screen has gone back to the Contact. */
+  fun onContactOpened() = mutable.update { it.copy(openContact = null) }
 
   fun confirmAnomaly() {
     val current = mutable.value
@@ -668,33 +615,8 @@ class QuickAddViewModel(
 
   fun dismissAnomaly() = mutable.update { it.copy(anomaly = null) }
 
-  /** «تراجع»: the held rows are deleted, nothing was ever queued. */
-  fun undo(context: Context) {
-    // The window closed and the commands are queued: this screen can no longer take them back.
-    val held = pending.getAndSet(null) ?: return
-    commitJob?.cancel()
-    commitJob = null
-    // Not cancelled with the store's jobs: a held row left behind would be queued on the next open.
-    held.store.jobs.launch(NonCancellable) {
-      runCatching { held.store.discard(held.operationIds) }
-    }
-    mutable.update {
-      it.copy(
-          step = QuickAddStep.AMOUNT,
-          done = null,
-          error = null,
-      )
-    }
-  }
-
-  /** «تسجيل آخر»: the entry that is on screen is recorded first, then the picker starts empty. */
-  fun another(context: Context) {
-    if (holdJob?.isActive == true) leftDuringHold = true
-    if (pending.get() != null) {
-      commitJob?.cancel()
-      commitJob = null
-      commit(context)
-    }
+  /** A new blank entry at the picker; the undo window of a saved one runs on in [pending]. */
+  private fun startOver() {
     anomalyApproved = null
     saved[AMOUNT] = ""
     saved[TERMS] = ""
@@ -713,42 +635,29 @@ class QuickAddViewModel(
 
   /**
    * The bottom bar's «+» on this screen: a new blank entry. A typed amount, a running total, a note
-   * or a due date would be lost, so it asks first; a saved entry in the undo window is committed.
+   * or a due date would be lost, so it asks first.
    */
-  fun requestRestart(context: Context) {
+  fun requestRestart() {
     val current = mutable.value
     val typed =
         current.amount.isNotEmpty() ||
             current.terms.isNotEmpty() ||
             current.note.isNotBlank() ||
             current.dueDate != null
-    if (current.step != QuickAddStep.DONE && typed) {
+    if (typed) {
       mutable.update { it.copy(restartAsk = true, anomaly = null) }
     } else {
-      another(context)
+      startOver()
     }
   }
 
   /** «تجاهل»: the typed entry is dropped and the picker starts empty. */
-  fun confirmRestart(context: Context) = another(context)
+  fun confirmRestart() = startOver()
 
   /** «متابعة»: the entry stays as it was. */
   fun dismissRestart() = mutable.update { it.copy(restartAsk = false) }
 
-  /**
-   * The user left the done step: the entry is theirs, so it is queued now instead of waiting out
-   * the window. Called by every way out of the screen, so a closed flow never loses a record.
-   */
-  fun leave(context: Context) {
-    if (holdJob?.isActive == true) leftDuringHold = true
-    if (pending.get() != null) {
-      commitJob?.cancel()
-      commitJob = null
-      commit(context)
-    }
-  }
-
-  /** The sentence the save button states and the done step repeats. */
+  /** The sentence the save button states and the undo snackbar repeats. */
   fun sentence(context: Context): String {
     val current = mutable.value
     val name = current.personName
@@ -834,15 +743,6 @@ class QuickAddViewModel(
             context.getString(R.string.quickadd_preview_credit, formatAmount(Cents(-after.value)))
       }
 
-  private fun netAfter(current: QuickAddState, amount: Cents): Cents =
-      previewWords(
-              before = current.selected?.net ?: Cents.ZERO,
-              amount = amount,
-              payment = current.payment,
-              supplier = current.selected?.kind == ContactKind.SUPPLIER,
-          )
-          .after
-
   /**
    * The commands one save will queue, built from the view the previews came from. The mode on
    * screen decides what is recorded; a debt names its pending Contact parent in `dependsOn`.
@@ -894,7 +794,8 @@ class QuickAddViewModel(
               person.id,
               Direction.PAYABLE,
               allocation.creditCents,
-              creditNote,
+              // With no parts, the credit is the whole payment: it carries the owner's note.
+              if (payments.isEmpty()) note ?: creditNote else creditNote,
               debtOrigin = DebtOrigin.OVERPAYMENT,
           )
     }
@@ -950,22 +851,6 @@ class QuickAddViewModel(
     }
     return listOfNotNull(create) + debt + offsets
   }
-
-  /** Queues the held rows and asks for a sync. */
-  private fun commit(context: Context) {
-    val (store, operationIds) = pending.getAndSet(null) ?: return
-    // The window is over the moment it is committed, so «تراجع» goes grey at once.
-    mutable.update { it.copy(done = it.done?.copy(secondsLeft = 0)) }
-    // The outbox write is not cancelled with this screen: it is one short write, not background
-    // work, and the done step already told the user the record was made.
-    store.jobs.launch {
-      store.release(operationIds)
-      mutable.update { it.copy(done = it.done?.copy(secondsLeft = 0)) }
-    }
-  }
-
-  /** What a save holds: the store it wrote to and the rows it wrote. */
-  private data class Held(val store: QuickAddStore, val operationIds: List<String>)
 
   private fun members(people: List<QuickAddPerson>, current: QuickAddState): List<QuickAddPerson> {
     val selected = current.selected ?: return people
@@ -1052,9 +937,6 @@ class QuickAddViewModel(
       PaymentMethod.entries.firstOrNull { it.name == name }
 
   companion object {
-    /** The window «تراجع» offers, in milliseconds. */
-    const val UNDO_WINDOW_MS = 8_000L
-
     private const val MAX_INTEGER_DIGITS = 7
 
     private const val AMOUNT = "quickadd:amount"

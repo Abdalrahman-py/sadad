@@ -1,8 +1,10 @@
-<!-- Material Symbols Rounded «notifications». -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="24dp" android:height="24dp"
-    android:viewportWidth="960" android:viewportHeight="960">
-    <group android:translateY="960">
-        <path android:fillColor="#FFFFFFFF" android:pathData="M 200 -200 q -17 0 -28.5 -11.5 T 160 -240 q 0 -17 11.5 -28.5 T 200 -280 h 40 v -280 q 0 -83 50 -147.5 T 420 -792 v -28 q 0 -25 17.5 -42.5 T 480 -880 q 25 0 42.5 17.5 T 540 -820 v 28 q 80 20 130 84.5 T 720 -560 v 280 h 40 q 17 0 28.5 11.5 T 800 -240 q 0 17 -11.5 28.5 T 760 -200 H 200 Z m 280 -300 Z m 0 420 q -33 0 -56.5 -23.5 T 400 -160 h 160 q 0 33 -23.5 56.5 T 480 -80 Z M 320 -280 h 320 v -280 q 0 -66 -47 -113 t -113 -47 q -66 0 -113 47 t -47 113 v 280 Z" />
-    </group>
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="960"
+    android:viewportHeight="960"
+    android:tint="?attr/colorControlNormal">
+  <path
+      android:fillColor="@android:color/white"
+      android:pathData="M200,760Q183,760 171.5,748.5Q160,737 160,720Q160,703 171.5,691.5Q183,680 200,680L240,680L240,400Q240,317 290,252.5Q340,188 420,168L420,140Q420,115 437.5,97.5Q455,80 480,80Q505,80 522.5,97.5Q540,115 540,140L540,168Q620,188 670,252.5Q720,317 720,400L720,680L760,680Q777,680 788.5,691.5Q800,703 800,720Q800,737 788.5,748.5Q777,760 760,760L200,760ZM480,460L480,460L480,460L480,460Q480,460 480,460Q480,460 480,460Q480,460 480,460Q480,460 480,460ZM480,880Q447,880 423.5,856.5Q400,833 400,800L560,800Q560,833 536.5,856.5Q513,880 480,880ZM320,680L640,680L640,400Q640,334 593,287Q546,240 480,240Q414,240 367,287Q320,334 320,400L320,680Z"/>
 </vector>

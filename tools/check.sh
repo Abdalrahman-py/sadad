@@ -91,7 +91,7 @@ run_dashboard() {
 run_android() {
   echo "== android =="
   # No bytecode cache: __pycache__ is not git-ignored and a `git add -A` would commit it.
-  PYTHONDONTWRITEBYTECODE=1 python3 -m unittest tools/test_apk_budget.py
+  PYTHONDONTWRITEBYTECODE=1 python3 -m unittest tools/test_apk_budget.py tools/test_icon.py
   # Pull-request CI skips the release and benchmark builds, and the APK budget that reads the
   # release APK; every push to dev or main, each v* tag and a local run still build them.
   if [[ ${SADAD_SKIP_RELEASE_BUILD:-} == true ]]; then
@@ -133,7 +133,7 @@ changed_sections() {
       '') ;;
       tools/check.sh | .github/workflows/*) for s in "${all_sections[@]}"; do want[$s]=1; done ;;
       tools/*.ts) want[format]=1 want[edge]=1 ;;
-      tools/apk_budget.py | tools/test_apk_budget.py | tools/apk-budget.txt) want[android]=1 ;;
+      tools/apk_budget.py | tools/test_apk_budget.py | tools/apk-budget.txt | tools/icon.py | tools/test_icon.py) want[android]=1 ;;
       # Only the docs gate reads these.
       *.md | docs/* | .claude/* | .agents/* | .opencode/* | .github/* | tools/* | opencode.json | .gitignore | .gitattributes | .editorconfig | Supabase-Setup/supabase/config.toml) ;;
       contract/*) want[android]=1 want[dashboard]=1 want[edge]=1 ;;

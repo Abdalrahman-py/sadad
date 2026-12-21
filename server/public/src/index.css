@@ -1,0 +1,168 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+/* Dark only: base-nova's `dark:` utilities always apply; there is no class toggle. */
+@custom-variant dark (&:where(*));
+
+/*
+ * Design tokens from DESIGN.md (YAML front matter), under their own names. The shadcn variables
+ * below point at them. Two names clash with shadcn: the design `--muted` is a text colour and
+ * shadcn's `bg-muted` wants a background, so `--color-muted` maps straight to `--raised` in
+ * @theme and no shadcn `--muted` exists. The design `--gap` is a spacing, not a colour.
+ */
+:root {
+  color-scheme: dark;
+
+  --ground: #08090a;
+  --surface: #0f1011;
+  --raised: #16171a;
+  --hover: #ffffff0a;
+  --active: #ffffff0f;
+  --border: #232427;
+  --border-strong: #34353a;
+  --rule: #1b1c1e;
+  --text: #f7f8f8;
+  --muted: #d0d6e0;
+  --faint: #8a8f98;
+
+  /* The One Meaning Rule: each status colour means one thing everywhere. */
+  --green: #1ba892;
+  --amber: #f5a524;
+  --red: #eb5757;
+  --red-fill: #c93636;
+  --blue: #4c9ffe;
+  --grey: #62666d;
+
+  --r-tag: 4px;
+  --r-control: 6px;
+  --r-panel: 8px;
+  --r-sheet: 10px;
+  --r-palette: 12px;
+  --r-pill: 999px;
+  --control: 32px;
+  --gap: 16px;
+
+  /* shadcn variables, mapped onto the tokens. */
+  --radius: var(--r-panel);
+  --background: var(--ground);
+  --foreground: var(--text);
+  --card: var(--surface);
+  --card-foreground: var(--text);
+  --popover: var(--raised);
+  --popover-foreground: var(--text);
+  --primary: var(--text);
+  --primary-foreground: var(--ground);
+  --secondary: var(--raised);
+  --secondary-foreground: var(--text);
+  --accent: var(--active);
+  --accent-foreground: var(--text);
+  --destructive: var(--red-fill);
+  --input: var(--border);
+  --ring: var(--text);
+  --sidebar: var(--ground);
+  --sidebar-foreground: var(--muted);
+  --sidebar-primary: var(--text);
+  --sidebar-primary-foreground: var(--ground);
+  --sidebar-accent: var(--active);
+  --sidebar-accent-foreground: var(--text);
+  --sidebar-border: var(--border);
+  --sidebar-ring: var(--text);
+}
+
+@theme inline {
+  --font-sans: "Inter Variable", "Tajawal", system-ui, sans-serif;
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--raised);
+  --color-muted-foreground: var(--faint);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+
+  /* The design tokens as utilities too (bg-surface, text-faint, bg-red-fill, ...). */
+  --color-ground: var(--ground);
+  --color-surface: var(--surface);
+  --color-raised: var(--raised);
+  --color-hover: var(--hover);
+  --color-border-strong: var(--border-strong);
+  --color-rule: var(--rule);
+  --color-ink: var(--text);
+  --color-faint: var(--faint);
+  --color-green: var(--green);
+  --color-amber: var(--amber);
+  --color-red: var(--red);
+  --color-red-fill: var(--red-fill);
+  --color-blue: var(--blue);
+  --color-grey: var(--grey);
+
+  /* 4px chips, 6px controls, 8px panels, 12px palette: the design radii. */
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+}
+
+@layer base {
+  * {
+    @apply border-border;
+    scrollbar-width: thin;
+    scrollbar-color: var(--border-strong) transparent;
+  }
+
+  html,
+  body {
+    background: var(--ground);
+    color: var(--text);
+  }
+
+  /* Arabic letters join; tracking would break the joins. */
+  html[dir="rtl"] {
+    letter-spacing: 0;
+  }
+
+  body {
+    /* Base UI positions portals against the body. */
+    position: relative;
+    font-family: var(--font-sans);
+    font-size: 14px;
+    line-height: 1.55;
+    font-variant-numeric: tabular-nums;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* The app root is its own stacking context, so portals sit above it (Base UI quick start). */
+  #app {
+    isolation: isolate;
+  }
+
+  ::selection {
+    background: color-mix(in srgb, var(--green) 33%, transparent);
+    color: var(--text);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--text);
+    outline-offset: 2px;
+  }
+}
