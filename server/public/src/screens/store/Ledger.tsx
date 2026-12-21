@@ -1,5 +1,5 @@
 import { Lock } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -172,6 +172,14 @@ function Metric(props: { label: string; value: string }) {
 export function Ledger(props: { detail: StoreDetail; state: LedgerState | null }) {
   const actions = useActions();
   const { detail, state } = props;
+  const [query, setQuery] = useState(props.state?.q ?? "");
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(
+    () => () => {
+      if (timer.current) clearTimeout(timer.current);
+    },
+    [],
+  );
   if (!detail.ledgerInitialized) {
     return (
       <Panel id="ledger-h" title="دفتر المتجر">
@@ -209,7 +217,11 @@ export function Ledger(props: { detail: StoreDetail; state: LedgerState | null }
                 type="button"
                 aria-pressed={state.kind === kind}
                 className={segButton}
-                onClick={() => actions.setLedgerKind(kind)}
+                onClick={() => {
+                  if (timer.current) clearTimeout(timer.current);
+                  setQuery("");
+                  actions.setLedgerKind(kind);
+                }}
               >
                 {LEDGER_KINDS[kind]}
               </button>
@@ -220,8 +232,15 @@ export function Ledger(props: { detail: StoreDetail; state: LedgerState | null }
             aria-label="بحث في الدفتر"
             placeholder="بحث في الدفتر"
             maxLength={120}
-            value={state.q}
-            onChange={(event) => actions.searchLedger(event.currentTarget.value.trim())}
+            value={query}
+            onChange={(event) => {
+              const value = event.currentTarget.value;
+              setQuery(value);
+              if (timer.current) clearTimeout(timer.current);
+              const q = value.trim();
+              // Every read writes an audit row: wait for a pause, like the old search box did.
+              timer.current = setTimeout(() => actions.searchLedger(q), 300);
+            }}
             className="max-w-[280px] flex-1"
           />
         </div>

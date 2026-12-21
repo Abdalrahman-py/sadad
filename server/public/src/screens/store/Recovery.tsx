@@ -200,7 +200,7 @@ export function Recovery(props: { detail: StoreDetail; state: RecoveryState; wri
           className="flex flex-col gap-4"
           onSubmit={(event) => {
             event.preventDefault();
-            actions.approveRecovery();
+            if (step === 3) actions.approveRecovery();
           }}
         >
           <fieldset

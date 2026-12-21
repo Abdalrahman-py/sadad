@@ -699,10 +699,10 @@ export class Controller implements Actions {
 
   setPaused = (paused: boolean) => this.set({ create: { ...this.model.create, paused } });
 
-  setAllowedDevices = (allowedDevices: number) =>
+  setAllowedDevices = (allowedDevices: string) =>
     this.set({ create: { ...this.model.create, allowedDevices } });
 
-  setDebtorLimit = (debtorLimit: number) =>
+  setDebtorLimit = (debtorLimit: string) =>
     this.set({ create: { ...this.model.create, debtorLimit } });
 
   restartCreate = () => this.set({ create: initialModel().create });
@@ -712,14 +712,15 @@ export class Controller implements Actions {
     if (state.busy || state.done) return;
     let body: Parameters<Api["createStore"]>[0];
     try {
-      const mode = state.paused ? "paused" : state.plan === "permanent" ? "permanent" : "timed";
+      const days = state.plan === "permanent" ? null : state.plan;
+      const mode = state.paused ? "paused" : days === null ? "permanent" : "timed";
       body = {
         name: state.name.trim(),
         username: state.username.trim(),
         subscriptionMode: mode,
-        ...(mode === "timed" ? { subscriptionDays: state.plan as number } : {}),
-        allowedDevices: integer(String(state.allowedDevices), 1, 50),
-        debtorLimit: integer(String(state.debtorLimit), 0, 1_000_000),
+        ...(mode === "timed" && days !== null ? { subscriptionDays: days } : {}),
+        allowedDevices: integer(state.allowedDevices, 1, 50),
+        debtorLimit: integer(state.debtorLimit, 0, 1_000_000),
         // Every permission starts on; the store page edits them later.
         permissions: Object.fromEntries(
           Object.keys(PERMISSIONS).map((name) => [name, true]),

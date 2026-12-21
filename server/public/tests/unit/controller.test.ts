@@ -294,8 +294,8 @@ describe("controller: create store request", () => {
     expect(
       await create((controller) => {
         controller.setPlan(90);
-        controller.setAllowedDevices(4);
-        controller.setDebtorLimit(450);
+        controller.setAllowedDevices("4");
+        controller.setDebtorLimit("450");
       }),
     ).toEqual({
       name: "بقالة الأمل",
@@ -331,5 +331,16 @@ describe("controller: create store request", () => {
     });
     expect(body).toMatchObject({ subscriptionMode: "paused" });
     expect(body).not.toHaveProperty("subscriptionDays");
+  });
+
+  it("refuses a cleared customer limit instead of sending 0", async () => {
+    const createStore = vi.fn();
+    const { controller } = setup({ createStore } as unknown as Partial<Api>);
+    controller.setName("بقالة الأمل");
+    controller.setUsername("amal-grocery");
+    controller.setDebtorLimit("");
+    await controller.createStore();
+    expect(createStore).not.toHaveBeenCalled();
+    expect(controller.model.create.error).toContain("أدخل عددًا صحيحًا");
   });
 });

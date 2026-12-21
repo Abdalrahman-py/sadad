@@ -170,8 +170,9 @@ export interface CreateState {
   username: string;
   plan: CreatePlan;
   paused: boolean;
-  allowedDevices: number;
-  debtorLimit: number;
+  /** Kept as typed so a cleared field is refused instead of silently becoming 0. */
+  allowedDevices: string;
+  debtorLimit: string;
   busy: boolean;
   error: string;
   /** Set once the store exists: the temporary password is shown once and never fetched again. */
@@ -218,8 +219,8 @@ export function initialModel(): Model {
       username: "",
       plan: 30,
       paused: false,
-      allowedDevices: 2,
-      debtorLimit: 300,
+      allowedDevices: "2",
+      debtorLimit: "300",
       busy: false,
       error: "",
       done: null,
@@ -286,8 +287,8 @@ export interface CreateActions {
   setUsername(value: string): void;
   setPlan(plan: CreatePlan): void;
   setPaused(paused: boolean): void;
-  setAllowedDevices(value: number): void;
-  setDebtorLimit(value: number): void;
+  setAllowedDevices(value: string): void;
+  setDebtorLimit(value: string): void;
   createStore(): void;
   restartCreate(): void;
 }

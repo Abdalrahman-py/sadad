@@ -126,6 +126,23 @@ describe("create store form", () => {
     type("الأجهزة المسموحة", "5");
     type("حد الزبائن", "450");
     expect(screen.getByText(/5 أجهزة، 450 زبون، كل الصلاحيات/)).toBeTruthy();
+
+    type("حد الزبائن", "");
+    type("اسم المتجر", "بقالة");
+    type("اسم المستخدم", "new-shop");
+    expect(button("إنشاء المتجر").disabled).toBe(true);
+  });
+
+  it("does not say the username is available until the store list is complete", () => {
+    const model = createModel();
+    model.stores.complete = false;
+    model.stores.rows = [];
+    renderApp(model);
+    type("اسم المتجر", "بقالة");
+    type("اسم المستخدم", "new-shop");
+    expect(screen.queryByText("متاح.")).toBeNull();
+    expect(screen.getByText(/يتحقق من توفّر الاسم/)).toBeTruthy();
+    expect(button("إنشاء المتجر").disabled).toBe(true);
   });
 
   it("submits the form on submit", () => {
@@ -213,6 +230,28 @@ describe("ledger read", () => {
     renderApp(model);
     expect(screen.getByText(/لم يُهيأ الدفتر بعد/)).toBeTruthy();
   });
+
+  it("waits for a pause before searching the ledger", () => {
+    const model = storeModel("ledger");
+    if (!model.store) throw new Error("no store");
+    model.store.ledger = ledgerState("شكوى رصيد");
+    const { controller } = renderApp(model);
+    const search = vi.spyOn(controller, "searchLedger").mockImplementation(() => undefined);
+    vi.useFakeTimers();
+    try {
+      const box = screen.getByLabelText("بحث في الدفتر");
+      fireEvent.change(box, { target: { value: "سامي " } });
+      fireEvent.change(box, { target: { value: "سامي" } });
+      expect(search).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(299);
+      expect(search).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(1);
+      expect(search).toHaveBeenCalledTimes(1);
+      expect(search).toHaveBeenCalledWith("سامي");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
 
 describe("recovery", () => {
@@ -247,6 +286,15 @@ describe("recovery", () => {
     expect(screen.getByLabelText("أو الصق محتوى القائمة")).toBeTruthy();
     fireEvent.click(button("رجوع"));
     expect(screen.getByLabelText("الهاتف القديم")).toBeTruthy();
+  });
+
+  it("does not approve a recovery before the last step", () => {
+    const { controller } = renderApp(recoveryModel());
+    const approve = vi.spyOn(controller, "approveRecovery").mockImplementation(() => undefined);
+    const form = screen.getByLabelText("الهاتف القديم").closest("form");
+    if (!form) throw new Error("no form");
+    fireEvent.submit(form);
+    expect(approve).not.toHaveBeenCalled();
   });
 
   it("shows the permit result after approval", () => {

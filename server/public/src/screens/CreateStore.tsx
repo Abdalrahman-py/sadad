@@ -25,13 +25,14 @@ const seg =
 const segButton =
   "h-7 rounded-[5px] px-3 text-[var(--muted)] aria-pressed:bg-[#ffffff14] aria-pressed:text-ink";
 
-function usernameHelp(username: string, taken: boolean): [string, string] {
+function usernameHelp(username: string, taken: boolean, complete: boolean): [string, string] {
   if (!username) {
     return [
       "",
       "يكتبه صاحب المتجر عند الدخول، مثل amal-grocery. حروف إنجليزية صغيرة وأرقام وشرطة.",
     ];
   }
+  if (!complete) return ["", "يتحقق من توفّر الاسم…"];
   if (taken) return ["error", "مستخدم من متجر آخر."];
   if (USERNAME.test(username)) return ["ok", "متاح."];
   return ["error", "حروف إنجليزية صغيرة وأرقام وشرطة فقط، من 3 إلى 30، بلا شرطة في الطرفين."];
@@ -105,16 +106,32 @@ export function CreateStore() {
   }
   if (state.done) return <Created done={state.done} />;
 
-  const taken = model.stores.rows.some((store) => store.username === state.username);
-  const [helpClass, help] = usernameHelp(state.username, taken);
+  const complete = model.stores.complete;
+  const taken = complete && model.stores.rows.some((store) => store.username === state.username);
+  const [helpClass, help] = usernameHelp(state.username, taken, complete);
   const validUser = USERNAME.test(state.username);
-  const ready = state.name.trim().length >= 2 && validUser && !taken && !state.busy;
+  const ready =
+    state.name.trim().length >= 2 &&
+    validUser &&
+    !taken &&
+    complete &&
+    state.allowedDevices.trim() !== "" &&
+    state.debtorLimit.trim() !== "" &&
+    !state.busy;
   const ends = state.paused
     ? "موقوف حتى تمدده"
     : state.plan === "permanent"
       ? "اشتراك دائم"
       : `ينتهي في ${day(Date.now() + state.plan * DAY_MS)}`;
-  const extras = `${arabicCount(state.allowedDevices, "جهاز واحد", "جهازان", "أجهزة", "جهازًا")}، ${fmt(state.debtorLimit)} زبون، كل الصلاحيات${state.paused ? "، موقوف" : ""}`;
+  const devices = Number(state.allowedDevices);
+  const debtors = Number(state.debtorLimit);
+  const devicesText =
+    state.allowedDevices.trim() !== "" && Number.isFinite(devices)
+      ? arabicCount(devices, "جهاز واحد", "جهازان", "أجهزة", "جهازًا")
+      : "—";
+  const debtorsText =
+    state.debtorLimit.trim() !== "" && Number.isFinite(debtors) ? fmt(debtors) : "—";
+  const extras = `${devicesText}، ${debtorsText} زبون، كل الصلاحيات${state.paused ? "، موقوف" : ""}`;
 
   return (
     <form
@@ -146,7 +163,7 @@ export function CreateStore() {
             autoComplete="off"
             spellCheck={false}
             required
-            aria-invalid={state.username !== "" && !validUser && !taken}
+            aria-invalid={state.username !== "" && (taken || !validUser)}
             aria-describedby="create-username-help"
             value={state.username}
             onChange={(event) => actions.setUsername(event.currentTarget.value)}
@@ -185,8 +202,8 @@ export function CreateStore() {
                   type="number"
                   min={1}
                   max={20}
-                  value={String(state.allowedDevices)}
-                  onChange={(event) => actions.setAllowedDevices(Number(event.currentTarget.value))}
+                  value={state.allowedDevices}
+                  onChange={(event) => actions.setAllowedDevices(event.currentTarget.value)}
                 />
               </Field>
               <Field id="create-debtors" label="حد الزبائن">
@@ -195,8 +212,8 @@ export function CreateStore() {
                   name="debtorLimit"
                   type="number"
                   min={1}
-                  value={String(state.debtorLimit)}
-                  onChange={(event) => actions.setDebtorLimit(Number(event.currentTarget.value))}
+                  value={state.debtorLimit}
+                  onChange={(event) => actions.setDebtorLimit(event.currentTarget.value)}
                 />
               </Field>
             </div>
