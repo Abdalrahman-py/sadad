@@ -1371,6 +1371,14 @@ try {
         [trashedPayment.entityId],
       );
       assert.equal(await personNet(trashed.entityId), 200);
+      assert.equal(
+        (
+          await apply(
+            command('contact.delete', { contactId: trashed.entityId, reason: 'مرفوض' }, { expectedVersion: 2 }),
+          )
+        ).code,
+        'contact_has_balance',
+      );
       const afterArchived = await summaries();
       const afterArchivedLedger = await ledgerTotals();
       assert.equal(cents(afterArchived.receivableCents) - cents(beforeArchived.receivableCents), 0);
