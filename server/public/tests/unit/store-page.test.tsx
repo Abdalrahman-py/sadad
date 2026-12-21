@@ -108,9 +108,13 @@ describe("header", () => {
     renderApp(storeModel());
     const title = screen.getByRole("heading", { level: 2, name: "بقالة الزاوية" });
     const head = title.parentElement as HTMLElement;
-    const dot = head.querySelector("[data-tone]");
-    expect(dot?.getAttribute("data-tone")).toBe("green");
-    expect(dot?.parentElement?.textContent).toBe("نشط");
+    const chip = head.querySelector("[data-tone]");
+    expect(chip?.getAttribute("data-tone")).toBe("green");
+    expect(chip?.textContent).toBe("نشط");
+    expect(chip?.className).toContain("h-[22px]");
+    expect(chip?.className).toContain("rounded-[4px]");
+    expect(chip?.className).toContain("bg-green");
+    expect(chip?.querySelector("[data-tone]")).toBeNull();
     expect(screen.getByText(/أُنشئ في/).textContent).toContain(fullDay("2026-10-15T09:00:00Z"));
     fireEvent.click(screen.getByRole("button", { name: "نسخ اسم المستخدم" }));
     expect(writeText).toHaveBeenCalledWith("corner-shop");
@@ -282,6 +286,56 @@ describe("subscription", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "تمديد 180 يومًا" }));
     expect(extend).toHaveBeenCalledWith(store, 180);
+  });
+
+  it("shows the subscription type and remaining days like the prototype", () => {
+    renderApp(storeModel("subscription"));
+    const panel = screen.getByRole("region", { name: "الاشتراك الحالي" });
+    const valueFor = (label: string) =>
+      within(panel).getByText(label).nextElementSibling?.textContent;
+    expect(valueFor("نوع الاشتراك")).toBe("بمدة");
+    expect(valueFor("الأيام المتبقية")).toBe("20");
+  });
+
+  it("says دائم for a permanent subscription and explains that it needs no extension", () => {
+    const model = storeModel("subscription");
+    const store = model.store?.detail?.store;
+    if (!store) throw new Error("no store");
+    store.subscriptionMode = "permanent";
+    store.subscriptionExpiresAt = null;
+    store.subscriptionRemainingMs = null;
+    renderApp(model);
+    const panel = screen.getByRole("region", { name: "الاشتراك الحالي" });
+    const valueFor = (label: string) =>
+      within(panel).getByText(label).nextElementSibling?.textContent;
+    expect(valueFor("نوع الاشتراك")).toBe("دائم");
+    expect(valueFor("الأيام المتبقية")).toBe("دائم");
+    expect(screen.getByText("الاشتراك دائم، لا يحتاج تمديدًا.")).toBeTruthy();
+  });
+
+  it("keeps a paused subscription's remaining days and says to reactivate it", () => {
+    const model = storeModel("subscription");
+    const store = model.store?.detail?.store;
+    if (!store) throw new Error("no store");
+    store.subscriptionMode = "paused";
+    store.subscriptionRemainingMs = 20 * DAY_MS;
+    renderApp(model);
+    const panel = screen.getByRole("region", { name: "الاشتراك الحالي" });
+    const valueFor = (label: string) =>
+      within(panel).getByText(label).nextElementSibling?.textContent;
+    expect(valueFor("نوع الاشتراك")).toBe("بمدة");
+    expect(valueFor("الأيام المتبقية")).toBe("20");
+    expect(screen.getByText("الاشتراك موقوف؛ أعد تفعيله أولًا.")).toBeTruthy();
+  });
+
+  it("does not offer an extension on an archived store", () => {
+    const model = storeModel("subscription");
+    const store = model.store?.detail?.store;
+    if (!store) throw new Error("no store");
+    store.archived = true;
+    renderApp(model);
+    expect(screen.getByText("المتجر مؤرشف؛ ألغِ الأرشفة أولًا.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: /تمديد 30 يومًا/ })).toHaveProperty("disabled", true);
   });
 
   it("keeps the mode form", () => {

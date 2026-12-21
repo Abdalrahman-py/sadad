@@ -46,7 +46,11 @@ function Extend(props: { store: Store }) {
         <span className="text-[12.5px] text-faint">
           {timed
             ? `ينتهي بعد التمديد في ${fullDay(from + days * DAY_MS)}.`
-            : "التمديد للاشتراك بعدد أيام فقط."}
+            : store.archived
+              ? "المتجر مؤرشف؛ ألغِ الأرشفة أولًا."
+              : store.subscriptionMode === "permanent"
+                ? "الاشتراك دائم، لا يحتاج تمديدًا."
+                : "الاشتراك موقوف؛ أعد تفعيله أولًا."}
         </span>
         <div>
           <Button
@@ -124,6 +128,16 @@ function Mode(props: { store: Store }) {
 export function Subscription(props: { store: Store; write: boolean }) {
   const { store } = props;
   const state = subscriptionState(store);
+  const left = state.leftMs ?? 0;
+  const remaining = store.archived ? (
+    <span className="text-grey">—</span>
+  ) : store.subscriptionMode === "permanent" ? (
+    <span className="text-faint">دائم</span>
+  ) : left < 0 ? (
+    <span className="text-red">{`انتهى منذ ${arabicDays(daysLeft(-left))}`}</span>
+  ) : (
+    <span className={state.tone === "warn" ? "text-amber" : undefined}>{fmt(daysLeft(left))}</span>
+  );
   return (
     <div
       className={cn(
@@ -136,7 +150,7 @@ export function Subscription(props: { store: Store; write: boolean }) {
           <DetailsList
             rows={[
               ["الحالة", <StatusMark key="status" store={store} />],
-              ["الاشتراك", state.detail],
+              ["نوع الاشتراك", store.subscriptionMode === "permanent" ? "دائم" : "بمدة"],
               [
                 "ينتهي في",
                 store.subscriptionMode === "timed" && store.subscriptionExpiresAt ? (
@@ -147,16 +161,7 @@ export function Subscription(props: { store: Store; write: boolean }) {
                   </span>
                 ),
               ],
-              [
-                "الأيام المتبقية",
-                store.subscriptionMode === "timed" ? (
-                  fmt(daysLeft(store.subscriptionRemainingMs))
-                ) : (
-                  <span key="remaining" className="text-grey">
-                    —
-                  </span>
-                ),
-              ],
+              ["الأيام المتبقية", remaining],
             ]}
           />
           {store.archived ? (
