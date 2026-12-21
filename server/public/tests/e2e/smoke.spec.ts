@@ -177,7 +177,7 @@ test("sign in, create a store, open it and approve its device", async ({ page })
   await page.getByLabel("الأجهزة المسموحة").fill(String(createStore.request.allowedDevices));
   await page.getByLabel("حد الزبائن").fill(String(createStore.request.debtorLimit));
   await page.getByRole("button", { name: "إنشاء المتجر" }).click();
-  await expect(page.getByText(PASSWORD)).toBeVisible();
+  await expect(page.getByText(PASSWORD, { exact: true })).toBeVisible();
   const createCall = calls.find((c) => c.method === "POST" && c.path === "/v1/admin/stores");
   expect(createCall?.body).toMatchObject({
     name: createStore.request.name,
