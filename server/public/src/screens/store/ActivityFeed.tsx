@@ -3,7 +3,22 @@ import { type DotTone, StatusDot } from "@/components/StatusMark";
 import type { AuditEvent, StoreDetail } from "../../api";
 import { dateTime } from "../../format";
 import { arabicCount } from "../../subscription";
-import { KIND_LABELS } from "../../views/audit";
+
+/** Audit kinds in words; a ledger read has no kind. */
+export const KIND_LABELS: Record<string, string> = {
+  "store.updated": "تعديل المتجر",
+  "store.subscription": "تعديل الاشتراك",
+  "account.password-reset": "كلمة مرور مؤقتة",
+  "account.deleted": "حذف الحساب",
+  "account.archive": "أرشفة الحساب",
+  "account.unarchive": "إعادة من الأرشيف",
+  "account.end-sessions": "إنهاء الجلسات",
+  "account.revoke-all": "إلغاء جميع الأجهزة",
+  "installation.approved": "اعتماد هاتف",
+  "installation.revoked": "إلغاء اعتماد هاتف",
+  "installation.reactivated": "إعادة اعتماد هاتف",
+  "recovery.approved": "اعتماد استرداد",
+};
 
 /** "منذ ساعتين", "أمس": how long ago, for a time whose exact value sits in the title. */
 export function ago(at: number): string {

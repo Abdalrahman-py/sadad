@@ -2,7 +2,7 @@ import { ArrowRight, BookOpen, Ellipsis, History, KeyRound, SlidersHorizontal } 
 import { CopyButton } from "@/components/CopyButton";
 import { ExtendButton } from "@/components/ExtendButton";
 import { StateBlock } from "@/components/StateBlock";
-import { StatusDot, storeStatus } from "@/components/StatusMark";
+import { storeStatus } from "@/components/StatusMark";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -67,6 +67,14 @@ function RareMenu(props: { storeId: number }) {
   );
 }
 
+const CHIP_TONE: Record<string, string> = {
+  green: "bg-green text-[#04140f]",
+  amber: "bg-amber text-[#1a1205]",
+  red: "bg-red-fill text-white",
+  blue: "bg-blue text-[#04101f]",
+  grey: "bg-[#ffffff14] text-ink",
+};
+
 function Head(props: { detail: StoreDetail; write: boolean }) {
   const actions = useActions();
   const store = props.detail.store;
@@ -75,8 +83,10 @@ function Head(props: { detail: StoreDetail; write: boolean }) {
     <div className="flex min-h-10 flex-wrap items-center gap-3">
       {/* h2: the sheet header's breadcrumbs stand for the page title (shell test). */}
       <h2 className="m-0 font-bold text-[20px] leading-[1.25] max-[760px]:text-lg">{store.name}</h2>
-      <span className="inline-flex items-center gap-2 whitespace-nowrap rounded-[var(--r-pill)] border px-2.5 py-0.5 text-[13px]">
-        <StatusDot tone={status.tone} />
+      <span
+        data-tone={status.tone}
+        className={`inline-flex h-[22px] items-center gap-1.5 whitespace-nowrap rounded-[4px] px-2 font-medium text-[12px] ${CHIP_TONE[status.tone] ?? CHIP_TONE.grey}`}
+      >
         {status.text}
       </span>
       <div className="ms-auto flex flex-wrap items-center gap-2">
