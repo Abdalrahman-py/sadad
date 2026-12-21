@@ -29,10 +29,10 @@ import {
   type StoreTab,
 } from "./model";
 import { inspectManifest, MAX_MANIFEST_BYTES } from "./recovery-manifest";
+import { LEDGER_COLUMNS, LEDGER_KINDS } from "./screens/store/Ledger";
+import { recoveryChoices } from "./screens/store/Recovery";
 import { checkCaller, type SessionPort } from "./session";
-import { readPermissions } from "./views/common";
-import { LEDGER_COLUMNS, LEDGER_KINDS } from "./views/ledger";
-import { recoveryChoices } from "./views/recovery";
+import { PERMISSIONS, readPermissions } from "./views/common";
 
 /** The store and device lists are read page by page; this is where the loop stops. */
 const STORE_PAGE_CAP = 10;
@@ -695,27 +695,35 @@ export class Controller implements Actions {
 
   setUsername = (username: string) => this.set({ create: { ...this.model.create, username } });
 
-  setMode = (mode: "permanent" | "timed" | "paused") =>
-    this.set({ create: { ...this.model.create, mode } });
+  setPlan = (plan: Model["create"]["plan"]) => this.set({ create: { ...this.model.create, plan } });
+
+  setPaused = (paused: boolean) => this.set({ create: { ...this.model.create, paused } });
+
+  setAllowedDevices = (allowedDevices: number) =>
+    this.set({ create: { ...this.model.create, allowedDevices } });
+
+  setDebtorLimit = (debtorLimit: number) =>
+    this.set({ create: { ...this.model.create, debtorLimit } });
 
   restartCreate = () => this.set({ create: initialModel().create });
 
-  createStore = async (form: FormData) => {
+  createStore = async () => {
     const state = this.model.create;
     if (state.busy || state.done) return;
     let body: Parameters<Api["createStore"]>[0];
     try {
-      const mode = state.mode;
+      const mode = state.paused ? "paused" : state.plan === "permanent" ? "permanent" : "timed";
       body = {
-        name: String(form.get("name") ?? "").trim(),
-        username: String(form.get("username") ?? "").trim(),
+        name: state.name.trim(),
+        username: state.username.trim(),
         subscriptionMode: mode,
-        ...(mode === "timed"
-          ? { subscriptionDays: integer(form.get("subscriptionDays"), 1, 36500) }
-          : {}),
-        allowedDevices: integer(form.get("allowedDevices"), 1, 50),
-        debtorLimit: integer(form.get("debtorLimit"), 0, 1_000_000),
-        permissions: readPermissions(form),
+        ...(mode === "timed" ? { subscriptionDays: state.plan as number } : {}),
+        allowedDevices: integer(String(state.allowedDevices), 1, 50),
+        debtorLimit: integer(String(state.debtorLimit), 0, 1_000_000),
+        // Every permission starts on; the store page edits them later.
+        permissions: Object.fromEntries(
+          Object.keys(PERMISSIONS).map((name) => [name, true]),
+        ) as Record<keyof typeof PERMISSIONS, boolean>,
       };
     } catch (error) {
       return this.set({ create: { ...state, error: messageOf(error) } });
@@ -728,6 +736,7 @@ export class Controller implements Actions {
           ...initialModel().create,
           done: {
             storeId: created.storeId,
+            name: body.name,
             username: created.username,
             password: created.temporaryPassword,
           },

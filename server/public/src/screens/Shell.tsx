@@ -14,6 +14,7 @@ import logo from "../assets/logo.svg";
 import { canWrite } from "../model";
 import { useModel } from "../react/controller-context";
 import { PageHeadProvider } from "../react/page-head";
+import { CreateStore } from "./CreateStore";
 import { SheetHeader } from "./SheetHeader";
 import { Sidebar } from "./Sidebar";
 import { StorePage } from "./StorePage";
@@ -100,13 +101,15 @@ export function Shell(props: { children: ReactNode }) {
                   حساب الدعم الفني يرى كل شيء ولا يغيّر شيئًا. أزرار التعديل مخفية.
                 </div>
               )}
-              {/* Ported screens render here; App still passes placeholders for the rest (195-196). */}
+              {/* Ported screens render here; App still passes a placeholder for the rest (196). */}
               {model.screen === "tasks" ? (
                 <Tasks />
               ) : model.screen === "stores" ? (
                 <Stores />
               ) : model.screen === "store" ? (
                 <StorePage />
+              ) : model.screen === "create" ? (
+                <CreateStore />
               ) : (
                 props.children
               )}

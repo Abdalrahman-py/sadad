@@ -20,7 +20,9 @@ import { useActions, useModel } from "../react/controller-context";
 import { usePageHead } from "../react/page-head";
 import { Activity } from "./store/Activity";
 import { Devices } from "./store/Devices";
+import { Ledger } from "./store/Ledger";
 import { Overview } from "./store/Overview";
+import { Recovery } from "./store/Recovery";
 import { SecretCard } from "./store/SecretCard";
 import { Settings } from "./store/Settings";
 import { Subscription } from "./store/Subscription";
@@ -139,9 +141,6 @@ function Tabs(props: { detail: StoreDetail; current: StoreTab }) {
   );
 }
 
-/** Recovery and the ledger read move in ticket 195. */
-const Later = () => <p className="m-0 text-[var(--muted)]">قيد النقل</p>;
-
 function Body(props: { detail: StoreDetail; state: StoreState; write: boolean }) {
   const { detail, state, write } = props;
   switch (state.tab) {
@@ -151,13 +150,14 @@ function Body(props: { detail: StoreDetail; state: StoreState; write: boolean })
       return <Devices detail={detail} write={write} />;
     case "subscription":
       return <Subscription store={detail.store} write={write} />;
+    case "recovery":
+      return <Recovery detail={detail} state={state.recovery} write={write} />;
     case "permissions":
       return <Settings store={detail.store} write={write} />;
+    case "ledger":
+      return <Ledger detail={detail} state={state.ledger} />;
     case "activity":
       return <Activity audit={state.audit} />;
-    case "recovery":
-    case "ledger":
-      return <Later />;
   }
 }
 

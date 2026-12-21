@@ -98,6 +98,28 @@ describe("role-aware screens", () => {
     expect(screen.queryByRole("button", { name: "تفعيل بعدد الأيام" })).toBeNull();
     expect(screen.getByText("تعديل الاشتراك للإدارة فقط.")).toBeTruthy();
   });
-  it.todo("الاسترداد: admin approves a recovery, support does not (ticket 195)");
-  it.todo("إنشاء متجر: admin submits the form, support never reaches it (ticket 195)");
+  it("الاسترداد: admin sees the form, support reads there is nothing to submit", () => {
+    renderTab("admin", "recovery");
+    expect(screen.getByLabelText("الهاتف القديم")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "التالي" })).toBeTruthy();
+    cleanup();
+
+    renderTab("support", "recovery");
+    expect(screen.queryByLabelText("الهاتف القديم")).toBeNull();
+    expect(screen.queryByRole("button", { name: "التالي" })).toBeNull();
+    expect(screen.getByText("اعتماد الاسترداد للإدارة فقط.")).toBeTruthy();
+  });
+  it("إنشاء متجر: admin gets the form, support never reaches it", () => {
+    const admin = loadedModel("admin");
+    admin.screen = "create";
+    renderApp(admin);
+    expect(screen.getByRole("button", { name: "إنشاء المتجر" })).toBeTruthy();
+    cleanup();
+
+    const support = loadedModel("support");
+    support.screen = "create";
+    renderApp(support);
+    expect(screen.queryByRole("button", { name: "إنشاء المتجر" })).toBeNull();
+    expect(screen.getByText(/هذا القسم للإدارة فقط/)).toBeTruthy();
+  });
 });

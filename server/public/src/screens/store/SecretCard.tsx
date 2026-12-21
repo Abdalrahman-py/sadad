@@ -61,7 +61,7 @@ function useClientVersion(): Version | null {
 }
 
 /** A temporary password, shown once: username and code to copy, a message, WhatsApp, app link. */
-export function SecretCard(props: { secret: Secret; storeName: string }) {
+export function SecretCard(props: { secret: Secret; storeName: string; dismissible?: boolean }) {
   const actions = useActions();
   const { secret } = props;
   const client = useClientVersion();
@@ -73,9 +73,11 @@ export function SecretCard(props: { secret: Secret; storeName: string }) {
       id="secret-h"
       title={`بيانات الدخول لـ ${props.storeName}`}
       tail={
-        <Button variant="ghost" size="sm" className="h-[30px]" onClick={actions.dismissSecret}>
-          تم، إخفاء
-        </Button>
+        props.dismissible === false ? undefined : (
+          <Button variant="ghost" size="sm" className="h-[30px]" onClick={actions.dismissSecret}>
+            تم، إخفاء
+          </Button>
+        )
       }
     >
       <div className="flex flex-col gap-4 px-[18px] py-4">
