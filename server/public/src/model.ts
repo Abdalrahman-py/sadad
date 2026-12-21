@@ -163,14 +163,20 @@ export type Dialog =
       run: () => Promise<void>;
     };
 
+export type CreatePlan = 30 | 90 | 365 | "permanent";
+
 export interface CreateState {
   name: string;
   username: string;
-  mode: "permanent" | "timed" | "paused";
+  plan: CreatePlan;
+  paused: boolean;
+  /** Kept as typed so a cleared field is refused instead of silently becoming 0. */
+  allowedDevices: string;
+  debtorLimit: string;
   busy: boolean;
   error: string;
   /** Set once the store exists: the temporary password is shown once and never fetched again. */
-  done: { storeId: number; username: string; password: string } | null;
+  done: { storeId: number; name: string; username: string; password: string } | null;
 }
 
 export interface Model {
@@ -208,7 +214,17 @@ export function initialModel(): Model {
     pending: { rows: [], loading: false, error: "", complete: true },
     audit: { ...emptyPage(), source: "control", q: "" },
     store: null,
-    create: { name: "", username: "", mode: "timed", busy: false, error: "", done: null },
+    create: {
+      name: "",
+      username: "",
+      plan: 30,
+      paused: false,
+      allowedDevices: "2",
+      debtorLimit: "300",
+      busy: false,
+      error: "",
+      done: null,
+    },
     dialog: null,
     secret: null,
   };
@@ -269,8 +285,11 @@ export interface StoreActions extends Pick<QueueActions, "quickExtend"> {
 export interface CreateActions {
   setName(value: string): void;
   setUsername(value: string): void;
-  setMode(mode: CreateState["mode"]): void;
-  createStore(form: FormData): void;
+  setPlan(plan: CreatePlan): void;
+  setPaused(paused: boolean): void;
+  setAllowedDevices(value: string): void;
+  setDebtorLimit(value: string): void;
+  createStore(): void;
   restartCreate(): void;
 }
 
