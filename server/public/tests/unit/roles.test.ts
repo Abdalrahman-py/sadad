@@ -1,6 +1,6 @@
 import { cleanup, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
-import type { Screen } from "../../src/model";
+import type { Screen, StoreTab } from "../../src/model";
 import { loadedModel, renderApp } from "./support";
 
 afterEach(cleanup);
@@ -32,6 +32,13 @@ describe("role-aware shell", () => {
   }
 });
 
+function renderTab(role: "admin" | "support", tab: StoreTab) {
+  const model = loadedModel(role);
+  model.screen = "store";
+  if (model.store) model.store.tab = tab;
+  return renderApp(model);
+}
+
 // Each screen's write controls come back as real tests when its ticket ports it to React.
 describe("role-aware screens", () => {
   it("المهام: admin approves and rejects devices, support sees neither", () => {
@@ -59,11 +66,38 @@ describe("role-aware screens", () => {
     expect(screen.getByRole("link", { name: "بقالة الزاوية" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "إجراءات بقالة الزاوية" })).toBeNull();
   });
-  it.todo("الأجهزة: admin approves and rejects, support does not (ticket 194)");
-  it.todo(
-    "الإعدادات: admin edits, support reads a disabled form with no account actions (ticket 194)",
-  );
-  it.todo("الاشتراك: admin activates by days, support does not (ticket 194)");
+  it("الأجهزة: admin approves and rejects, support does not", () => {
+    renderTab("admin", "devices");
+    const table = screen.getByRole("table");
+    expect(within(table).getByRole("button", { name: "اعتماد" })).toBeTruthy();
+    expect(within(table).getByRole("button", { name: "رفض" })).toBeTruthy();
+    cleanup();
+
+    renderTab("support", "devices");
+    const readOnly = screen.getByRole("table");
+    expect(within(readOnly).getByText("Pixel")).toBeTruthy();
+    expect(within(readOnly).queryAllByRole("button")).toHaveLength(0);
+  });
+  it("الإعدادات: admin edits, support reads a disabled form with no account actions", () => {
+    renderTab("admin", "permissions");
+    expect(screen.getByRole("button", { name: "حفظ التغييرات" })).toBeTruthy();
+    expect((screen.getByLabelText("اسم المتجر") as HTMLInputElement).disabled).toBe(false);
+    cleanup();
+
+    renderTab("support", "permissions");
+    expect((screen.getByLabelText("اسم المتجر") as HTMLInputElement).disabled).toBe(true);
+    expect(screen.queryByRole("button", { name: "حفظ التغييرات" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "إجراءات حساسة" })).toBeNull();
+  });
+  it("الاشتراك: admin activates by days, support does not", () => {
+    renderTab("admin", "subscription");
+    expect(screen.getByRole("button", { name: "تفعيل بعدد الأيام" })).toBeTruthy();
+    cleanup();
+
+    renderTab("support", "subscription");
+    expect(screen.queryByRole("button", { name: "تفعيل بعدد الأيام" })).toBeNull();
+    expect(screen.getByText("تعديل الاشتراك للإدارة فقط.")).toBeTruthy();
+  });
   it.todo("الاسترداد: admin approves a recovery, support does not (ticket 195)");
   it.todo("إنشاء متجر: admin submits the form, support never reaches it (ticket 195)");
 });

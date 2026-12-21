@@ -18,15 +18,18 @@ import { needsDecision } from "./subscription";
 
 export type Screen = "tasks" | "stores" | "store" | "create" | "audit";
 
-/** The store page's tabs, in the order the design shows them. */
+/**
+ * The store page's routes: the four tabs in the order the design shows them, then the rare tools
+ * the ⋯ menu opens (owner decision 2026-11-14), which are routes but not tabs.
+ */
 export const STORE_TABS = [
   "overview",
   "devices",
   "subscription",
-  "settings",
-  "ledger",
   "recovery",
-  "audit",
+  "permissions",
+  "ledger",
+  "activity",
 ] as const;
 
 export type StoreTab = (typeof STORE_TABS)[number];
@@ -35,10 +38,10 @@ export const STORE_TAB_LABELS: Record<StoreTab, string> = {
   overview: "نظرة عامة",
   devices: "الأجهزة",
   subscription: "الاشتراك",
-  settings: "الإعدادات",
-  ledger: "الدفتر",
   recovery: "الاسترداد",
-  audit: "سجل النشاط",
+  permissions: "الصلاحيات والحدود",
+  ledger: "قراءة الدفتر",
+  activity: "سجل نشاط المتجر",
 };
 
 /** Chips above the store table. `over` is a timed subscription that already ran out. */

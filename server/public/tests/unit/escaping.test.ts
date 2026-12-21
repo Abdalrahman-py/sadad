@@ -55,7 +55,26 @@ describe("untrusted text on screens", () => {
     expect(container.querySelector('table a[href="#/stores/7"]')?.textContent).toBe(HOSTILE);
     expectInert(container);
   });
-  it.todo("صفحة المتجر renders a store name with markup as text (ticket 194)");
-  it.todo("الأجهزة renders a device label with markup as text (ticket 194)");
+  it("صفحة المتجر renders a store name with markup as text", () => {
+    const model: Model = loadedModel("admin", HOSTILE);
+    model.screen = "store";
+    model.secret = { storeId: 7, username: "corner-shop", password: "K7M2QX" };
+    const { container } = renderApp(model);
+    expect(container.querySelector("h2")?.textContent).toBe(HOSTILE);
+    // The revoked device's reason carries the text into the activity feed.
+    expect(container.textContent).toContain(`السبب: ${HOSTILE}`);
+    expectInert(container);
+  });
+  it("الأجهزة renders a device label with markup as text", () => {
+    const model: Model = loadedModel("admin", HOSTILE);
+    model.screen = "store";
+    if (model.store) model.store.tab = "devices";
+    const { container } = renderApp(model);
+    const label = [...container.querySelectorAll("table td")].find((cell) =>
+      cell.textContent?.startsWith(HOSTILE),
+    );
+    expect(label).toBeTruthy();
+    expectInert(container);
+  });
   it.todo("سجل الإدارة renders an audit reason with markup as text (ticket 196)");
 });

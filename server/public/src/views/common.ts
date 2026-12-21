@@ -3,7 +3,6 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { fmt } from "../format";
 import type { PageStep } from "../model";
-import type { Tone } from "../subscription";
 
 /** A submit handler that reads the form once and never lets the browser post it. */
 export const onSubmit = (run: (form: FormData) => void) => (event: SubmitEvent) => {
@@ -33,9 +32,6 @@ export const loadState = (state: { loading: boolean; error: string }) =>
       : nothing;
 
 export const empty = (text: string) => html`<p class="empty">${text}</p>`;
-
-export const pill = (text: string, tone: Tone = "ok") =>
-  html`<span class=${`pill pill-${tone}`}>${text}</span>`;
 
 /** A number with its label above; `note` is the small line beside the number. */
 export const metric = (label: string, value: TemplateResult | string, note?: string) =>
@@ -116,15 +112,3 @@ export function readPermissions(form: FormData): Record<Permission, boolean> {
     Object.keys(PERMISSIONS).map((name) => [name, ticked.has(name)]),
   ) as Record<Permission, boolean>;
 }
-
-export const INSTALLATION_STATE = {
-  pending: "بانتظار الاعتماد",
-  active: "معتمد",
-  revoked: "ملغى",
-} as const;
-
-export const DEVICE_TONE = {
-  pending: "warn",
-  active: "ok",
-  revoked: "muted",
-} as const;
