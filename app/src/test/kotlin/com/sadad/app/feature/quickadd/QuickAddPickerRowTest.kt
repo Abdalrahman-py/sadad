@@ -87,7 +87,7 @@ class QuickAddPickerRowTest {
       // The amount step's header says the same balance in the same words.
       compose.onNodeWithTag(QuickAddTags.person(person.id)).performClick()
       compose.waitUntil(10_000) { model.state.value.selected != null }
-      compose.onNodeWithTag(QuickAddTags.AMOUNT).assertIsDisplayed()
+      compose.onNodeWithTag(QuickAddTags.BACK).assertIsDisplayed()
       compose.onNodeWithContentDescription("دين 125 شيكل").assertIsDisplayed()
     }
   }
