@@ -6,7 +6,8 @@ Ticket 218 (#417). The app theme wraps `MaterialExpressiveTheme` (material3 1.5.
 
 - **No colour literal outside the theme.** Every colour is a role of `MaterialTheme.colorScheme`. A hex value lives only in `SadadTheme.kt`.
 - **`outline` ≥ 3:1** on `surface` and every surface container step, for field and switch borders. `outlineVariant` is weaker, for dividers and decorative lines only.
-- **Every `on*` pair ≥ 4.5:1.** The money roles are also ≥ 4.5:1 as text on `surface` and every container step.
+- **Every `on*` pair ≥ 4.5:1.** `onSurface`, `onSurfaceVariant`, `primary`, `error` and `tertiary` are also ≥ 4.5:1 as text on every surface role.
+- **Quick add keypad:** neutral keys (`surfaceContainerHigh`), digits in `onSurface`, «+» and «⌫» in `primary`. The save button is the only filled accent button; the checked debt/payment toggle is `secondaryContainer`.
 - `ThemeRolesTest` pins every value below and checks these thresholds.
 
 ## Money roles
@@ -92,6 +93,8 @@ WCAG 2 ratios, computed from the hex values.
 | `outline` on `surfaceContainerHighest` | 3.48:1 | 3.90:1 |
 | `error` on `surfaceContainerHighest` | 5.00:1 | 7.26:1 |
 | `tertiary` on `surfaceContainerHighest` | 5.03:1 | 7.27:1 |
+| `primary` on `surfaceDim` (lowest text pair) | 4.59:1 | 10.88:1 |
+| `primary` on `surfaceVariant` | 5.00:1 | 5.48:1 |
 | `outlineVariant` on `surface` | 1.62:1 | 1.98:1 |
 
 ## `sadadBrand`

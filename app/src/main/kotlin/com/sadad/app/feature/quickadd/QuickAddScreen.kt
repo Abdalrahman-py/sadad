@@ -833,6 +833,12 @@ private fun AmountStep(
 private fun ModeToggle(state: QuickAddState, model: QuickAddViewModel, supplier: Boolean) {
   // A person created in this flow has nothing to pay yet.
   val canPay = !state.restricted && state.newPerson == null
+  // Tonal when checked: the save button stays the only filled accent one.
+  val colors =
+      ToggleButtonDefaults.colors(
+          checkedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+          checkedContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+      )
   Row(
       Modifier.fillMaxWidth(),
       horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
@@ -840,6 +846,7 @@ private fun ModeToggle(state: QuickAddState, model: QuickAddViewModel, supplier:
     ToggleButton(
         checked = !state.payment,
         onCheckedChange = { model.toDebt() },
+        colors = colors,
         shapes =
             if (canPay) ButtonGroupDefaults.connectedLeadingButtonShapes()
             else ToggleButtonDefaults.shapesFor(ToggleButtonDefaults.MinHeight),
@@ -856,6 +863,7 @@ private fun ModeToggle(state: QuickAddState, model: QuickAddViewModel, supplier:
       ToggleButton(
           checked = state.payment,
           onCheckedChange = { model.toPayment() },
+          colors = colors,
           shapes = ButtonGroupDefaults.connectedTrailingButtonShapes(),
           modifier =
               Modifier.weight(1f).testTag(QuickAddTags.PAY).semantics { role = Role.RadioButton },
@@ -870,7 +878,10 @@ private fun ModeToggle(state: QuickAddState, model: QuickAddViewModel, supplier:
   }
 }
 
-/** Quick add's 3×4 keypad of stock tonal keys, read left to right, tagged per key for the tests. */
+/**
+ * Quick add's 3×4 keypad of neutral keys, «+» and «⌫» inked in the accent; read left to right,
+ * tagged per key for the tests.
+ */
 @Composable
 private fun Keypad(onKey: (String) -> Unit, onLongKey: (String) -> Unit, onDelete: () -> Unit) {
   val plus = stringResource(R.string.quickadd_key_plus)
@@ -887,7 +898,7 @@ private fun Keypad(onKey: (String) -> Unit, onLongKey: (String) -> Unit, onDelet
           val keyModifier = Modifier.weight(1f)
           when (key) {
             "⌫" ->
-                KeypadButton("del", onDelete, keyModifier) {
+                KeypadButton("del", onDelete, keyModifier, accent = true) {
                   Icon(painterResource(R.drawable.ic_backspace), delete, Modifier.size(24.dp))
                 }
             // Tap adds the typed amount to the total; a long press types the decimal mark.
@@ -896,6 +907,7 @@ private fun Keypad(onKey: (String) -> Unit, onLongKey: (String) -> Unit, onDelet
                     key,
                     { onKey(key) },
                     keyModifier.semantics { contentDescription = plus },
+                    accent = true,
                     onLongClick = { onLongKey(".") },
                 ) {
                   Column(
@@ -930,6 +942,7 @@ private fun KeypadButton(
     key: String,
     onClick: () -> Unit,
     modifier: Modifier,
+    accent: Boolean = false,
     onLongClick: (() -> Unit)? = null,
     content: @Composable RowScope.() -> Unit,
 ) {
@@ -957,6 +970,13 @@ private fun KeypadButton(
   FilledTonalButton(
       onClick = { if (longPressed) longPressed = false else onClick() },
       shapes = ButtonDefaults.shapes(),
+      colors =
+          ButtonDefaults.filledTonalButtonColors(
+              containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+              contentColor =
+                  if (accent) MaterialTheme.colorScheme.primary
+                  else MaterialTheme.colorScheme.onSurface,
+          ),
       interactionSource = source,
       contentPadding = PaddingValues(0.dp),
       modifier =
