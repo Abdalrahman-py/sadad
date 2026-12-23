@@ -55,6 +55,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalViewConfiguration
@@ -497,12 +498,15 @@ private fun CodeDialog(current: String, onPick: (String) -> Unit, onDismiss: () 
                   "972" to R.string.contactform_prefix_972,
               )) {
             Row(
-                Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(
-                    selected = code == current,
-                    role = Role.RadioButton,
-                ) {
-                  onPick(code)
-                },
+                Modifier.fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .clip(MaterialTheme.shapes.small)
+                    .selectable(
+                        selected = code == current,
+                        role = Role.RadioButton,
+                    ) {
+                      onPick(code)
+                    },
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
