@@ -533,13 +533,10 @@ class ContactDetailScreenTest {
           .performScrollToNode(hasContentDescription("دفعة +"))
       compose.onNodeWithContentDescription("دفعة +").assertIsDisplayed()
       assertRowHasNoDot("دفعة +")
-      // No type word is drawn in a row.
-      compose
-          .onAllNodes(hasText("دين") and hasAnyAncestor(hasTestTag(ContactsTag.MOVEMENTS)))
-          .assertCountEquals(0)
-      compose
-          .onAllNodes(hasText("دفعة") and hasAnyAncestor(hasTestTag(ContactsTag.MOVEMENTS)))
-          .assertCountEquals(0)
+      // Without a note the type word is the row's title, and the balance after it is labelled.
+      for (word in listOf("دين", "دفعة")) {
+        timelineRow(word).assertIsDisplayed().assertTextContains("الرصيد")
+      }
     }
   }
 
@@ -559,8 +556,8 @@ class ContactDetailScreenTest {
               }
       compose.setContent { SadadTheme { ContactDetailScreen(model, {}, {}, {}, {}) } }
       compose.waitUntil(10_000) { model.state.value.movements.size == 2 }
-      // A supplier's Debt is − and a payment to them is +, as for a customer; the kind is spoken,
-      // never drawn.
+      // A supplier's Debt is − and a payment to them is +, as for a customer, under the plain type
+      // word.
       compose
           .onNodeWithTag(ContactsTag.MOVEMENTS)
           .performScrollToNode(hasContentDescription("دين −"))
@@ -569,7 +566,7 @@ class ContactDetailScreenTest {
           .onNodeWithTag(ContactsTag.MOVEMENTS)
           .performScrollToNode(hasContentDescription("دفعة +"))
       compose.onNodeWithContentDescription("دفعة +").assertIsDisplayed()
-      for (word in listOf("دفع للمورد", "بضاعة بالدين", "دين", "دفعة")) {
+      for (word in listOf("دفع للمورد", "بضاعة بالدين")) {
         compose
             .onAllNodes(hasText(word) and hasAnyAncestor(hasTestTag(ContactsTag.MOVEMENTS)))
             .assertCountEquals(0)
@@ -713,6 +710,52 @@ class ContactDetailScreenTest {
       compose.onNodeWithText("حذف").assertIsDisplayed()
       compose.onNodeWithText("تعديل").performClick()
       assertTrue(edited)
+    }
+  }
+
+  @Test
+  fun theMovementsHeadingSharesItsLineWithTheNewestMonth() {
+    val person = contact("سامي", contactId(1), minute = 0)
+    val fixture = runBlocking {
+      TestGraph.signedIn().also {
+        it.seedCommands(listOf(person, debt(person.entityId, 7_000, minute = 1)))
+      }
+    }
+    fixture.use {
+      val model = model(fixture, person.entityId)
+      compose.setContent { SadadTheme { ContactDetailScreen(model, {}, {}, {}, {}) } }
+      compose.waitUntil(10_000) { model.state.value.movements.size == 1 }
+      val month = model.state.value.timeline.first() as ContactTimelineRow.Month
+      compose.onNodeWithTag(ContactsTag.MOVEMENTS).performScrollToNode(hasText("الحركات"))
+      val heading = compose.onNodeWithText("الحركات").getUnclippedBoundsInRoot()
+      val date =
+          compose.onNodeWithText("${month.month.year}", substring = true).getUnclippedBoundsInRoot()
+      assertTrue("$heading $date", date.top < heading.bottom && heading.top < date.bottom)
+    }
+  }
+
+  @Test
+  fun aPaidDebtSaysWhyItStaysOnlyOnceItsDeleteIsTried() {
+    val person = contact("سامي", contactId(1), minute = 0)
+    val owed = debt(person.entityId, 12_000, minute = 1)
+    val fixture = runBlocking {
+      TestGraph.signedIn().also {
+        it.seedCommands(listOf(person, owed, payment(owed.entityId, 4_000, minute = 2)))
+      }
+    }
+    fixture.use {
+      val model = model(fixture, person.entityId)
+      compose.setContent { SadadTheme { ContactDetailScreen(model, {}, {}, {}, {}) } }
+      compose.waitUntil(10_000) { model.state.value.movements.size == 2 }
+      val reason = context.getString(R.string.contacts_delete_debt_paid)
+      compose.onNodeWithTag(ContactsTag.MOVEMENTS).performScrollToNode(hasText("باقي 80 من 120"))
+      compose.onNodeWithText(reason).assertDoesNotExist()
+      compose.onNodeWithText("باقي 80 من 120").performTouchInput {
+        longClick(durationMillis = 2_100)
+      }
+      compose.onNodeWithText("حذف الدين").performClick()
+      compose.waitUntil(5_000) { model.state.value.error == reason }
+      assertEquals(null, model.state.value.deleting)
     }
   }
 
