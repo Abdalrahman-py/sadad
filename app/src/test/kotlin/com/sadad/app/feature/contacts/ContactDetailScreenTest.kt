@@ -143,7 +143,15 @@ class ContactDetailScreenTest {
       TestGraph.signedIn().also { it.seedCommands(listOf(person, old, mistake)) }
     }
     fixture.use {
-      val model = model(fixture, person.entityId)
+      // The window is real time off the test clock: a slow runner can end it before «تراجع».
+      val model =
+          ContactDetailViewModel(
+                  fixture.graph.contactDetailSource(),
+                  person.entityId,
+                  context,
+                  undoWindowMs = 60_000,
+              )
+              .also { fixture.closeWithStore(it.viewModelScope) }
       compose.setContent {
         SadadTheme { WithAppSnackbar { ContactDetailScreen(model, {}, {}, {}, {}) } }
       }

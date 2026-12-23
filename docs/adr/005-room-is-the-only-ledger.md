@@ -21,7 +21,8 @@ every write check one person's rows. The resident projection was the last reader
 Room is the only copy of the ledger. No `LedgerState` or whole-store `LedgerView` is kept after an
 operation ends:
 
-- Home, People and quick add read the per-person `contact_summary` table.
+- Home, People, quick add and the contact page's top balance read the per-person `contact_summary`
+  table.
 - The contact page and every write read one person's rows (`LedgerStore.loadPerson`).
 - Activity reads one period (`LedgerStore.loadPeriod`); a statement reads the whole store once and
   keeps it for that export only.
