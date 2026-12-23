@@ -12,12 +12,15 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasStateDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -402,12 +405,14 @@ class ContactDetailScreenTest {
               }
       compose.setContent { SadadTheme { ContactDetailScreen(model, {}, {}, {}, {}) } }
       compose.waitUntil(10000) { model.state.value.loaded && model.state.value.movements.size == 3 }
+      openSettled()
       timelineRow("نقدي").assertIsDisplayed()
       compose.onNodeWithTag(ContactsTag.MOVEMENTS).performScrollToNode(hasText("₪ 150"))
       compose
           .onNode(hasText("₪ 150") and hasAnyAncestor(hasTestTag(ContactsTag.MOVEMENTS)))
           .assertIsDisplayed()
-      timelineRow("مسدد").assertIsDisplayed()
+      compose.onNodeWithTag(ContactsTag.MOVEMENTS).performScrollToNode(hasText("مسدد"))
+      compose.onAllNodes(hasText("مسدد"))[0].assertIsDisplayed()
     }
   }
 
@@ -537,6 +542,75 @@ class ContactDetailScreenTest {
       leaveAndReturn(lock)
       assertTrue(lock.locked.value)
     }
+  }
+
+  @Test
+  fun theSettledSectionStartsClosedAndATapOpensAndClosesIt() {
+    val person = contact("سامي", contactId(1), minute = 0)
+    val paidOff = debt(person.entityId, 7_000, id = contactId(11), minute = 1)
+    val paid = payment(paidOff.entityId, 7_000, id = contactId(12), minute = 2)
+    // The same month as the settled rows: both lists then draw that month's header.
+    val open = debt(person.entityId, 3_000, id = contactId(13), minute = 3)
+    val fixture = runBlocking {
+      TestGraph.signedIn().also { it.seedCommands(listOf(person, paidOff, paid, open)) }
+    }
+    fixture.use {
+      val model = model(fixture, person.entityId)
+      compose.setContent { SadadTheme { ContactDetailScreen(model, {}, {}, {}, {}) } }
+      compose.waitUntil(10_000) { model.state.value.settledCount == 2 }
+      compose
+          .onNodeWithTag(ContactsTag.MOVEMENTS)
+          .performScrollToNode(hasTestTag(ContactsTag.SETTLED))
+      val head = compose.onNodeWithTag(ContactsTag.SETTLED)
+      head.assertTextContains("المسددة (2)")
+      head.assert(hasStateDescription("مغلقة"))
+      compose.onAllNodes(hasStateDescription("ضمن المسددة")).assertCountEquals(0)
+
+      head.performClick()
+      compose.waitForIdle()
+      head.assert(hasStateDescription("مفتوحة"))
+      compose
+          .onNodeWithTag(ContactsTag.MOVEMENTS)
+          .performScrollToNode(hasStateDescription("ضمن المسددة"))
+      compose.onAllNodes(hasStateDescription("ضمن المسددة"))[0].assertIsDisplayed()
+
+      compose
+          .onNodeWithTag(ContactsTag.MOVEMENTS)
+          .performScrollToNode(hasTestTag(ContactsTag.SETTLED))
+      head.performClick()
+      compose.waitForIdle()
+      head.assert(hasStateDescription("مغلقة"))
+      compose.onAllNodes(hasStateDescription("ضمن المسددة")).assertCountEquals(0)
+    }
+  }
+
+  @Test
+  fun aPageWithOnlySettledItemsSaysNothingIsOpen() {
+    val person = contact("سامي", contactId(1), minute = 0)
+    val paidOff = debt(person.entityId, 7_000, minute = 1)
+    val fixture = runBlocking {
+      TestGraph.signedIn().also {
+        it.seedCommands(listOf(person, paidOff, payment(paidOff.entityId, 7_000, minute = 2)))
+      }
+    }
+    fixture.use {
+      val model = model(fixture, person.entityId)
+      compose.setContent { SadadTheme { ContactDetailScreen(model, {}, {}, {}, {}) } }
+      compose.waitUntil(10_000) { model.state.value.settledCount == 2 }
+      compose
+          .onNodeWithTag(ContactsTag.MOVEMENTS)
+          .performScrollToNode(hasTestTag(ContactsTag.SETTLED))
+      compose.onNodeWithText("لا يوجد شيء مفتوح.").assertIsDisplayed()
+      compose.onNodeWithText("لا توجد حركات لهذا الشخص").assertDoesNotExist()
+    }
+  }
+
+  private fun openSettled() {
+    compose
+        .onNodeWithTag(ContactsTag.MOVEMENTS)
+        .performScrollToNode(hasTestTag(ContactsTag.SETTLED))
+    compose.onNodeWithTag(ContactsTag.SETTLED).performClick()
+    compose.waitForIdle()
   }
 
   /** A row of the timeline whose text holds [text], scrolled into view. */

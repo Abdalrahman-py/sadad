@@ -943,6 +943,74 @@ class ContactDetailViewModelTest {
     }
   }
 
+  @Test
+  fun settledDebtsAndTheirPaymentsLeaveTheOpenList() = runTest {
+    TestGraph.signedIn().use { fixture ->
+      val person = contact("سامي", contactId(1), minute = 0)
+      val first = debt(person.entityId, 10_000, id = contactId(11), minute = 1)
+      val second = debt(person.entityId, 5_000, id = contactId(12), minute = 2)
+      // One Payment over both Debts: 100 settles the first, 20 is part of the second.
+      val whole = payment(first.entityId, 10_000, id = contactId(13), minute = 3)
+      val part = payment(second.entityId, 2_000, id = contactId(14), minute = 3)
+      fixture.seedCommands(listOf(person, first, second, whole, part))
+      val model = modelFor(fixture, person.entityId)
+
+      val partly = model.state.first { it.loaded && it.movements.size == 3 }
+      assertEquals(listOf(second.entityId, whole.entityId), ids(partly.timeline))
+      assertEquals(listOf(first.entityId), ids(partly.settledTimeline))
+      assertEquals(1, partly.settledCount)
+
+      // Queued, not synced: the outbox entry settles the rest straight away.
+      checkNotNull(fixture.graph.current.value).seedContactPayment(person.entityId, Cents(3_000))
+      val paid = model.state.first { it.settledCount == 4 }
+      assertTrue(paid.timeline.isEmpty())
+      assertEquals(4, ids(paid.settledTimeline).size)
+    }
+  }
+
+  @Test
+  fun aCreditOnlyPaymentStaysOpenUntilItsCreditIsUsed() = runTest {
+    TestGraph.signedIn().use { fixture ->
+      val person = contact("سامي", contactId(1), minute = 0)
+      fixture.seedCommands(listOf(person))
+      val store = checkNotNull(fixture.graph.current.value)
+      store.seedContactPayment(person.entityId, Cents(3_000))
+      fixture.settleAll()
+      val model = modelFor(fixture, person.entityId)
+
+      val unspent = model.state.first { it.loaded && it.movements.size == 1 }
+      assertEquals(0, unspent.settledCount)
+      assertEquals(1, ids(unspent.timeline).size)
+
+      store.seedDebt(person.entityId, amount = Cents(3_000))
+      val spent = model.state.first { it.movements.size == 2 && it.settledCount == 2 }
+      assertTrue(spent.timeline.isEmpty())
+    }
+  }
+
+  @Test
+  fun anOverpaymentWithUnspentCreditStaysOpenBesideItsSettledDebt() = runTest {
+    TestGraph.signedIn().use { fixture ->
+      val person = contact("سامي", contactId(1), minute = 0)
+      val owed = debt(person.entityId, 10_000, id = contactId(11), minute = 1)
+      fixture.seedCommands(listOf(person, owed))
+      checkNotNull(fixture.graph.current.value).seedContactPayment(person.entityId, Cents(15_000))
+      val model = modelFor(fixture, person.entityId)
+
+      val state = model.state.first { it.loaded && it.movements.size == 2 }
+      assertEquals(listOf(owed.entityId), ids(state.settledTimeline))
+      assertEquals(MovementKind.PAYMENT, state.movements.single { !it.isSettled }.kind)
+    }
+  }
+
+  private fun modelFor(fixture: TestGraph, id: String) =
+      ContactDetailViewModel(fixture.graph.contactDetailSource(), id, context).also {
+        fixture.closeWithStore(it.viewModelScope)
+      }
+
+  private fun ids(rows: List<ContactTimelineRow>) =
+      rows.filterIsInstance<ContactTimelineRow.Movement>().map { it.movement.id }
+
   private fun ContactDetailViewModel.deleteConfirmed(movementId: String) {
     askDeleteMovement(movementId)
     confirmDeleteMovement()

@@ -170,6 +170,9 @@ val SadadTypography =
       )
     }
 
+/** How faded a finished row is drawn: a Contact's settled Debts and Payments (ticket 428). */
+internal const val SETTLED_ALPHA = 0.6f
+
 @Composable
 fun SadadTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
   val colors = if (dark) SadadDarkColors else SadadLightColors

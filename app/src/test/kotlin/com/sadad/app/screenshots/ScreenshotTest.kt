@@ -19,6 +19,7 @@ import com.sadad.app.AppGraph
 import com.sadad.app.R
 import com.sadad.app.SadadApplication
 import com.sadad.app.data.db.Events
+import com.sadad.app.feature.contacts.ContactsTag
 import com.sadad.app.feature.contacts.contactId
 import com.sadad.app.feature.contacts.seedCommands
 import com.sadad.app.feature.history.HistoryTags
@@ -305,6 +306,21 @@ open class ScreenshotTest {
     scrollDown()
     shot("60-contact-rows", dark)
     check(people.isNotEmpty())
+  }
+
+  @Test
+  fun contactSettledSection() = both { dark ->
+    val people = seeded()
+    // ليلى عمر: one Debt paid off with its Payment, one still open.
+    app(ContactDetail(people[3]), dark)
+    val list = compose.onNode(hasTestTag(ContactsTag.MOVEMENTS))
+    list.performScrollToNode(hasTestTag(ContactsTag.SETTLED))
+    settle()
+    shot("74-contact-settled-closed", dark)
+    compose.onNode(hasTestTag(ContactsTag.SETTLED)).performClick()
+    settle()
+    scrollDown()
+    shot("75-contact-settled-open", dark)
   }
 
   @Test
