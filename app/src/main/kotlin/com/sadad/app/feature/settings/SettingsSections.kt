@@ -79,7 +79,6 @@ import com.sadad.app.ui.components.SegmentedGap
 import com.sadad.app.ui.components.SignChoice
 import com.sadad.app.ui.components.formatCents
 import com.sadad.app.ui.components.segmentShape
-import com.sadad.app.ui.theme.sadadBrand
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -745,8 +744,8 @@ private fun Initials(name: String) {
   }
 }
 
-/** The board's link colour: `--link`, the primary in light and the accent in dark. */
-@Composable internal fun linkColor(): Color = sadadBrand.link
+/** The board's link colour. */
+@Composable internal fun linkColor(): Color = MaterialTheme.colorScheme.primary
 
 // --- Text ------------------------------------------------------------------------------------
 
@@ -805,13 +804,12 @@ internal fun statusPhrase(line: SyncLine): String? =
 @Composable
 private fun statusColor(devices: DevicesSlice): Color {
   val scheme = MaterialTheme.colorScheme
-  val brand = sadadBrand
   return when (devices.sync) {
     SyncLine.SignedOut,
     SyncLine.Revoked,
     SyncLine.Suspended,
     SyncLine.PasswordChangeRequired,
-    is SyncLine.Failed -> brand.debt
+    is SyncLine.Failed -> scheme.error
     else ->
         if (devices.unsent > 0 || devices.sync == SyncLine.Offline) scheme.secondary
         else scheme.primary
@@ -829,7 +827,7 @@ private fun ErrorLine(error: SettingsError) {
                 SettingsError.ACTION_FAILED -> R.string.settings_action_failed
               }
           ),
-      color = sadadBrand.debt,
+      color = MaterialTheme.colorScheme.error,
       style = MaterialTheme.typography.bodySmall,
   )
 }

@@ -337,7 +337,7 @@ private fun TodayHeader(
 private fun HeaderLink(text: String, tag: String, onClick: () -> Unit) {
   TextButton(
       onClick = onClick,
-      colors = ButtonDefaults.textButtonColors(contentColor = sadadBrand.link),
+      colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.primary),
       modifier = Modifier.testTag(tag),
   ) {
     Text(text)

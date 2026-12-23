@@ -111,7 +111,6 @@ import com.sadad.app.ui.components.AppSnackbarHost
 import com.sadad.app.ui.components.sadadPageBackground
 import com.sadad.app.ui.theme.SadadTheme
 import com.sadad.app.ui.theme.sadadBrand
-import com.sadad.app.ui.theme.sadadPalette
 import java.time.LocalDate
 import kotlin.reflect.KClass
 import kotlinx.coroutines.flow.combine
@@ -704,7 +703,10 @@ private fun RecordItem(modifier: Modifier = Modifier, onClick: () -> Unit) {
               .semantics { contentDescription = description }
               .testTag(ScreenTag.NAV_RECORD),
       shape = CircleShape,
-      containerColor = sadadPalette.primary,
+      // The dark green in both themes, to hold the white «+».
+      containerColor =
+          if (sadadBrand.isDark) MaterialTheme.colorScheme.inversePrimary
+          else MaterialTheme.colorScheme.primary,
       contentColor = Color.White,
   ) {
     Icon(painterResource(R.drawable.ic_record), null, Modifier.size(28.dp))

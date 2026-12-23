@@ -58,7 +58,6 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.sadad.app.R
-import com.sadad.app.ui.theme.sadadBrand
 
 /*
  * The Java app's view helpers (`NativeScreens.java`, tag `pre-kotlin-app-2026-10`) as composables:
@@ -106,7 +105,7 @@ fun SadadButton(
     height: Dp = 52.dp,
 ) {
   val c = MaterialTheme.colorScheme
-  val link = sadadBrand.link
+  val link = c.primary
   val off = c.surfaceContainerHighest
   val offInk = c.onSurfaceVariant
   val sized = modifier.defaultMinSize(minHeight = height)
