@@ -21,13 +21,16 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -43,6 +46,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.sadad.app.R
+import com.sadad.app.feature.settings.ThemePreference
 import com.sadad.app.ui.components.SadadField
 import com.sadad.app.ui.components.SadadTextField
 import com.sadad.ledger.ContactKind
@@ -174,6 +178,20 @@ private fun PrefixMenu(prefix: String, enabled: Boolean, onSelect: (String) -> U
           }
     }
   }
+}
+
+/** The suppliers switch for a test; null reads the one saved on this phone. */
+val LocalSuppliers = staticCompositionLocalOf<Boolean?> { null }
+
+/** Settings' «الموردون» switch, read live. Off, no screen offers the supplier choice. */
+@Composable
+internal fun suppliersEnabled(): Boolean {
+  LocalSuppliers.current?.let {
+    return it
+  }
+  val context = LocalContext.current
+  val flow = remember(context) { ThemePreference.get(context.applicationContext).suppliers }
+  return flow.collectAsState(false).value
 }
 
 /** A customer or a supplier, as an M3 segmented button. */

@@ -109,7 +109,6 @@ import com.sadad.app.ui.components.SadadFieldHint
 import com.sadad.app.ui.components.SadadTextField
 import com.sadad.app.ui.components.SegmentedGap
 import com.sadad.app.ui.components.balanceSign
-import com.sadad.app.ui.components.currentSignChoice
 import com.sadad.app.ui.components.formatAmount
 import com.sadad.app.ui.components.sadadPageBackground
 import com.sadad.app.ui.components.toneColor
@@ -525,7 +524,7 @@ private fun QuickAddPersonRow(
     SharedPersonRow(
         name = person.name,
         phone = person.phone,
-        balance = balanceSign(person.net.value, currentSignChoice()),
+        balance = balanceSign(person.net.value),
         index = index,
         count = count,
         supplier = person.kind == ContactKind.SUPPLIER,
@@ -609,7 +608,6 @@ private fun AmountStep(
   val suggestions = loadedItems.orEmpty()
   val person = state.selected
   val supplier = person?.kind == ContactKind.SUPPLIER
-  val signChoice = currentSignChoice()
   Column(Modifier.fillMaxSize().padding(start = 16.dp, end = 16.dp, bottom = 20.dp)) {
     Row(
         Modifier.fillMaxWidth().height(64.dp),
@@ -632,7 +630,7 @@ private fun AmountStep(
             style = MaterialTheme.typography.titleMedium,
             color = scheme.onSurface,
         )
-        val balance = balanceSign(person?.net?.value ?: 0L, signChoice)
+        val balance = balanceSign(person?.net?.value ?: 0L)
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
           Text(
               text =

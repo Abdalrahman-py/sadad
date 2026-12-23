@@ -76,7 +76,6 @@ import com.sadad.app.feature.photo.PhotoKind
 import com.sadad.app.feature.photo.PhotoStore
 import com.sadad.app.feature.updates.UpdateState
 import com.sadad.app.ui.components.SegmentedGap
-import com.sadad.app.ui.components.SignChoice
 import com.sadad.app.ui.components.formatCents
 import com.sadad.app.ui.components.segmentShape
 import java.time.Instant
@@ -441,7 +440,7 @@ internal fun LazyListScope.dataSection(data: DataSlice, navigation: SettingsNavi
 
 internal fun LazyListScope.appearanceSection(
     theme: ThemeChoice,
-    sign: SignChoice,
+    suppliers: Boolean,
     commands: AppearanceModule,
     context: Context,
 ) {
@@ -474,39 +473,16 @@ internal fun LazyListScope.appearanceSection(
           }
         }
       }
-      Text(
-          stringResource(R.string.settings_sign_label),
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
-          style = MaterialTheme.typography.bodyMedium,
+      Spacer(Modifier.height(8.dp))
+      SwitchItem(
+          index = 0,
+          count = 1,
+          title = stringResource(R.string.settings_suppliers),
+          detail = null,
+          checked = suppliers,
+          onChange = commands::setSuppliers,
+          modifier = Modifier.testTag(SettingsTags.SUPPLIERS),
       )
-      val signChoices =
-          listOf(
-              SignChoice.DEFAULT to
-                  (SettingsTags.SIGN_DEFAULT to stringResource(R.string.settings_sign_default)),
-              SignChoice.FLIPPED to
-                  (SettingsTags.SIGN_FLIPPED to stringResource(R.string.settings_sign_flipped)),
-          )
-      Row(
-          Modifier.fillMaxWidth().testTag(SettingsTags.SIGN),
-          horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
-      ) {
-        signChoices.forEachIndexed { i, (choice, tagAndLabel) ->
-          val (tag, label) = tagAndLabel
-          ToggleButton(
-              checked = sign == choice,
-              onCheckedChange = { commands.setSign(choice) },
-              shapes =
-                  when (i) {
-                    0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
-                    signChoices.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
-                    else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
-                  },
-              modifier = Modifier.weight(1f).testTag(tag).semantics { role = Role.RadioButton },
-          ) {
-            Text(label, maxLines = 1)
-          }
-        }
-      }
       Spacer(Modifier.height(8.dp))
       LinkItem(
           index = 0,
@@ -704,18 +680,20 @@ private fun SwitchItem(
     index: Int,
     count: Int,
     title: String,
-    detail: String,
+    detail: String?,
     checked: Boolean,
     onChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
   // Not the toggleable SegmentedListItem: it announces a checkbox and tints the row when on.
   val shape = segmentShape(index, count)
   SegmentedListItem(
       shapes = ListItemDefaults.shapes(shape = shape),
       modifier =
-          Modifier.clip(shape)
+          modifier
+              .clip(shape)
               .toggleable(value = checked, role = Role.Switch, onValueChange = onChange),
-      supportingContent = { Text(detail) },
+      supportingContent = detail?.let { text -> { Text(text) } },
       trailingContent = { Switch(checked = checked, onCheckedChange = null) },
       colors = rowColors(),
   ) {

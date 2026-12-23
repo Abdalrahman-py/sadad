@@ -50,16 +50,15 @@ fun balanceWord(netCents: Long): BalanceWordText {
 }
 
 /**
- * The balance as a [sign][SignChoice] amount: [netCents] `> 0` means the person owes the store, so
- * x (what the store owes them) is `-netCents`. The [tone] keeps today's colour roles: owed to the
- * store is [BalanceTone.OWES] (red), owed by the store is [BalanceTone.CREDIT] (teal), zero is
- * [BalanceTone.SETTLED] «مسدد». Colour never follows [sign].
+ * The balance as a signed amount: [netCents] `> 0` means the person owes the store, so x (what the
+ * store owes them) is `-netCents`. Owed to the store is «−» and [BalanceTone.OWES] (red), owed by
+ * the store is «+» and [BalanceTone.CREDIT] (teal), zero is [BalanceTone.SETTLED] «مسدد».
  */
-fun balanceSign(netCents: Long, sign: SignChoice): BalanceWordText {
+fun balanceSign(netCents: Long): BalanceWordText {
   if (netCents == 0L) return BalanceWordText("مسدد", BalanceTone.SETTLED, null, "مسدد")
   val x = Cents(-netCents)
-  val amount = formatSignedAmount(x, sign)
-  val signChar = signOf(x, sign)
+  val amount = formatSignedAmount(x)
+  val signChar = signOf(x)
   return BalanceWordText(
       word = amount,
       tone = if (netCents > 0) BalanceTone.OWES else BalanceTone.CREDIT,
@@ -73,7 +72,7 @@ fun balanceSign(netCents: Long, sign: SignChoice): BalanceWordText {
  */
 @Composable
 fun BalanceWord(netCents: Long, modifier: Modifier = Modifier) {
-  BalanceWord(balanceSign(netCents, currentSignChoice()), modifier)
+  BalanceWord(balanceSign(netCents), modifier)
 }
 
 /** Ready-made [text]: the row already formatted its amount once, so nothing is formatted here. */

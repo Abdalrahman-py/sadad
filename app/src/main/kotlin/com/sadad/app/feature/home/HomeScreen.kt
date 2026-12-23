@@ -54,12 +54,10 @@ import com.sadad.app.ui.components.MovementRow
 import com.sadad.app.ui.components.SadadButton
 import com.sadad.app.ui.components.SegmentedGap
 import com.sadad.app.ui.components.formatTime
-import com.sadad.app.ui.components.movementSign
 import com.sadad.app.ui.components.sadadPageBackground
 import com.sadad.app.ui.components.toneColor
 import com.sadad.app.ui.theme.sadadBrand
 import com.sadad.ledger.Cents
-import com.sadad.ledger.Direction
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -174,7 +172,6 @@ private fun TodayList(
       MovementRow(
           name = movement.name,
           kind = movement.kind,
-          direction = movement.direction,
           amount = movement.amount,
           time = formatTime(movement.createdAt),
           index = index,
@@ -283,7 +280,7 @@ private fun DayTile(kind: MovementKind, amount: Cents, label: String, modifier: 
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-      MovementCircle(kind, movementSign(kind, Direction.RECEIVABLE))
+      MovementCircle(kind)
       // One line beside the circle: ₪ never wraps above the number.
       MoneyText(
           amount,

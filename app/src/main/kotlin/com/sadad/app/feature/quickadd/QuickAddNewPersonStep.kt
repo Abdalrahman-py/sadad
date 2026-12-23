@@ -19,6 +19,7 @@ import androidx.compose.ui.unit.dp
 import com.sadad.app.R
 import com.sadad.app.feature.contactform.KindField
 import com.sadad.app.feature.contactform.PersonFields
+import com.sadad.app.feature.contactform.suppliersEnabled
 import com.sadad.app.ui.components.SadadButton
 import com.sadad.app.ui.components.SadadButtonStyle
 import com.sadad.app.ui.components.SegmentedRow
@@ -54,7 +55,9 @@ internal fun NewPersonStep(state: QuickAddState, model: QuickAddViewModel) {
           model::onNewPersonPrefix,
           model::onNewPersonPhone,
       )
-      KindField(fields.kind, model::onNewPersonKind, enabled = !fields.busy)
+      if (suppliersEnabled()) {
+        KindField(fields.kind, model::onNewPersonKind, enabled = !fields.busy)
+      }
       if (fields.duplicate != null) {
         SadadButton(
             text = stringResource(R.string.quickadd_open_record),

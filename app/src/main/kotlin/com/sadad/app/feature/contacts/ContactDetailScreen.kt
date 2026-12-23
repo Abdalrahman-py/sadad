@@ -82,7 +82,6 @@ import com.sadad.app.ui.components.SadadButtonStyle
 import com.sadad.app.ui.components.SegmentedGap
 import com.sadad.app.ui.components.StickyActions
 import com.sadad.app.ui.components.balanceSign
-import com.sadad.app.ui.components.currentSignChoice
 import com.sadad.app.ui.components.formatCents
 import com.sadad.app.ui.components.formatShekels
 import com.sadad.app.ui.components.formatTime
@@ -177,7 +176,6 @@ internal fun ContactDetailScreen(
   // A supplier is whoever the store owes or has paid out to; the labels follow that side.
   val supplier = state.isSupplier
   val net = state.balance.value - state.payable.value
-  val signChoice = currentSignChoice()
   val viewConfiguration = LocalViewConfiguration.current
   val movementPressConfiguration =
       remember(viewConfiguration) {
@@ -350,8 +348,8 @@ internal fun ContactDetailScreen(
             stringResource(
                 R.string.contacts_delete_entry_message,
                 formatCents(movement.amount),
-                balanceSign(net, signChoice).spoken,
-                balanceSign(state.netAfterDeleting(movement), signChoice).spoken,
+                balanceSign(net).spoken,
+                balanceSign(state.netAfterDeleting(movement)).spoken,
             ),
         confirmText = stringResource(R.string.contacts_delete),
         dismissText = stringResource(R.string.contacts_cancel),
@@ -496,7 +494,7 @@ private fun Identity(state: ContactDetailState, supplier: Boolean) {
 /** The shared hero box: the signed balance amount, and why a supplier's balance is theirs. */
 @Composable
 private fun Hero(net: Long, supplier: Boolean) {
-  val balance = balanceSign(net, currentSignChoice())
+  val balance = balanceSign(net)
   HeroBox(
       label =
           if (balance.amount == null) balance.word
@@ -631,12 +629,11 @@ private fun ContactMovementRow(
           else R.string.contacts_delete_payment_action
       )
   val scheme = MaterialTheme.colorScheme
-  val afterWord = balanceSign(afterNet, currentSignChoice())
+  val afterWord = balanceSign(afterNet)
   val title = movement.note.ifBlank { movement.method?.let { methodLabel(it) }.orEmpty() }
   MovementRow(
       name = title,
       kind = movement.kind,
-      direction = movement.direction,
       amount = movement.amount,
       time = formatTime(movement.createdAt),
       index = index,
