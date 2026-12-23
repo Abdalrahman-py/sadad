@@ -19,10 +19,14 @@ import kotlinx.coroutines.flow.combine
 data class HomeRoomData(
     /** Every Movement of the day, newest first: the Statement's rows for the same day. */
     val movements: List<HistoryMovement>,
-    /** The day's customer Debts. */
+    /** The day's customer Debts; supplier rows are listed, not counted. */
     val debts: Cents,
     /** The day's Payments on customer Debts. */
     val collected: Cents,
+    /** All unpaid money of any day: the positive nets of the stored person summaries. */
+    val owedToStore: Cents,
+    /** The negative nets: customers who overpaid, and supplier balances. */
+    val storeOwes: Cents,
     /** No person in the store's summary: a new store. */
     val empty: Boolean,
 )
@@ -64,13 +68,24 @@ fun AppGraph.homeSource(): HomeSource {
     override fun roomData(scope: StoreScope, today: LocalDate, zone: ZoneId): Flow<HomeRoomData> {
       // The Statement's own day read and rows, so Home and the Statement never disagree.
       val bounds = Period.Day(today).bounds(zone)
+      val summaries = scope.database.contactSummaryDao()
       return combine(
           scope.personLedger.period(bounds.from, bounds.to),
-          scope.database.contactSummaryDao().observeCount(),
-      ) { view, people ->
+          summaries.observeCount(),
+          summaries.owedTotal(),
+          summaries.owesTotal(),
+      ) { view, people, owed, owes ->
         val movements = historyMovements(view, bounds, newestFirst = true)
+        // Customers only, so «أعطيتها» and «استلمتها» stay true.
         val totals = monthTotals(movements)
-        HomeRoomData(movements, totals.debts, totals.collected, empty = people == 0)
+        HomeRoomData(
+            movements,
+            debts = totals.debts,
+            collected = totals.collected,
+            owedToStore = Cents(owed),
+            storeOwes = Cents(owes),
+            empty = people == 0,
+        )
       }
     }
   }

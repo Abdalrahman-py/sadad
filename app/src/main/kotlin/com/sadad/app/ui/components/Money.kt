@@ -1,5 +1,6 @@
 package com.sadad.app.ui.components
 
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -7,6 +8,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.unit.sp
 import com.sadad.ledger.Cents
 
 /** The shekel symbol, spelled in one place. */
@@ -118,7 +120,7 @@ fun MoneyText(
 
 /**
  * An amount already formatted once, laid out left to right inside the Arabic page. [oneLine] never
- * wraps ₪ away from the number; the caller picks a style small enough to fit.
+ * wraps ₪ away from the number: it shrinks from [style]'s size until the whole amount fits.
  */
 @Composable
 fun MoneyText(
@@ -135,6 +137,9 @@ fun MoneyText(
       color = color,
       maxLines = if (oneLine) 1 else Int.MAX_VALUE,
       softWrap = !oneLine,
+      autoSize =
+          if (oneLine) TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = style.fontSize)
+          else null,
   )
 }
 
