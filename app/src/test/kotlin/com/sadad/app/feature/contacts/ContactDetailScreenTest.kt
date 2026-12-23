@@ -63,6 +63,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowSystemClock
 
 @RunWith(RobolectricTestRunner::class)
@@ -201,6 +202,8 @@ class ContactDetailScreenTest {
   }
 
   @Test
+  // Real font metrics: the legacy shadow does not place glyphs.
+  @GraphicsMode(GraphicsMode.Mode.NATIVE)
   fun theBalanceAfterKeepsItsSymbolSignAndDigitsInOrderOnTheArabicPage() {
     val person = contact("سامي", contactId(1), minute = 0)
     val fixture = runBlocking {
