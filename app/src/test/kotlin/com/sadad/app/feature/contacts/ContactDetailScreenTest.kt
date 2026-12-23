@@ -35,6 +35,7 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.style.ResolvedTextDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.lifecycle.viewModelScope
 import androidx.test.core.app.ApplicationProvider
@@ -202,7 +203,7 @@ class ContactDetailScreenTest {
   }
 
   @Test
-  // Real font metrics: the legacy shadow does not place glyphs.
+  // The legacy shadow does not resolve text direction.
   @GraphicsMode(GraphicsMode.Mode.NATIVE)
   fun theBalanceAfterKeepsItsSymbolSignAndDigitsInOrderOnTheArabicPage() {
     val person = contact("سامي", contactId(1), minute = 0)
@@ -228,11 +229,9 @@ class ContactDetailScreenTest {
         it(layouts)
       }
       val layout = layouts.single()
-      val text = layout.layoutInput.text.text
-      assertEquals("₪ −1,100", text)
-      fun left(char: Char) = layout.getBoundingBox(text.indexOf(char)).left
-      assertTrue("₪ before the sign", left('₪') < left('−'))
-      assertTrue("the sign before the digits", left('−') < left('1'))
+      assertEquals("₪ −1,100", layout.layoutInput.text.text)
+      // The paragraph direction, not glyph positions: those read the same either way here.
+      assertEquals(ResolvedTextDirection.Ltr, layout.getParagraphDirection(0))
     }
   }
 
