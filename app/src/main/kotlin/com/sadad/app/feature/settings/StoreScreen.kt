@@ -52,6 +52,7 @@ object SettingsTags {
   const val RECOVERY = "settings:recovery"
   const val TRASH = "settings:trash"
   const val THEME = "settings:theme"
+  const val PALETTE = "settings:palette"
   const val SUPPLIERS = "settings:suppliers"
   const val NOTIFICATIONS = "settings:notifications"
   const val SUPPORT = "settings:support"
@@ -180,7 +181,13 @@ fun StoreScreen(
         dataSection(state.data, navigation)
         devicesSection(state.devices, navigation)
         securitySection(state.security, settingsViewModel.security, navigation)
-        appearanceSection(state.theme, state.suppliers, settingsViewModel.appearance, context)
+        appearanceSection(
+            state.theme,
+            state.palette,
+            state.suppliers,
+            settingsViewModel.appearance,
+            context,
+        )
         accountSection(settingsViewModel.account, state.busy, state.error)
         supportItem(context)
         if (update != null) updateItem(update, onOpenUpdates)

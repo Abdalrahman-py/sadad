@@ -78,6 +78,7 @@ import com.sadad.app.feature.updates.UpdateState
 import com.sadad.app.ui.components.SegmentedGap
 import com.sadad.app.ui.components.formatCents
 import com.sadad.app.ui.components.segmentShape
+import com.sadad.app.ui.theme.PaletteChoice
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -438,41 +439,70 @@ internal fun LazyListScope.dataSection(data: DataSlice, navigation: SettingsNavi
   }
 }
 
+/** One connected toggle group: exactly one choice is on. */
+@Composable
+private fun <T> ChoiceRow(
+    choices: List<Pair<T, String>>,
+    selected: T,
+    onSelect: (T) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+  Row(
+      modifier.fillMaxWidth(),
+      horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
+  ) {
+    choices.forEachIndexed { i, (choice, label) ->
+      ToggleButton(
+          checked = selected == choice,
+          onCheckedChange = { onSelect(choice) },
+          shapes =
+              when (i) {
+                0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                choices.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+              },
+          modifier = Modifier.weight(1f).semantics { role = Role.RadioButton },
+      ) {
+        Text(label, maxLines = 1)
+      }
+    }
+  }
+}
+
 internal fun LazyListScope.appearanceSection(
     theme: ThemeChoice,
+    palette: PaletteChoice,
     suppliers: Boolean,
     commands: AppearanceModule,
     context: Context,
 ) {
   item {
     Section(stringResource(R.string.settings_appearance_heading)) {
-      val choices =
+      ChoiceRow(
           listOf(
               ThemeChoice.SYSTEM to stringResource(R.string.settings_theme_system),
               ThemeChoice.LIGHT to stringResource(R.string.settings_theme_light),
               ThemeChoice.DARK to stringResource(R.string.settings_theme_dark),
-          )
-      // One connected toggle group: exactly one choice is on.
-      Row(
-          Modifier.fillMaxWidth().testTag(SettingsTags.THEME),
-          horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
-      ) {
-        choices.forEachIndexed { i, (choice, label) ->
-          ToggleButton(
-              checked = theme == choice,
-              onCheckedChange = { commands.setTheme(choice) },
-              shapes =
-                  when (i) {
-                    0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
-                    choices.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
-                    else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
-                  },
-              modifier = Modifier.weight(1f).semantics { role = Role.RadioButton },
-          ) {
-            Text(label, maxLines = 1)
-          }
-        }
-      }
+          ),
+          theme,
+          commands::setTheme,
+          Modifier.testTag(SettingsTags.THEME),
+      )
+      Spacer(Modifier.height(8.dp))
+      Text(
+          stringResource(R.string.settings_palette),
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+          style = MaterialTheme.typography.titleSmall,
+      )
+      ChoiceRow(
+          listOf(
+              PaletteChoice.DEFAULT to stringResource(R.string.settings_palette_default),
+              PaletteChoice.CLASSIC to stringResource(R.string.settings_palette_classic),
+          ),
+          palette,
+          commands::setPalette,
+          Modifier.testTag(SettingsTags.PALETTE),
+      )
       Spacer(Modifier.height(8.dp))
       SwitchItem(
           index = 0,

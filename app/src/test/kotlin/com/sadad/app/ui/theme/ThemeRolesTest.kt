@@ -8,13 +8,44 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * The Theme Builder standard-contrast roles (2026-12-20), light and dark: pinned values and
- * contrast rules.
+ * The two palettes (ticket 454), light and dark: the default is Theme Builder's standard-contrast
+ * scheme (2026-12-20), the classic one the scheme before it. Pinned values and contrast rules.
  */
 class ThemeRolesTest {
   private val light = SadadLightColors
   private val dark = SadadDarkColors
-  private val schemes = mapOf("light" to light, "dark" to dark)
+  private val schemes =
+      mapOf(
+          "light" to light,
+          "dark" to dark,
+          "classic light" to SadadClassicLightColors,
+          "classic dark" to SadadClassicDarkColors,
+      )
+
+  private fun brand(name: String, c: ColorScheme) =
+      brandFor(
+          c,
+          dark = name.endsWith("dark"),
+          if (name.startsWith("classic")) PaletteChoice.CLASSIC else PaletteChoice.DEFAULT,
+      )
+
+  @Test
+  fun theClassicPaletteKeepsItsValues() {
+    with(SadadClassicLightColors) {
+      assertEquals(Color(0xFF00391C), primary)
+      assertEquals(Color(0xFF12512E), primaryContainer)
+      assertEquals(Color(0xFF005B66), tertiary)
+      assertEquals(Color(0xFFB3261E), error)
+      assertEquals(Color(0xFFF5FBF6), surface)
+    }
+    with(SadadClassicDarkColors) {
+      assertEquals(Color(0xFFC6FED6), primary)
+      assertEquals(Color(0xFF96D5A9), primaryContainer)
+      assertEquals(Color(0xFF9EE2EC), tertiary)
+      assertEquals(Color(0xFFF2B8B5), error)
+      assertEquals(Color(0xFF101411), surface)
+    }
+  }
 
   @Test
   fun theLightRolesMatchTheSpec() {
@@ -101,9 +132,13 @@ class ThemeRolesTest {
   }
 
   @Test
-  fun theHeroInkIsWhiteInDark() {
+  fun theHeroInkIsWhiteInDefaultDarkAndTheContainerInkInClassic() {
     assertEquals(light.onPrimaryContainer, brandFor(light, dark = false).onHero)
     assertEquals(Color.White, brandFor(dark, dark = true).onHero)
+    listOf("classic light", "classic dark").forEach {
+      val c = schemes.getValue(it)
+      assertEquals(it, c.onPrimaryContainer, brand(it, c).onHero)
+    }
   }
 
   @Test
@@ -139,7 +174,7 @@ class ThemeRolesTest {
           assertTrue("$name $role on $step is $ratio", ratio >= 4.5f)
         }
       }
-      val hero = contrast(brandFor(c, name == "dark").onHero, c.primaryContainer)
+      val hero = contrast(brand(name, c).onHero, c.primaryContainer)
       assertTrue("$name onHero on primaryContainer is $hero", hero >= 4.5f)
     }
   }
@@ -166,7 +201,8 @@ class ThemeRolesTest {
     schemes.forEach { (name, c) ->
       val lum = steps(c).map { it.second.luminance() }
       assertEquals("$name steps repeat", lum.size, lum.toSet().size)
-      val ordered = if (name == "dark") lum == lum.sorted() else lum == lum.sortedDescending()
+      val ordered =
+          if (name.endsWith("dark")) lum == lum.sorted() else lum == lum.sortedDescending()
       assertTrue("$name steps are out of order: $lum", ordered)
     }
   }
