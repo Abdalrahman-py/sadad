@@ -60,6 +60,10 @@ val LocalTopBarActions = staticCompositionLocalOf<TopBarActionsHolder?> { null }
 /**
  * Puts [content] in the shared top bar, before the bell, while the calling screen is composed. Off
  * the shell (a screen test) there is no bar, and nothing is drawn.
+ *
+ * [content] must read what changes from snapshot state, not from a captured plain value: the bar
+ * can draw it in the same frame that changes the value, and then the change never redraws it
+ * (#429).
  */
 @Composable
 fun TopBarActions(content: @Composable RowScope.() -> Unit) {
