@@ -25,17 +25,23 @@ import androidx.compose.ui.unit.TextUnit
 @Immutable
 data class SadadBrand(
     val isDark: Boolean,
-    /** Ink on the hero: `onPrimaryContainer` in light, white in dark, where that role is pale. */
+    /** Ink on the hero: `onPrimaryContainer`, but white in the default palette's dark. */
     val onHero: Color,
     /** The bottom-bar sync dot: entries wait to sync, or sync is offline or stuck. */
     val syncPending: Color,
     val syncOffline: Color,
 )
 
-internal fun brandFor(c: ColorScheme, dark: Boolean) =
+internal fun brandFor(
+    c: ColorScheme,
+    dark: Boolean,
+    palette: PaletteChoice = PaletteChoice.DEFAULT,
+) =
     SadadBrand(
         isDark = dark,
-        onHero = if (dark) Color.White else c.onPrimaryContainer,
+        // The classic dark container is pale, so its own ink stays.
+        onHero =
+            if (dark && palette == PaletteChoice.DEFAULT) Color.White else c.onPrimaryContainer,
         syncPending = Color(0xFFE0A23A),
         syncOffline = Color(0xFFC13634),
     )
@@ -174,10 +180,18 @@ val SadadTypography =
 internal const val SETTLED_ALPHA = 0.6f
 
 @Composable
-fun SadadTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
-  val colors = if (dark) SadadDarkColors else SadadLightColors
+fun SadadTheme(
+    dark: Boolean = isSystemInDarkTheme(),
+    palette: PaletteChoice = LocalPaletteChoice.current,
+    content: @Composable () -> Unit,
+) {
+  val colors =
+      when (palette) {
+        PaletteChoice.DEFAULT -> if (dark) SadadDarkColors else SadadLightColors
+        PaletteChoice.CLASSIC -> if (dark) SadadClassicDarkColors else SadadClassicLightColors
+      }
   CompositionLocalProvider(
-      LocalSadadBrand provides brandFor(colors, dark),
+      LocalSadadBrand provides brandFor(colors, dark, palette),
   ) {
     MaterialExpressiveTheme(
         colorScheme = colors,

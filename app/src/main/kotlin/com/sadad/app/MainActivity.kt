@@ -13,6 +13,7 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -36,10 +37,13 @@ import com.sadad.app.feature.settings.ThemePreference
 import com.sadad.app.feature.updates.updateRoute
 import com.sadad.app.ui.RecentsPrivacy
 import com.sadad.app.ui.SadadApp
+import com.sadad.app.ui.theme.LocalPaletteChoice
+import com.sadad.app.ui.theme.PaletteChoice
 import com.sadad.app.ui.theme.SadadTheme
 import com.sadad.app.ui.theme.ThemeCrossfade
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -83,10 +87,17 @@ class MainActivity : FragmentActivity() {
             }
       }
       val route = destination
-      val choice by remember { ThemePreference.get(applicationContext).theme }.collectAsState(null)
+      val saved by remember {
+        val preference = ThemePreference.get(applicationContext)
+        preference.theme.combine(preference.palette, ::Pair)
+      }
+          .collectAsState(null)
       val systemDark = isSystemInDarkTheme()
       var drawn by remember { mutableStateOf(false) }
-      ThemeCrossfade(choice?.isDark(systemDark) ?: systemDark, animate = drawn) { dark ->
+      val target =
+          (saved?.first?.isDark(systemDark) ?: systemDark) to
+              (saved?.second ?: PaletteChoice.DEFAULT)
+      ThemeCrossfade(target, animate = drawn) { (dark, palette) ->
         // The system bars follow the chosen theme, not the device's night mode.
         DisposableEffect(dark) {
           enableEdgeToEdge(
@@ -96,13 +107,15 @@ class MainActivity : FragmentActivity() {
           onDispose {}
         }
         // Hold the splash until the saved theme is read, so a saved dark theme never flashes light.
-        if (route == null || choice == null) Splash(dark)
+        if (route == null || saved == null) Splash(dark)
         else {
           SideEffect {
             ready = true
             drawn = true
           }
-          key(route, request) { SadadApp(startDestination = route, dark = dark) }
+          CompositionLocalProvider(LocalPaletteChoice provides palette) {
+            key(route, request) { SadadApp(startDestination = route, dark = dark) }
+          }
         }
       }
     }
