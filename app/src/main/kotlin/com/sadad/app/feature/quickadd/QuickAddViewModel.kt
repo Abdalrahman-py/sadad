@@ -15,6 +15,7 @@ import com.sadad.app.feature.contactpicker.ContactRow
 import com.sadad.app.feature.contactpicker.DeviceContact
 import com.sadad.app.feature.contactpicker.NumberStatus
 import com.sadad.app.feature.contactpicker.SadadPeople
+import com.sadad.app.ui.components.balanceWord
 import com.sadad.app.ui.components.formatAmount
 import com.sadad.app.ui.components.parseCents
 import com.sadad.ledger.Cents
@@ -775,14 +776,13 @@ class QuickAddViewModel(
     }
   }
 
-  /** «يصبح مسددًا» / «يصبح عليه ₪ 85» / «يصبح له ₪ 85». */
-  private fun after(context: Context, after: Cents): String =
-      when {
-        after == Cents.ZERO -> context.getString(R.string.quickadd_preview_settled)
-        after > Cents.ZERO -> context.getString(R.string.quickadd_preview_owes, formatAmount(after))
-        else ->
-            context.getString(R.string.quickadd_preview_credit, formatAmount(Cents(-after.value)))
-      }
+  /** «يصبح مسددًا» / «يصبح دين ₪ 85» / «يصبح رصيد ₪ +85». */
+  private fun after(context: Context, after: Cents): String {
+    val balance = balanceWord(after.value)
+    val amount = balance.amount ?: return context.getString(R.string.quickadd_preview_settled)
+    // Isolated, or the Arabic line moves ₪ and the sign around the digits.
+    return context.getString(R.string.quickadd_preview_after, balance.word, "\u2066$amount\u2069")
+  }
 
   /**
    * The commands one save will queue, built from the view the previews came from. The mode on

@@ -68,7 +68,6 @@ import com.sadad.app.ui.components.PersonRow as SharedPersonRow
 import com.sadad.app.ui.components.SadadButton
 import com.sadad.app.ui.components.SadadFieldHint
 import com.sadad.app.ui.components.SegmentedGap
-import com.sadad.app.ui.components.balanceSign
 import com.sadad.app.ui.components.sadadPageBackground
 
 /** Stable handles the people tests find the screen's parts by. */
@@ -376,7 +375,7 @@ private fun PeopleRowItem(
   SharedPersonRow(
       name = row.name,
       phone = row.phone,
-      balance = balanceSign(row.net.value),
+      balance = row.balance,
       index = index,
       count = count,
       supplier = row.supplier,

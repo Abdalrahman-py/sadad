@@ -18,8 +18,7 @@
     <!-- The line under the amount that states what the entry does to the balance. -->
     <string name="quickadd_preview_empty">اكتب المبلغ</string>
     <string name="quickadd_preview_settled">يصبح مسددًا</string>
-    <string name="quickadd_preview_owes">يصبح عليه ₪%1$s</string>
-    <string name="quickadd_preview_credit">يصبح له ₪%1$s</string>
+    <string name="quickadd_preview_after">يصبح %1$s %2$s</string>
     <string name="quickadd_preview_over">المبلغ أكبر من الرصيد المفتوح ₪%1$s</string>
     <!-- The board's two richer previews: a debt against a credit, and a large amount. -->
     <string name="quickadd_preview_deduct">يُخصم من رصيده ₪ %1$s · %2$s</string>
