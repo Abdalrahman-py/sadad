@@ -17,6 +17,7 @@
     <string name="contacts_no_movements_detail">ستظهر الديون والدفعات هنا عند تسجيلها.</string>
     <string name="contacts_missing">الشخص غير موجود</string>
     <string name="contacts_missing_detail">قد يكون قد حُذف من السجلات</string>
+    <string name="contacts_kind_debt">دين</string>
     <string name="contacts_kind_payment">دفعة</string>
     <string name="contacts_method_cash">نقدي</string>
     <string name="contacts_method_bank">بنكي</string>
