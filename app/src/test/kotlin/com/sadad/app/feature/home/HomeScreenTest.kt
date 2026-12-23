@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -26,6 +27,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import com.sadad.app.export.MovementKind
 import com.sadad.app.feature.auth.MainDispatcherRule
@@ -48,9 +50,9 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * What a shop does from Home: read today in the hero, open a Movement's person, open the whole day
- * in place and close it again, and on a quiet day go to yesterday. A new store starts its first
- * entry instead.
+ * What a shop does from Home: read what is unpaid and today's figures, open a Movement's person,
+ * open the whole day in place and close it again, and on a quiet day go to yesterday. A new store
+ * starts its first entry instead.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(application = UiTestApplication::class)
@@ -70,61 +72,57 @@ class HomeScreenTest {
           today = monday,
           debts = Cents(240_625),
           collected = Cents(78_000),
+          owedToStore = Cents(1_043_050),
+          storeOwes = Cents(12_000),
           movements = (1..7).map { movement(it) },
       )
 
   @Test
-  fun theHeroIsTheDateAndTheUnsignedNetWithNoTodayWord() {
+  fun theHeroSaysWhatPeopleOweAndWhatTheStoreOwes() {
     show(state)
 
+    compose.onNodeWithTag(HomeTags.OWED).assertTextEquals("لك عند الناس", "₪ 10,430.50")
+    compose.onNodeWithTag(HomeTags.OWES).assertTextEquals("عليك للناس", "₪ 120")
     compose.onNodeWithTag(HomeTags.DATE).assertTextEquals("الاثنين 14 ديسمبر")
-    compose.onNodeWithTag(HomeTags.NET).assertTextEquals("₪ 1,626.25")
-    val underHero = hasAnyAncestor(hasTestTag(HomeTags.HERO))
-    assertTrue(
-        "no «اليوم» inside the hero",
-        compose
-            .onAllNodes(underHero and hasText("اليوم", substring = true))
-            .fetchSemanticsNodes()
-            .isEmpty(),
-    )
   }
 
   @Test
-  fun aDayWithMorePaidThanOwedStillShowsNoSign() {
-    show(state.copy(debts = Cents(10_000), collected = Cents(25_000)))
-
-    compose.onNodeWithTag(HomeTags.NET).assertTextEquals("₪ 150")
-  }
-
-  @Test
-  fun theTwoTilesAreANumberEachAndSayWhatTheyAre() {
+  fun theTwoTilesAreATitleAndTodaysAmount() {
     show(state)
 
-    compose.onNodeWithContentDescription("ديون اليوم", substring = true).assertIsDisplayed()
-    compose.onNodeWithContentDescription("تحصيل اليوم", substring = true).assertIsDisplayed()
-    compose.onNodeWithText("₪ 2,406.25", useUnmergedTree = true).assertIsDisplayed()
-    compose.onNodeWithText("₪ 780", useUnmergedTree = true).assertIsDisplayed()
-    assertTrue(
-        "no visible words in the tiles",
-        compose
-            .onAllNodes(hasText("ديون اليوم") or hasText("تحصيل اليوم"), useUnmergedTree = true)
-            .fetchSemanticsNodes()
-            .isEmpty(),
-    )
+    compose.onNodeWithTag(HomeTags.DEBTS).assertTextEquals("ديون أعطيتها اليوم", "₪ 2,406.25")
+    compose.onNodeWithTag(HomeTags.COLLECTED).assertTextEquals("دفعات استلمتها اليوم", "₪ 780")
   }
 
   @Test
   @Config(qualifiers = "w411dp-h891dp-xhdpi")
   // Real font metrics: the legacy shadow does not measure glyph widths.
   @GraphicsMode(GraphicsMode.Mode.NATIVE)
-  fun aLongDayAmountStaysOnOneLineBesideItsCircle() {
-    show(state.copy(debts = Cents(1_240_625), collected = Cents(1_240_625)))
+  fun longAmountsStayWholeOnOneLine() = longAmountsFit(fontScale = 1f)
 
-    for (tag in listOf(HomeTags.DEBTS, HomeTags.COLLECTED)) {
+  @Test
+  @Config(qualifiers = "w320dp-h640dp-xhdpi")
+  @GraphicsMode(GraphicsMode.Mode.NATIVE)
+  fun longAmountsStayWholeOnANarrowPhoneAtTheLargestFont() = longAmountsFit(fontScale = 2f)
+
+  private fun longAmountsFit(fontScale: Float) {
+    val long = Cents(123_456_725)
+    compose.setContent {
+      val density = LocalDensity.current
+      CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale)) {
+        Rtl {
+          HomeContent(
+              state.copy(debts = long, collected = long, owedToStore = long, storeOwes = long)
+          )
+        }
+      }
+    }
+
+    for (tag in listOf(HomeTags.OWED, HomeTags.OWES, HomeTags.DEBTS, HomeTags.COLLECTED)) {
       val layouts = mutableListOf<TextLayoutResult>()
       compose
           .onNode(
-              hasAnyAncestor(hasTestTag(tag)) and hasText("₪ 12,406.25"),
+              hasAnyAncestor(hasTestTag(tag)) and hasText("₪ 1,234,567.25"),
               useUnmergedTree = true,
           )
           .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
@@ -185,7 +183,7 @@ class HomeScreenTest {
   fun aQuietDaySaysSoAndOffersYesterday() {
     show(state.copy(debts = Cents.ZERO, collected = Cents.ZERO, movements = emptyList()))
 
-    compose.onNodeWithTag(HomeTags.NET).assertTextEquals("₪ 0")
+    compose.onNodeWithTag(HomeTags.DEBTS).assertTextEquals("ديون أعطيتها اليوم", "₪ 0")
     compose.onNodeWithText("لا حركات اليوم").assertIsDisplayed()
     assertTrue("no title over nothing", absentText("آخر حركات اليوم"))
     compose.onNodeWithTag(HomeTags.YESTERDAY).assertTextEquals("عرض الأمس").performClick()

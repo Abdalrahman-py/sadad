@@ -41,6 +41,8 @@ class HomeA11yTest {
                   today = LocalDate.of(2026, 12, 14),
                   debts = Cents(240_625),
                   collected = Cents(78_000),
+                  owedToStore = Cents(1_043_050),
+                  storeOwes = Cents(12_000),
                   movements =
                       (1..7).map { n ->
                         HistoryMovement(

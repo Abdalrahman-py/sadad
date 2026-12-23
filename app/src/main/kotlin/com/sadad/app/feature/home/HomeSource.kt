@@ -4,11 +4,11 @@ import com.sadad.app.AppGraph
 import com.sadad.app.data.session.Account
 import com.sadad.app.data.session.StoreScope
 import com.sadad.app.data.sync.SyncStatus
+import com.sadad.app.export.MovementKind
 import com.sadad.app.feature.history.HistoryMovement
 import com.sadad.app.feature.history.Period
 import com.sadad.app.feature.history.bounds
 import com.sadad.app.feature.history.historyMovements
-import com.sadad.app.feature.history.monthTotals
 import com.sadad.ledger.Cents
 import java.time.LocalDate
 import java.time.ZoneId
@@ -19,10 +19,14 @@ import kotlinx.coroutines.flow.combine
 data class HomeRoomData(
     /** Every Movement of the day, newest first: the Statement's rows for the same day. */
     val movements: List<HistoryMovement>,
-    /** The day's customer Debts. */
+    /** Every Debt in [movements], supplier ones too. */
     val debts: Cents,
-    /** The day's Payments on customer Debts. */
+    /** Every Payment in [movements]. */
     val collected: Cents,
+    /** All unpaid money of any day: the positive nets of the stored person summaries. */
+    val owedToStore: Cents,
+    /** The negative nets: customers who overpaid, and supplier balances. */
+    val storeOwes: Cents,
     /** No person in the store's summary: a new store. */
     val empty: Boolean,
 )
@@ -64,13 +68,27 @@ fun AppGraph.homeSource(): HomeSource {
     override fun roomData(scope: StoreScope, today: LocalDate, zone: ZoneId): Flow<HomeRoomData> {
       // The Statement's own day read and rows, so Home and the Statement never disagree.
       val bounds = Period.Day(today).bounds(zone)
+      val summaries = scope.database.contactSummaryDao()
       return combine(
           scope.personLedger.period(bounds.from, bounds.to),
-          scope.database.contactSummaryDao().observeCount(),
-      ) { view, people ->
+          summaries.observeCount(),
+          summaries.owedTotal(),
+          summaries.owesTotal(),
+      ) { view, people, owed, owes ->
         val movements = historyMovements(view, bounds, newestFirst = true)
-        val totals = monthTotals(movements)
-        HomeRoomData(movements, totals.debts, totals.collected, empty = people == 0)
+        // Not monthTotals: the Statement's month counts customers only, the tiles every row below.
+        fun sum(kind: MovementKind) =
+            movements
+                .filter { it.kind == kind }
+                .fold(Cents.ZERO) { total, row -> total + row.amount }
+        HomeRoomData(
+            movements,
+            debts = sum(MovementKind.DEBT),
+            collected = sum(MovementKind.PAYMENT),
+            owedToStore = Cents(owed),
+            storeOwes = Cents(owes),
+            empty = people == 0,
+        )
       }
     }
   }
