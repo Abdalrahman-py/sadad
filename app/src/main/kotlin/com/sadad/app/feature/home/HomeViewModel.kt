@@ -30,12 +30,16 @@ import kotlinx.coroutines.flow.update
 data class HomeOffline(val queued: Int, val leaseEndsAt: Instant?)
 
 data class HomeUiState(
-    /** The phone's calendar day the figures and the list belong to. */
+    /** The phone's calendar day the tiles and the list belong to. */
     val today: LocalDate,
     /** Today's customer Debts. */
     val debts: Cents = Cents.ZERO,
     /** Today's Payments on customer Debts. */
     val collected: Cents = Cents.ZERO,
+    /** Everything people still owe the store, whatever the day. */
+    val owedToStore: Cents = Cents.ZERO,
+    /** Everything the store still owes people. */
+    val storeOwes: Cents = Cents.ZERO,
     /** Every Movement of today, newest first. */
     val movements: List<HistoryMovement> = emptyList(),
     /** True while «عرض الكل» has the whole day open in place. */
@@ -120,6 +124,8 @@ internal constructor(
                         today = day.today,
                         debts = data.debts,
                         collected = data.collected,
+                        owedToStore = data.owedToStore,
+                        storeOwes = data.storeOwes,
                         movements = data.movements,
                         empty = data.empty,
                     )

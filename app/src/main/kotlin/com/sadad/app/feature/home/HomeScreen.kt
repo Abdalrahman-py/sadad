@@ -63,14 +63,14 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
-import kotlin.math.abs
 
 /** The handles the screen tests and the a11y sweep hold on to. */
 object HomeTags {
   const val SCREEN = "screen:home"
   const val HERO = "home:hero"
   const val DATE = "home:date"
-  const val NET = "home:net"
+  const val OWED = "home:owed"
+  const val OWES = "home:owes"
   const val DEBTS = "home:debts"
   const val COLLECTED = "home:collected"
   const val SHOW_ALL = "home:show-all"
@@ -83,8 +83,8 @@ object HomeTags {
 }
 
 /**
- * Today, nothing else: the date and the day's net in a green card, the day's Debts and collected
- * money in two tiles, then the day's newest Movements, opened in place to the whole day. A new
+ * Everything still unpaid, both ways, in a green card; then today: the date, the day's Debts and
+ * Payments in two tiles, and the day's newest Movements, opened in place to the whole day. A new
  * store sees how to start instead, and a store that cannot reach the server is told how many
  * entries wait and until when it may keep recording.
  */
@@ -230,20 +230,20 @@ private fun Hero(state: HomeUiState) {
         contentColor = sadadBrand.onHero,
         modifier = Modifier.fillMaxWidth(),
     ) {
-      Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(
-            dayName(state.today),
-            style = MaterialTheme.typography.titleLarge,
-            modifier = Modifier.testTag(HomeTags.DATE),
-        )
-        // Not a Debt or a Payment, so no sign: how far apart the two tiles are.
-        MoneyText(
-            Cents(abs((state.debts - state.collected).value)),
-            style = MaterialTheme.typography.displaySmall,
-            modifier = Modifier.testTag(HomeTags.NET),
-        )
+      Column(
+          Modifier.padding(horizontal = 20.dp, vertical = 24.dp),
+          verticalArrangement = Arrangement.spacedBy(20.dp),
+      ) {
+        HeroFigure(R.string.home_owed_to_store, state.owedToStore, HomeTags.OWED)
+        HeroFigure(R.string.home_store_owes, state.storeOwes, HomeTags.OWES)
       }
     }
+    // Under the card, not on it: the date belongs to today's figures, not to the balances.
+    Text(
+        dayName(state.today),
+        style = MaterialTheme.typography.titleMedium,
+        modifier = Modifier.padding(top = 4.dp).testTag(HomeTags.DATE),
+    )
     Row(
         Modifier.fillMaxWidth().height(IntrinsicSize.Min),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -264,27 +264,32 @@ private fun Hero(state: HomeUiState) {
   }
 }
 
-/** A customer's circle and the day's figure; [label] is spoken, never drawn. */
+/** A balance, not a Movement: its title and the amount, no sign, spoken together. */
 @Composable
-private fun DayTile(kind: MovementKind, amount: Cents, label: String, modifier: Modifier) {
+private fun HeroFigure(title: Int, amount: Cents, tag: String) {
+  Column(Modifier.fillMaxWidth().testTag(tag).semantics(mergeDescendants = true) {}) {
+    Text(stringResource(title), style = MaterialTheme.typography.titleMedium)
+    MoneyText(amount, style = MaterialTheme.typography.displaySmall, oneLine = true)
+  }
+}
+
+/** The Movement's circle, the tile's title, and the day's figure on a line of its own. */
+@Composable
+private fun DayTile(kind: MovementKind, amount: Cents, title: String, modifier: Modifier) {
   Surface(
       shape = RoundedCornerShape(24.dp),
       color = MaterialTheme.colorScheme.surfaceContainerLow,
-      modifier =
-          modifier.fillMaxHeight().semantics(mergeDescendants = true) {
-            contentDescription = label
-          },
+      modifier = modifier.fillMaxHeight().semantics(mergeDescendants = true) {},
   ) {
-    Row(
+    Column(
         Modifier.padding(horizontal = 12.dp, vertical = 16.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
       MovementCircle(kind)
-      // One line beside the circle: ₪ never wraps above the number.
+      Text(title, style = MaterialTheme.typography.titleSmall)
       MoneyText(
           amount,
-          style = MaterialTheme.typography.titleMedium,
+          style = MaterialTheme.typography.titleLarge,
           color =
               toneColor(if (kind == MovementKind.DEBT) BalanceTone.OWES else BalanceTone.CREDIT),
           oneLine = true,

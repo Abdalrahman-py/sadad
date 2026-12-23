@@ -37,8 +37,8 @@ const val FOLLOW_UP_ROWS: Int = 5
 
 /**
  * The whole-view derivation itself, the independent reference the Room-query tests (tickets 162,
- * 160) and the person summary test compare against. Home left these figures in ticket 241; the
- *      summary queries stay, so the reference stays with them.
+ * 160) and the person summary test compare against. Home draws the two owed totals; its other
+ *      figures left in ticket 241, the summary queries stayed.
  */
 fun homeUiState(
     view: LedgerView,
