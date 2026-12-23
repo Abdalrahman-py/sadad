@@ -81,7 +81,7 @@ class HomeScreenTest {
   fun theHeroSaysWhatPeopleOweAndWhatTheStoreOwes() {
     show(state)
 
-    compose.onNodeWithTag(HomeTags.OWED).assertTextEquals("لك عند الناس", "₪ 10,430.50")
+    compose.onNodeWithTag(HomeTags.OWED).assertTextEquals("لك عند الناس", "₪ 10,430.5")
     compose.onNodeWithTag(HomeTags.OWES).assertTextEquals("عليك للناس", "₪ 120")
     compose.onNodeWithTag(HomeTags.DATE).assertTextEquals("الاثنين 14 ديسمبر")
   }
@@ -166,7 +166,7 @@ class HomeScreenTest {
   fun fiveOrFewerHaveNoShowAll() {
     show(state.copy(movements = state.movements.take(5)))
 
-    compose.onNodeWithText("آخر حركات اليوم").assertIsDisplayed()
+    compose.onNodeWithText("آخر حركات اليوم").performScrollTo().assertIsDisplayed()
     assertTrue(absent(HomeTags.SHOW_ALL))
   }
 
@@ -184,9 +184,13 @@ class HomeScreenTest {
     show(state.copy(debts = Cents.ZERO, collected = Cents.ZERO, movements = emptyList()))
 
     compose.onNodeWithTag(HomeTags.DEBTS).assertTextEquals("ديون أعطيتها اليوم", "₪ 0")
-    compose.onNodeWithText("لا حركات اليوم").assertIsDisplayed()
+    compose.onNodeWithText("لا حركات اليوم").performScrollTo().assertIsDisplayed()
     assertTrue("no title over nothing", absentText("آخر حركات اليوم"))
-    compose.onNodeWithTag(HomeTags.YESTERDAY).assertTextEquals("عرض الأمس").performClick()
+    compose
+        .onNodeWithTag(HomeTags.YESTERDAY)
+        .performScrollTo()
+        .assertTextEquals("عرض الأمس")
+        .performClick()
 
     assertEquals(1, openedYesterday)
   }

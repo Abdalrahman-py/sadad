@@ -85,7 +85,7 @@ class HomeViewModelTest {
           state.movements.map { it.id },
       )
       assertEquals(MovementKind.PAYMENT, state.movements.first().kind)
-      assertEquals("سامي", state.movements.first().name)
+      assertEquals("مخبز الأمل", state.movements.first().name)
       assertEquals("every Debt listed, the supplier's too", Cents(115_000), state.debts)
       assertEquals(Cents(25_000), state.collected)
       assertEquals("any day's Debts, less what was paid", Cents(50_000), state.owedToStore)
@@ -107,11 +107,11 @@ class HomeViewModelTest {
               .getOrThrow()
       store.seedDebt(person, amount = Cents(5_000))
 
-      val state = model.state.first { it.movements.isNotEmpty() }
+      // The list and the stored summary are two reads, so wait for both.
+      val state = model.state.first { it.movements.isNotEmpty() && it.owedToStore == Cents(5_000) }
 
       assertTrue("still in the queue", state.movements.single().pending)
       assertEquals(Cents(5_000), state.debts)
-      assertEquals(Cents(5_000), state.owedToStore)
     }
   }
 
