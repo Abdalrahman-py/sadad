@@ -820,6 +820,12 @@ class ContactDetailViewModelTest {
       assertFalse(row.canDelete)
       assertEquals(context.getString(R.string.contacts_delete_debt_paid), row.blockedReason)
       assertTrue(rows.first { it.id == paid.entityId }.canDelete)
+
+      // The reason is said when the delete is tried, and no confirm opens.
+      model.askDeleteMovement(row.id)
+      val refused = model.state.first { it.error != null }
+      assertEquals(context.getString(R.string.contacts_delete_debt_paid), refused.error)
+      assertEquals(null, refused.deleting)
     }
   }
 

@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -95,7 +96,9 @@ import com.sadad.app.ui.components.balanceSign
 import com.sadad.app.ui.components.formatAmount
 import com.sadad.app.ui.components.formatCents
 import com.sadad.app.ui.components.formatShekels
+import com.sadad.app.ui.components.formatSignedAmount
 import com.sadad.app.ui.components.formatTime
+import com.sadad.app.ui.components.spokenAmount
 import com.sadad.app.ui.components.toneColor
 import com.sadad.app.ui.theme.SETTLED_ALPHA
 import com.sadad.ledger.Cents
@@ -263,7 +266,9 @@ internal fun ContactDetailScreen(
                   onWhatsApp = onWhatsApp,
               )
             }
-            item(key = "timeline-head") { TimelineHead() }
+            // The newest month shares the heading's line.
+            val newest = state.timeline.firstOrNull() as? ContactTimelineRow.Month
+            item(key = "timeline-head") { TimelineHead(newest?.month) }
             if (state.timeline.isEmpty()) {
               item(key = "empty") {
                 if (state.settledCount == 0) {
@@ -282,7 +287,10 @@ internal fun ContactDetailScreen(
                 }
               }
             }
-            timelineItems(state.timeline, keyPrefix = "") { movement, after, index, count ->
+            timelineItems(
+                state.timeline.drop(if (newest == null) 0 else 1),
+                keyPrefix = "",
+            ) { movement, after, index, count ->
               CompositionLocalProvider(LocalViewConfiguration provides movementPressConfiguration) {
                 ContactMovementRow(
                     movement,
@@ -390,8 +398,8 @@ internal fun ContactDetailScreen(
             stringResource(
                 R.string.contacts_delete_entry_message,
                 formatCents(movement.amount),
-                balanceSign(net).spoken,
-                balanceSign(state.netAfterDeleting(movement)).spoken,
+                ContactBalance(net).sentence,
+                ContactBalance(state.netAfterDeleting(movement)).sentence,
             ),
         confirmText = stringResource(R.string.contacts_delete),
         dismissText = stringResource(R.string.contacts_cancel),
@@ -501,10 +509,7 @@ private fun CodeDialog(current: String, onPick: (String) -> Unit, onDismiss: () 
                 Modifier.fillMaxWidth()
                     .heightIn(min = 48.dp)
                     .clip(MaterialTheme.shapes.small)
-                    .selectable(
-                        selected = code == current,
-                        role = Role.RadioButton,
-                    ) {
+                    .selectable(selected = code == current, role = Role.RadioButton) {
                       onPick(code)
                     },
                 verticalAlignment = Alignment.CenterVertically,
@@ -531,21 +536,28 @@ private fun ReachButtons(hasPhone: Boolean, onCall: () -> Unit, onWhatsApp: () -
       horizontalArrangement = Arrangement.spacedBy(8.dp),
   ) {
     if (hasPhone) {
-      SadadButton(
-          text = stringResource(R.string.contacts_call),
-          onClick = onCall,
-          modifier = Modifier.weight(1f),
-          style = SadadButtonStyle.SOFT,
-          leading = painterResource(R.drawable.ic_phone),
-      )
+      ReachButton(R.string.contacts_call, R.drawable.ic_phone, onCall, Modifier.weight(1f))
     }
-    SadadButton(
-        text = stringResource(R.string.contacts_whatsapp),
-        onClick = onWhatsApp,
-        modifier = Modifier.weight(1f),
-        style = SadadButtonStyle.SOFT,
-        leading = painterResource(R.drawable.ic_whatsapp),
-    )
+    ReachButton(R.string.contacts_whatsapp, R.drawable.ic_whatsapp, onWhatsApp, Modifier.weight(1f))
+  }
+}
+
+/** A quiet fill with full-strength text: readable without competing with «دين جديد». */
+@Composable
+private fun ReachButton(label: Int, icon: Int, onClick: () -> Unit, modifier: Modifier) {
+  val scheme = MaterialTheme.colorScheme
+  FilledTonalButton(
+      onClick = onClick,
+      modifier = modifier.defaultMinSize(minHeight = 52.dp),
+      colors =
+          ButtonDefaults.filledTonalButtonColors(
+              containerColor = scheme.surfaceContainerHighest,
+              contentColor = scheme.onSurface,
+          ),
+  ) {
+    Icon(painterResource(icon), contentDescription = null, modifier = Modifier.size(20.dp))
+    Spacer(Modifier.width(8.dp))
+    Text(stringResource(label), style = MaterialTheme.typography.labelLarge)
   }
 }
 
@@ -605,32 +617,70 @@ private fun Identity(state: ContactDetailState, supplier: Boolean) {
   }
 }
 
-/** The shared hero box: the signed balance amount, and why a supplier's balance is theirs. */
+/**
+ * A balance in the Contact page's words: owed to the store is «دين» with no sign, held for them
+ * «رصيد» with «+», zero «مسدد».
+ */
+private class ContactBalance(net: Long) {
+  val word =
+      when {
+        net > 0 -> "دين"
+        net < 0 -> "رصيد"
+        else -> "مسدد"
+      }
+  val tone = balanceSign(net).tone
+  /** Null when settled. */
+  val amount =
+      when {
+        net > 0 -> formatShekels(Cents(net))
+        net < 0 -> formatSignedAmount(Cents(-net))
+        else -> null
+      }
+  val spoken = (if (net < 0) "+" else "") + "${spokenAmount(Cents(net))} شيكل"
+  /** The word and its amount, as the delete dialog says it. */
+  val sentence = if (amount == null) word else "$word $spoken"
+}
+
+/** The shared hero box, neutral with a coloured figure, and why a supplier's balance is theirs. */
 @Composable
 private fun Hero(net: Long, supplier: Boolean) {
-  val balance = balanceSign(net)
+  val balance = ContactBalance(net)
   HeroBox(
-      label =
-          if (balance.amount == null) balance.word
-          else stringResource(R.string.contacts_balance_label),
+      label = balance.word,
       figure = balance.amount ?: formatShekels(Cents.ZERO),
       line = if (supplier && net < 0) stringResource(R.string.contacts_supplier_explain) else null,
+      figureColor = toneColor(balance.tone),
   )
 }
 
 @Composable
-private fun TimelineHead() {
-  Text(
-      stringResource(R.string.contacts_movements_title),
-      style = MaterialTheme.typography.titleMedium,
-      modifier = Modifier.padding(vertical = 4.dp).semantics { heading() },
-  )
+private fun TimelineHead(month: YearMonth?) {
+  Row(
+      Modifier.fillMaxWidth().padding(vertical = 8.dp),
+      horizontalArrangement = Arrangement.spacedBy(8.dp),
+  ) {
+    Text(
+        stringResource(R.string.contacts_movements_title),
+        style = MaterialTheme.typography.titleMedium,
+        modifier = Modifier.weight(1f).alignByBaseline().semantics { heading() },
+    )
+    if (month != null) {
+      Text(
+          monthTitle(month),
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+          style = MaterialTheme.typography.titleSmall,
+          modifier = Modifier.padding(end = 16.dp).alignByBaseline().semantics { heading() },
+      )
+    }
+  }
 }
+
+private fun monthTitle(month: YearMonth) = "${MONTHS[month.monthValue - 1]} ${month.year}"
 
 @Composable
 private fun MonthHeader(month: YearMonth) {
   Text(
-      "${MONTHS[month.monthValue - 1]} ${month.year}",
+      monthTitle(month),
       color = MaterialTheme.colorScheme.onSurfaceVariant,
       style = MaterialTheme.typography.titleSmall,
       modifier =
@@ -731,8 +781,8 @@ private fun segmentPositions(rows: List<ContactTimelineRow>): Map<String, Pair<I
 
 /**
  * One entry as row [index] of [count] in its month: the shared Movement row with the note (or the
- * payment method) as its title, the time alone, the amount, and the balance it left behind. A
- * two-second hold offers the delete.
+ * type word) as its title, the time, the amount, and the balance it left behind. A two-second hold
+ * offers the delete; a refused one says why when tried.
  */
 @Composable
 private fun ContactMovementRow(
@@ -750,8 +800,16 @@ private fun ContactMovementRow(
           else R.string.contacts_delete_payment_action
       )
   val scheme = MaterialTheme.colorScheme
-  val afterWord = balanceSign(afterNet)
-  val title = movement.note.ifBlank { movement.method?.let { methodLabel(it) }.orEmpty() }
+  val after = ContactBalance(afterNet)
+  val title =
+      movement.note.ifBlank {
+        stringResource(
+            if (movement.kind == MovementKind.DEBT) R.string.quickadd_note_none
+            else R.string.contacts_kind_payment
+        )
+      }
+  val method = movement.method?.takeIf { movement.note.isBlank() }?.let { methodLabel(it) }
+  val offersDelete = movement.canDelete || movement.blockedReason != null
   MovementRow(
       name = title,
       modifier = modifier,
@@ -763,6 +821,7 @@ private fun ContactMovementRow(
       pending = movement.pending,
       supportingExtra = {
         Column {
+          method?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
           movement.settled?.let { settled ->
             Text(
                 stringResource(
@@ -797,7 +856,7 @@ private fun ContactMovementRow(
                     stringResource(R.string.contacts_delete_entry_pending),
                     style = MaterialTheme.typography.bodySmall,
                 )
-            movement.canDelete && showDelete ->
+            offersDelete && showDelete ->
                 TextButton(
                     onClick = {
                       showDelete = false
@@ -807,8 +866,6 @@ private fun ContactMovementRow(
                 ) {
                   Text(deleteLabel)
                 }
-            movement.blockedReason != null ->
-                Text(movement.blockedReason, style = MaterialTheme.typography.bodySmall)
           }
         }
       },
@@ -816,18 +873,32 @@ private fun ContactMovementRow(
           if (movement.pending) null
           else {
             {
-              // Left to right, or the Arabic page reorders ₪, the sign and the digits.
-              MoneyText(
-                  afterWord.amount ?: afterWord.word,
-                  color = toneColor(afterWord.tone),
-                  style = MaterialTheme.typography.bodySmall,
-                  modifier = Modifier.semantics { contentDescription = afterWord.spoken },
-              )
+              // The word first, so on the Arabic page it sits to the right of its figure.
+              Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    after.word,
+                    color = scheme.onSurface,
+                    style = MaterialTheme.typography.titleSmall,
+                    modifier = Modifier.alignByBaseline(),
+                )
+                after.amount?.let { figure ->
+                  // Left to right, or the Arabic page reorders ₪, the sign and the digits.
+                  MoneyText(
+                      figure,
+                      color = toneColor(after.tone),
+                      style = MaterialTheme.typography.titleSmall,
+                      modifier =
+                          Modifier.alignByBaseline().semantics {
+                            contentDescription = after.spoken
+                          },
+                  )
+                }
+              }
             }
           },
-      onClick = if (movement.canDelete) ({ showDelete = false }) else null,
-      onLongClick = if (movement.canDelete) ({ showDelete = true }) else null,
-      onLongClickLabel = deleteLabel.takeIf { movement.canDelete },
+      onClick = if (offersDelete) ({ showDelete = false }) else null,
+      onLongClick = if (offersDelete) ({ showDelete = true }) else null,
+      onLongClickLabel = deleteLabel.takeIf { offersDelete },
   )
 }
 

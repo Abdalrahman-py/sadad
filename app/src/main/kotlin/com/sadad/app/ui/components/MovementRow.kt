@@ -28,7 +28,7 @@ import com.sadad.ledger.Cents
  * tinted circle (Debt red, Payment teal), the name at title size, the time alone and the amount in
  * its tone's colour. A Debt is red with «−» and a Payment teal with «+», whatever the contact kind.
  *
- * The type word is never drawn: the circle tells a screen reader «دين» / «دفعة» and the sign.
+ * The circle tells a screen reader «دين» / «دفعة» and the sign; [name] is the caller's title.
  * [supportingExtra] adds lines under the time (a Contact's balance-after, settled note or delete
  * action); [trailingBelow] sits under the amount when the row is not pending.
  */

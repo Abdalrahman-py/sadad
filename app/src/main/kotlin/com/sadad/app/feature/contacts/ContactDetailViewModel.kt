@@ -73,7 +73,7 @@ data class ContactMovement(
     val left: Cents? = null,
     /** Whether «حذف» may run on this row. */
     val canDelete: Boolean = false,
-    /** Why it may not, when [canDelete] is false for a reason worth naming. */
+    /** Why it may not, said when the delete is tried; null where no delete is offered at all. */
     val blockedReason: String? = null,
     val deletePending: Boolean = false,
     /** Nothing left on it (ticket 428): a paid Debt, or a Payment whose Debts and Credit are. */
@@ -325,13 +325,12 @@ class ContactDetailViewModel(
   fun clearError() = dialogs.update { it.copy(error = null) }
 
   fun askDeleteMovement(movementId: String) = dialogs.update {
-    if (
-        it.submittingDelete == null &&
-            it.undoMovement == null &&
-            mutable.value.movements.any { row -> row.id == movementId && row.canDelete }
-    ) {
-      it.copy(deleting = movementId)
-    } else it
+    val row = mutable.value.movements.firstOrNull { row -> row.id == movementId }
+    when {
+      it.submittingDelete != null || it.undoMovement != null || row == null -> it
+      row.canDelete -> it.copy(deleting = movementId)
+      else -> it.copy(error = row.blockedReason ?: it.error)
+    }
   }
 
   fun dismissDeleteMovement() = dialogs.update { it.copy(deleting = null) }
@@ -512,6 +511,7 @@ class ContactDetailViewModel(
     val credit = payment.credit
     // An offset, or a correction, out of the credit means the delete belongs to a later step.
     val spent = credit != null && credit.remaining < credit.amount
+    val mayDelete = allowedPayments && (credit == null || allowedRecords) && !payment.pending
     return ContactMovement(
         id = payment.id,
         kind = MovementKind.PAYMENT,
@@ -525,10 +525,10 @@ class ContactDetailViewModel(
         creditDebtId = credit?.id,
         settled = payment.settled.takeIf { credit != null },
         credit = credit?.amount,
-        canDelete =
-            allowedPayments && (credit == null || allowedRecords) && !payment.pending && !spent,
+        canDelete = mayDelete && !spent,
         blockedReason =
-            if (spent) appContext.getString(R.string.contacts_delete_credit_used) else null,
+            if (mayDelete && spent) appContext.getString(R.string.contacts_delete_credit_used)
+            else null,
         isSettled =
             payment.parts.all { debts.getValue(it.debtId).remaining == Cents.ZERO } &&
                 (credit == null || credit.remaining == Cents.ZERO),
@@ -589,7 +589,8 @@ class ContactDetailViewModel(
                   offsetted = debt.offsetted.takeIf { it > Cents.ZERO },
                   left = debt.remaining.takeIf { it > Cents.ZERO && it < debt.amount },
                   canDelete = allowedRecords && !pending && blocked == null,
-                  blockedReason = blocked?.let(appContext::getString),
+                  blockedReason =
+                      blocked?.takeIf { allowedRecords && !pending }?.let(appContext::getString),
                   isSettled = debt.remaining == Cents.ZERO,
               )
             } +
@@ -603,7 +604,9 @@ class ContactDetailViewModel(
                   movement.id == dialogs.submittingDelete ||
                       movement.parts.any { it in pendingMovementDeletes } ||
                       movement.creditDebtId in pendingMovementDeletes
-              if (deleting) movement.copy(canDelete = false, deletePending = true) else movement
+              if (deleting)
+                  movement.copy(canDelete = false, blockedReason = null, deletePending = true)
+              else movement
             }
             .sortedWith(compareByDescending<ContactMovement> { it.createdAt }.thenBy { it.id })
     val after = balancesAfter(ordered)

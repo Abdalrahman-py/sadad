@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="contacts_balance">الدين الحالي  %1$s</string>
-    <string name="contacts_balance_label">الرصيد</string>
     <string name="contacts_note">ملاحظات: %1$s</string>
     <string name="contacts_record_debt">دين جديد</string>
     <string name="contacts_record_payment">استلام دفعة</string>
@@ -55,7 +54,7 @@
     <string name="contacts_row_offset">خُصم من الرصيد %1$s</string>
     <string name="contacts_delete_debt_title">حذف الدين؟</string>
     <string name="contacts_delete_payment_title">حذف الدفعة؟</string>
-    <string name="contacts_delete_entry_message">مبلغ الحركة: %1$s\nالرصيد الحالي: %2$s\nالرصيد المتوقع بعد الحذف: %3$s</string>
+    <string name="contacts_delete_entry_message">مبلغ الحركة: %1$s\nقبل الحذف: %2$s\nبعد الحذف: %3$s</string>
     <string name="contacts_delete_debt_action">حذف الدين</string>
     <string name="contacts_delete_payment_action">حذف الدفعة</string>
     <string name="contacts_deleted_debt">حُذف الدين.</string>
