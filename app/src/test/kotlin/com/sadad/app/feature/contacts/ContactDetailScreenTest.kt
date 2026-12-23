@@ -288,9 +288,7 @@ class ContactDetailScreenTest {
           compose.onNodeWithText(amount).performTouchInput { longClick(durationMillis = 2_100) }
           compose.onNodeWithText("حذف الدين").performClick()
           compose.waitUntil(5_000) { model.state.value.deleting?.id == mistake.entityId }
-          compose
-              .onNodeWithText("الرصيد المتوقع بعد الحذف: −70 شيكل", substring = true)
-              .assertIsDisplayed()
+          compose.onNodeWithText("بعد الحذف: دين 70 شيكل", substring = true).assertIsDisplayed()
         }
   }
 

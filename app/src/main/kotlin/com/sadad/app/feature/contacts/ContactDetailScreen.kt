@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -381,8 +382,8 @@ internal fun ContactDetailScreen(
             stringResource(
                 R.string.contacts_delete_entry_message,
                 formatCents(movement.amount),
-                balanceSign(net).spoken,
-                balanceSign(state.netAfterDeleting(movement)).spoken,
+                ContactBalance(net).sentence,
+                ContactBalance(state.netAfterDeleting(movement)).sentence,
             ),
         confirmText = stringResource(R.string.contacts_delete),
         dismissText = stringResource(R.string.contacts_cancel),
@@ -468,19 +469,28 @@ private fun ReachButtons(hasPhone: Boolean, onCall: () -> Unit, onWhatsApp: () -
       horizontalArrangement = Arrangement.spacedBy(8.dp),
   ) {
     if (hasPhone) {
-      SadadButton(
-          text = stringResource(R.string.contacts_call),
-          onClick = onCall,
-          modifier = Modifier.weight(1f),
-          leading = painterResource(R.drawable.ic_phone),
-      )
+      ReachButton(R.string.contacts_call, R.drawable.ic_phone, onCall, Modifier.weight(1f))
     }
-    SadadButton(
-        text = stringResource(R.string.contacts_whatsapp),
-        onClick = onWhatsApp,
-        modifier = Modifier.weight(1f),
-        leading = painterResource(R.drawable.ic_whatsapp),
-    )
+    ReachButton(R.string.contacts_whatsapp, R.drawable.ic_whatsapp, onWhatsApp, Modifier.weight(1f))
+  }
+}
+
+/** A quiet fill with full-strength text: readable without competing with «دين جديد». */
+@Composable
+private fun ReachButton(label: Int, icon: Int, onClick: () -> Unit, modifier: Modifier) {
+  val scheme = MaterialTheme.colorScheme
+  FilledTonalButton(
+      onClick = onClick,
+      modifier = modifier.defaultMinSize(minHeight = 52.dp),
+      colors =
+          ButtonDefaults.filledTonalButtonColors(
+              containerColor = scheme.surfaceContainerHighest,
+              contentColor = scheme.onSurface,
+          ),
+  ) {
+    Icon(painterResource(icon), contentDescription = null, modifier = Modifier.size(20.dp))
+    Spacer(Modifier.width(8.dp))
+    Text(stringResource(label), style = MaterialTheme.typography.labelLarge)
   }
 }
 
@@ -560,6 +570,8 @@ private class ContactBalance(net: Long) {
         else -> null
       }
   val spoken = (if (net < 0) "+" else "") + "${spokenAmount(Cents(net))} شيكل"
+  /** The word and its amount, as the delete dialog says it. */
+  val sentence = if (amount == null) word else "$word $spoken"
 }
 
 /** The shared hero box, neutral with a coloured figure, and why a supplier's balance is theirs. */
