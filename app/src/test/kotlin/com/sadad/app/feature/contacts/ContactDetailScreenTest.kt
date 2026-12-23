@@ -89,8 +89,8 @@ class ContactDetailScreenTest {
       val model = model(fixture, person.entityId)
       compose.setContent { SadadTheme { ContactDetailScreen(model, {}, {}, {}, {}) } }
       compose.waitUntil(10_000) { model.state.value.movements.size == 1 }
-      compose.onNodeWithTag(HERO_LABEL_TAG).assertTextEquals("الرصيد")
-      compose.onNodeWithTag(HERO_FIGURE_TAG).assertTextEquals("₪ −70")
+      compose.onNodeWithTag(HERO_LABEL_TAG).assertTextEquals("دين")
+      compose.onNodeWithTag(HERO_FIGURE_TAG).assertTextEquals("₪ 70")
     }
   }
 
@@ -206,7 +206,7 @@ class ContactDetailScreenTest {
       compose.onNodeWithTag(ContactsTag.MOVEMENTS).performScrollToNode(hasText("باقي 80 من 120"))
       compose.onNodeWithText("باقي 80 من 120").assertIsDisplayed()
       // The Payment's row and the Debt's both keep the balance they left behind.
-      compose.onNodeWithContentDescription("−120 شيكل").assertExists()
+      compose.onNodeWithContentDescription("120 شيكل").assertExists()
     }
   }
 
@@ -226,7 +226,7 @@ class ContactDetailScreenTest {
         }
       }
       compose.waitUntil(10_000) { model.state.value.movements.size == 1 }
-      val after = hasContentDescription("−1,100 شيكل")
+      val after = hasContentDescription("1,100 شيكل")
       compose.onNodeWithTag(ContactsTag.MOVEMENTS).performScrollToNode(after)
       val layouts = mutableListOf<TextLayoutResult>()
       compose.onNode(after, useUnmergedTree = true).performSemanticsAction(
@@ -235,7 +235,7 @@ class ContactDetailScreenTest {
         it(layouts)
       }
       val layout = layouts.single()
-      assertEquals("₪ −1,100", layout.layoutInput.text.text)
+      assertEquals("₪ 1,100", layout.layoutInput.text.text)
       // What MoneyText sets; Robolectric lays the unfixed text out in order too, so no glyph check.
       assertEquals(LayoutDirection.Rtl, layout.layoutInput.layoutDirection)
       assertEquals(TextDirection.Ltr, layout.layoutInput.style.textDirection)
@@ -533,9 +533,15 @@ class ContactDetailScreenTest {
           .performScrollToNode(hasContentDescription("دفعة +"))
       compose.onNodeWithContentDescription("دفعة +").assertIsDisplayed()
       assertRowHasNoDot("دفعة +")
-      // Without a note the type word is the row's title, and the balance after it is labelled.
-      for (word in listOf("دين", "دفعة")) {
-        timelineRow(word).assertIsDisplayed().assertTextContains("الرصيد")
+      // Without a note the type word is the row's title; the balance after it says «دين».
+      for ((circle, title) in listOf("دين −" to "دين", "دفعة +" to "دفعة")) {
+        compose
+            .onNodeWithTag(ContactsTag.MOVEMENTS)
+            .performScrollToNode(hasContentDescription(circle))
+        compose
+            .onNodeWithContentDescription(circle)
+            .assertTextContains(title)
+            .assertTextContains("دين")
       }
     }
   }
@@ -556,6 +562,9 @@ class ContactDetailScreenTest {
               }
       compose.setContent { SadadTheme { ContactDetailScreen(model, {}, {}, {}, {}) } }
       compose.waitUntil(10_000) { model.state.value.movements.size == 2 }
+      // What the store holds for them is «رصيد», and keeps its «+».
+      compose.onNodeWithTag(HERO_LABEL_TAG).assertTextEquals("رصيد")
+      compose.onNodeWithTag(HERO_FIGURE_TAG).assertTextEquals("₪ +10")
       // A supplier's Debt is − and a payment to them is +, as for a customer, under the plain type
       // word.
       compose
@@ -663,6 +672,7 @@ class ContactDetailScreenTest {
       val model = model(fixture, person.entityId)
       compose.setContent { SadadTheme { ContactDetailScreen(model, {}, {}, {}, {}) } }
       compose.waitUntil(10_000) { model.state.value.settledCount == 2 }
+      compose.onNodeWithTag(HERO_LABEL_TAG).assertTextEquals("مسدد")
       compose
           .onNodeWithTag(ContactsTag.MOVEMENTS)
           .performScrollToNode(hasTestTag(ContactsTag.SETTLED))

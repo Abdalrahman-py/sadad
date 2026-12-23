@@ -90,7 +90,9 @@ import com.sadad.app.ui.components.balanceSign
 import com.sadad.app.ui.components.formatAmount
 import com.sadad.app.ui.components.formatCents
 import com.sadad.app.ui.components.formatShekels
+import com.sadad.app.ui.components.formatSignedAmount
 import com.sadad.app.ui.components.formatTime
+import com.sadad.app.ui.components.spokenAmount
 import com.sadad.app.ui.components.toneColor
 import com.sadad.app.ui.theme.SETTLED_ALPHA
 import com.sadad.ledger.Cents
@@ -563,14 +565,12 @@ private class ContactBalance(net: Long) {
 /** The shared hero box, neutral with a coloured figure, and why a supplier's balance is theirs. */
 @Composable
 private fun Hero(net: Long, supplier: Boolean) {
-  val balance = balanceSign(net)
+  val balance = ContactBalance(net)
   HeroBox(
-      label =
-          if (balance.amount == null) balance.word
-          else stringResource(R.string.contacts_balance_label),
+      label = balance.word,
       figure = balance.amount ?: formatShekels(Cents.ZERO),
       line = if (supplier && net < 0) stringResource(R.string.contacts_supplier_explain) else null,
-      tone = balance.tone,
+      figureColor = toneColor(balance.tone),
   )
 }
 
@@ -721,7 +721,7 @@ private fun ContactMovementRow(
           else R.string.contacts_delete_payment_action
       )
   val scheme = MaterialTheme.colorScheme
-  val afterWord = balanceSign(afterNet)
+  val after = ContactBalance(afterNet)
   val title =
       movement.note.ifBlank {
         stringResource(
@@ -794,19 +794,26 @@ private fun ContactMovementRow(
           if (movement.pending) null
           else {
             {
+              // The word first, so on the Arabic page it sits to the right of its figure.
               Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
-                    stringResource(R.string.contacts_balance_label),
-                    color = scheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodySmall,
+                    after.word,
+                    color = scheme.onSurface,
+                    style = MaterialTheme.typography.titleSmall,
+                    modifier = Modifier.alignByBaseline(),
                 )
-                // Left to right, or the Arabic page reorders ₪, the sign and the digits.
-                MoneyText(
-                    afterWord.amount ?: afterWord.word,
-                    color = toneColor(afterWord.tone),
-                    style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.semantics { contentDescription = afterWord.spoken },
-                )
+                after.amount?.let { figure ->
+                  // Left to right, or the Arabic page reorders ₪, the sign and the digits.
+                  MoneyText(
+                      figure,
+                      color = toneColor(after.tone),
+                      style = MaterialTheme.typography.titleSmall,
+                      modifier =
+                          Modifier.alignByBaseline().semantics {
+                            contentDescription = after.spoken
+                          },
+                  )
+                }
               }
             }
           },

@@ -262,7 +262,7 @@ open class ScreenshotTest {
     shot("31-contact-scrolled", dark)
   }
 
-  /** What the store owes: the blue «+» balance card. Red is 30-contact, neutral is 76. */
+  /** What the store owes: the blue «+» balance. Red is 30-contact, «مسدد» is 76. */
   @Test
   fun contactPageHeld() = both { dark ->
     val people = seeded()
