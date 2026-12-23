@@ -18,6 +18,7 @@ import com.sadad.ledger.Cents
 import com.sadad.ledger.CommandType
 import com.sadad.ledger.Commands
 import com.sadad.ledger.ContactKind
+import com.sadad.ledger.ContactUpdate
 import com.sadad.ledger.DebtCorrect
 import com.sadad.ledger.Direction
 import com.sadad.ledger.LedgerView
@@ -219,6 +220,91 @@ class ContactDetailViewModelTest {
   }
 
   @Test
+  fun changingTheCodeFromTheMenuQueuesOneContactEditThatKeepsEverythingElse() = runTest {
+    TestGraph.signedIn().use { fixture ->
+      val person =
+          contact(
+              "مخبز الأمل",
+              contactId(1),
+              phone = "0599123456",
+              kind = ContactKind.SUPPLIER,
+              note = "التوريد كل أحد",
+          )
+      fixture.seedCommands(listOf(person))
+      val model = detailModel(fixture, person.entityId)
+      model.state.first { it.loaded }
+
+      model.askCode()
+      model.state.first { it.codeQuestion != null }
+      // From the menu nothing opens afterwards.
+      assertNull(model.chooseCode("972"))
+
+      val edit = awaitOutbox(fixture, 1).single().command.payload() as ContactUpdate
+      assertEquals("مخبز الأمل", edit.name)
+      assertEquals("0599123456", edit.phone)
+      assertEquals("التوريد كل أحد", edit.note)
+      assertEquals(ContactKind.SUPPLIER, edit.kind)
+      assertEquals("972", edit.whatsappCode)
+      // Before any sync the page already dials the picked code.
+      model.state.first { it.whatsappCode == "972" }
+      assertEquals("972599123456", model.remind())
+
+      // And going back is an edit of its own, not «the code it already had».
+      model.askCode()
+      model.state.first { it.codeQuestion != null }
+      model.chooseCode("970")
+      val back = awaitOutbox(fixture, 2).last().command.payload() as ContactUpdate
+      assertEquals("970", back.whatsappCode)
+      model.state.first { it.whatsappCode == "970" }
+    }
+  }
+
+  @Test
+  fun theFirstReminderAsksForTheCodeAndTheNextOneDoesNot() = runTest {
+    TestGraph.signedIn().use { fixture ->
+      val person = contact("سامي", contactId(1), phone = "0599123456")
+      fixture.seedCommands(listOf(person))
+      val model = detailModel(fixture, person.entityId)
+      model.state.first { it.loaded }
+
+      assertNull(model.remind())
+      model.state.first { it.codeQuestion != null }
+      model.dismissCode()
+      model.state.first { it.codeQuestion == null }
+      // Dismissed is not answered: asked again.
+      assertNull(model.remind())
+      model.state.first { it.codeQuestion != null }
+
+      assertEquals("970599123456", model.chooseCode("970"))
+      model.state.first { it.codeQuestion == null }
+      // The code it already had needs no edit.
+      assertTrue(outboxRows(fixture).isEmpty())
+
+      val again = detailModel(fixture, person.entityId)
+      again.state.first { it.loaded }
+      assertEquals("970599123456", again.remind())
+      assertNull(again.state.value.codeQuestion)
+    }
+  }
+
+  @Test
+  fun aChosen972IsNeverAskedAbout() = runTest {
+    TestGraph.signedIn().use { fixture ->
+      val person = contact("هدى", contactId(1), phone = "0599123456", whatsappCode = "972")
+      fixture.seedCommands(listOf(person))
+      val model = detailModel(fixture, person.entityId)
+      model.state.first { it.loaded }
+
+      assertEquals("972599123456", model.remind())
+    }
+  }
+
+  private fun detailModel(fixture: TestGraph, id: String) =
+      ContactDetailViewModel(fixture.graph.contactDetailSource(), id, context).also {
+        fixture.closeWithStore(it.viewModelScope)
+      }
+
+  @Test
   fun onePaymentSettlingTwoDebtsIsOneMovementAndCanBeReversedTogether() = runTest {
     TestGraph.signedIn().use { fixture ->
       val person = contact("سامي", contactId(1), minute = 0)
@@ -238,7 +324,11 @@ class ContactDetailViewModelTest {
       fixture.settleAll()
       val state =
           model.state.first {
-            it.loaded && it.balance == Cents.ZERO && it.movements.none { row -> row.pending }
+            // Not the empty list a sync can show between settling the queue and applying the page.
+            it.loaded &&
+                it.balance == Cents.ZERO &&
+                it.movements.any { row -> row.kind == MovementKind.PAYMENT } &&
+                it.movements.none { row -> row.pending }
           }
       val payments = state.movements.filter { it.kind == MovementKind.PAYMENT }
       assertEquals("one 150 payment, not separate 100 and 50 rows", 1, payments.size)
