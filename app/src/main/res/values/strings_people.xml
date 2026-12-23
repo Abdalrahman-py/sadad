@@ -15,4 +15,5 @@
     <string name="people_supplier">مورد</string>
     <string name="people_no_results">لا توجد نتائج</string>
     <string name="people_no_results_detail">جرّب اسمًا أو رقمًا آخر، أو أضف الشخص من زر «إضافة شخص».</string>
+    <string name="people_choose_person">اختر شخصًا من القائمة</string>
 </resources>

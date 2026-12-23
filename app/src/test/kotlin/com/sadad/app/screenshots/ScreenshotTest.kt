@@ -505,6 +505,33 @@ open class ScreenshotTest {
     shot("52-settings-new-store", dark)
   }
 
+  // Wide windows: a phone on its side, a 7" and a 10" tablet.
+
+  @Test
+  @Config(qualifiers = "w891dp-h411dp-xhdpi")
+  fun widePhoneLandscape() = both { dark -> wide("80-landscape", dark) }
+
+  @Test
+  @Config(qualifiers = "w600dp-h960dp-xhdpi")
+  fun wideSmallTablet() = both { dark -> wide("81-tablet7", dark) }
+
+  @Test
+  @Config(qualifiers = "w1280dp-h800dp-xhdpi")
+  fun wideTablet() = both { dark -> wide("82-tablet10", dark) }
+
+  private fun wide(name: String, dark: Boolean) {
+    val people = seeded()
+    app(Home, dark)
+    shot("$name-a-home", dark)
+    tab(ScreenTag.NAV_PEOPLE)
+    shot("$name-b-people", dark)
+    compose.onNode(hasTestTag(PeopleTags.row(people.first()))).performClick()
+    settle()
+    shot("$name-c-person", dark)
+    tab(ScreenTag.NAV_RECORD)
+    shot("$name-d-record", dark)
+  }
+
   // --- fixtures ---
 
   private fun saveSuppliers(on: Boolean) = runBlocking {

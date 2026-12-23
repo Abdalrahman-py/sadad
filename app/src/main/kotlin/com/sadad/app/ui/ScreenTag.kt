@@ -3,6 +3,9 @@ package com.sadad.app.ui
 // Stable handles the Compose tests use to find the bottom-bar items. Screens keep their own tags
 // in a `<Feature>Tags` object in their folder.
 object ScreenTag {
+  const val NAV_BAR = "nav:bar"
+  const val NAV_RAIL = "nav:rail"
+  const val NO_PERSON = "people:no-person"
   const val NAV_HOME = "nav:home"
   const val NAV_PEOPLE = "nav:people"
   const val NAV_RECORD = "nav:record"
