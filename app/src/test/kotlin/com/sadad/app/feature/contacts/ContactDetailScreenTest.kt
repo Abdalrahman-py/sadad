@@ -6,9 +6,11 @@ import android.content.ContextWrapper
 import android.content.Intent
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assert
@@ -30,7 +32,9 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.lifecycle.viewModelScope
 import androidx.test.core.app.ApplicationProvider
@@ -176,6 +180,70 @@ class ContactDetailScreenTest {
           runBlocking { checkNotNull(fixture.graph.current.value).outbox.snapshot() }.isEmpty()
       )
     }
+  }
+
+  @Test
+  fun aPartlyPaidDebtSaysWhatIsLeft() {
+    val person = contact("سامي", contactId(1), minute = 0)
+    val owed = debt(person.entityId, 12_000, minute = 1)
+    val fixture = runBlocking {
+      TestGraph.signedIn().also {
+        it.seedCommands(listOf(person, owed, payment(owed.entityId, 4_000, minute = 2)))
+      }
+    }
+    fixture.use {
+      val model = model(fixture, person.entityId)
+      compose.setContent { SadadTheme { ContactDetailScreen(model, {}, {}, {}, {}) } }
+      compose.waitUntil(10_000) { model.state.value.movements.size == 2 }
+      compose.onNodeWithTag(ContactsTag.MOVEMENTS).performScrollToNode(hasText("باقي 80 من 120"))
+      compose.onNodeWithText("باقي 80 من 120").assertIsDisplayed()
+    }
+  }
+
+  @Test
+  fun theBalanceAfterKeepsItsSymbolSignAndDigitsInOrderOnTheArabicPage() {
+    val person = contact("سامي", contactId(1), minute = 0)
+    val fixture = runBlocking {
+      TestGraph.signedIn().also {
+        it.seedCommands(listOf(person, debt(person.entityId, 110_000, minute = 1)))
+      }
+    }
+    fixture.use {
+      val model = model(fixture, person.entityId)
+      compose.setContent {
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+          SadadTheme { ContactDetailScreen(model, {}, {}, {}, {}) }
+        }
+      }
+      compose.waitUntil(10_000) { model.state.value.movements.size == 1 }
+      val after = hasContentDescription("−1,100 شيكل")
+      compose.onNodeWithTag(ContactsTag.MOVEMENTS).performScrollToNode(after)
+      val layouts = mutableListOf<TextLayoutResult>()
+      compose.onNode(after, useUnmergedTree = true).performSemanticsAction(
+          SemanticsActions.GetTextLayoutResult
+      ) {
+        it(layouts)
+      }
+      val layout = layouts.single()
+      val text = layout.layoutInput.text.text
+      assertEquals("₪ −1,100", text)
+      fun left(char: Char) = layout.getBoundingBox(text.indexOf(char)).left
+      assertTrue("₪ before the sign", left('₪') < left('−'))
+      assertTrue("the sign before the digits", left('−') < left('1'))
+    }
+  }
+
+  @Test
+  fun theBarMenuAppearsWhenThePageLoadsInTheFrameThatFirstDrawsTheBar() {
+    var state by mutableStateOf(ContactDetailState())
+    compose.mainClock.autoAdvance = false
+    compose.setContent {
+      SadadTheme { WithTopBarActions { ContactBarActions(state, onEdit = {}, onArchive = {}) } }
+    }
+    state = ContactDetailState(loaded = true)
+    compose.mainClock.autoAdvance = true
+    compose.waitForIdle()
+    compose.onNodeWithTag(ContactsTag.MENU).assertExists()
   }
 
   private fun model(fixture: TestGraph, id: String, context: Context = this.context) =

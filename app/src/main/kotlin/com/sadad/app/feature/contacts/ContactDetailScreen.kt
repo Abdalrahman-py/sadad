@@ -401,7 +401,7 @@ internal fun ContactDetailScreen(
 
 /** Edit and ⋯ «خيارات أخرى» (archive) in the shell's bar; the bar owns back. */
 @Composable
-private fun ContactBarActions(
+internal fun ContactBarActions(
     state: ContactDetailState,
     onEdit: () -> Unit,
     onArchive: () -> Unit,
