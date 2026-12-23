@@ -115,20 +115,32 @@ class ThemeRolesTest {
   }
 
   @Test
-  fun theMoneyTextIsAtLeast4p5To1OnEverySurface() {
+  fun everyTextColourIsAtLeast4p5To1OnEverySurface() {
     schemes.forEach { (name, c) ->
-      val money =
+      val inks =
           mapOf(
+              "onSurface" to c.onSurface,
+              "onSurfaceVariant" to c.onSurfaceVariant,
+              "primary" to c.primary,
               "error" to c.error,
               "tertiary" to c.tertiary,
-              "onSurfaceVariant" to c.onSurfaceVariant,
           )
-      money.forEach { (role, ink) ->
-        surfaces(c).forEach { (step, color) ->
+      val backs =
+          surfaces(c) +
+              listOf(
+                  "background" to c.background,
+                  "surfaceBright" to c.surfaceBright,
+                  "surfaceDim" to c.surfaceDim,
+                  "surfaceVariant" to c.surfaceVariant,
+              )
+      inks.forEach { (role, ink) ->
+        backs.forEach { (step, color) ->
           val ratio = contrast(ink, color)
           assertTrue("$name $role on $step is $ratio", ratio >= 4.5f)
         }
       }
+      val hero = contrast(brandFor(c, name == "dark").onHero, c.primaryContainer)
+      assertTrue("$name onHero on primaryContainer is $hero", hero >= 4.5f)
     }
   }
 
