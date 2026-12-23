@@ -391,6 +391,12 @@ class PeopleViewModel(
               rows?.let { Sorted(it, order, sortRows(it.all, order)) }
             }
             .flowOn(Dispatchers.Default)
+    // Off drops the chip for good, so switching on again does not filter the list unannounced.
+    viewModelScope.launch {
+      suppliers.collect { on ->
+        if (!on && filter.value == PeopleFilter.SUPPLIERS) onFilterChange(PeopleFilter.ALL)
+      }
+    }
     viewModelScope.launch {
       combine(sorted, query, filter, suppliers) { sorted, text, saved, on ->
             // Off, a suppliers chip saved earlier must not hide everyone else.
@@ -411,10 +417,7 @@ class PeopleViewModel(
             mutable.update {
               next.copy(
                   queryInput = it.queryInput,
-                  filterChoice =
-                      it.filterChoice.takeIf { chip ->
-                        next.suppliers || chip != PeopleFilter.SUPPLIERS
-                      } ?: PeopleFilter.ALL,
+                  filterChoice = it.filterChoice,
                   sortChoice = it.sortChoice,
               )
             }

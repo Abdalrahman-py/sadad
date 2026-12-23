@@ -49,6 +49,7 @@ import com.sadad.app.ui.UiTestApplication
 import com.sadad.app.ui.theme.SadadTheme
 import com.sadad.ledger.Cents
 import java.time.Instant
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -339,6 +340,34 @@ class PeopleScreenTest {
       compose.waitUntil(10_000) { model.state.value.loaded }
 
       compose.onNodeWithText("سامي").assertIsDisplayed()
+      assertEquals(PeopleFilter.ALL, model.state.value.filterChoice)
+    }
+  }
+
+  @Test
+  fun switchingSuppliersOffAndOnAgainDoesNotBringTheSupplierFilterBack() {
+    val fixture = runBlocking {
+      TestGraph.signedIn().also { it.seedCommands(listOf(contact("سامي", contactId(1)))) }
+    }
+    fixture.use {
+      val suppliers = MutableStateFlow(true)
+      val model =
+          PeopleViewModel(
+                  fixture.graph.peopleSource(),
+                  SavedStateHandle(mapOf("filter" to "suppliers")),
+                  suppliers = suppliers,
+              )
+              .also { fixture.closeWithStore(it.viewModelScope) }
+      compose.setContent { SadadTheme { PeopleScreen(onOpenContact = {}, viewModel = model) } }
+      compose.waitUntil(10_000) { model.state.value.loaded && model.state.value.suppliers }
+
+      suppliers.value = false
+      compose.waitUntil(10_000) { !model.state.value.suppliers }
+      suppliers.value = true
+      compose.waitUntil(10_000) { model.state.value.suppliers }
+
+      compose.onNodeWithText("سامي").assertIsDisplayed()
+      assertEquals(PeopleFilter.ALL, model.state.value.filter)
       assertEquals(PeopleFilter.ALL, model.state.value.filterChoice)
     }
   }
