@@ -40,6 +40,7 @@ import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.lifecycle.viewModelScope
 import androidx.test.core.app.ApplicationProvider
+import com.sadad.app.R
 import com.sadad.app.data.session.StoredInstallation
 import com.sadad.app.feature.auth.MainDispatcherRule
 import com.sadad.app.feature.lock.AppLock
@@ -89,8 +90,8 @@ class ContactDetailScreenTest {
       val model = model(fixture, person.entityId)
       compose.setContent { SadadTheme { ContactDetailScreen(model, {}, {}, {}, {}) } }
       compose.waitUntil(10_000) { model.state.value.movements.size == 1 }
-      compose.onNodeWithTag(HERO_LABEL_TAG).assertTextEquals("الرصيد")
-      compose.onNodeWithTag(HERO_FIGURE_TAG).assertTextEquals("₪ −70")
+      compose.onNodeWithTag(HERO_LABEL_TAG).assertTextEquals("دين")
+      compose.onNodeWithTag(HERO_FIGURE_TAG).assertTextEquals("₪ 70")
     }
   }
 
@@ -206,7 +207,7 @@ class ContactDetailScreenTest {
       compose.onNodeWithTag(ContactsTag.MOVEMENTS).performScrollToNode(hasText("باقي 80 من 120"))
       compose.onNodeWithText("باقي 80 من 120").assertIsDisplayed()
       // The Payment's row and the Debt's both keep the balance they left behind.
-      compose.onNodeWithContentDescription("−120 شيكل").assertExists()
+      compose.onNodeWithContentDescription("120 شيكل").assertExists()
     }
   }
 
@@ -226,7 +227,7 @@ class ContactDetailScreenTest {
         }
       }
       compose.waitUntil(10_000) { model.state.value.movements.size == 1 }
-      val after = hasContentDescription("−1,100 شيكل")
+      val after = hasContentDescription("1,100 شيكل")
       compose.onNodeWithTag(ContactsTag.MOVEMENTS).performScrollToNode(after)
       val layouts = mutableListOf<TextLayoutResult>()
       compose.onNode(after, useUnmergedTree = true).performSemanticsAction(
@@ -235,7 +236,7 @@ class ContactDetailScreenTest {
         it(layouts)
       }
       val layout = layouts.single()
-      assertEquals("₪ −1,100", layout.layoutInput.text.text)
+      assertEquals("₪ 1,100", layout.layoutInput.text.text)
       // What MoneyText sets; Robolectric lays the unfixed text out in order too, so no glyph check.
       assertEquals(LayoutDirection.Rtl, layout.layoutInput.layoutDirection)
       assertEquals(TextDirection.Ltr, layout.layoutInput.style.textDirection)
@@ -485,10 +486,10 @@ class ContactDetailScreenTest {
       compose.waitUntil(10000) { model.state.value.loaded && model.state.value.movements.size == 3 }
       openSettled()
       timelineRow("نقدي").assertIsDisplayed()
-      compose.onNodeWithTag(ContactsTag.MOVEMENTS).performScrollToNode(hasText("₪ 150"))
-      compose
-          .onNode(hasText("₪ 150") and hasAnyAncestor(hasTestTag(ContactsTag.MOVEMENTS)))
-          .assertIsDisplayed()
+      // One Payment row holds the whole 150; a Debt's balance after it may read the same.
+      val whole = hasText("₪ 150") and hasContentDescription("دفعة +")
+      compose.onNodeWithTag(ContactsTag.MOVEMENTS).performScrollToNode(whole)
+      compose.onNode(whole).assertIsDisplayed()
       // The hero says «مسدد» too; exact text also keeps the «المسددة» header out.
       val settledRow = hasText("مسدد") and !hasTestTag(HERO_LABEL_TAG)
       compose.onNodeWithTag(ContactsTag.MOVEMENTS).performScrollToNode(settledRow)
@@ -533,13 +534,16 @@ class ContactDetailScreenTest {
           .performScrollToNode(hasContentDescription("دفعة +"))
       compose.onNodeWithContentDescription("دفعة +").assertIsDisplayed()
       assertRowHasNoDot("دفعة +")
-      // No type word is drawn in a row.
-      compose
-          .onAllNodes(hasText("دين") and hasAnyAncestor(hasTestTag(ContactsTag.MOVEMENTS)))
-          .assertCountEquals(0)
-      compose
-          .onAllNodes(hasText("دفعة") and hasAnyAncestor(hasTestTag(ContactsTag.MOVEMENTS)))
-          .assertCountEquals(0)
+      // Without a note the type word is the row's title; the balance after it says «دين».
+      for ((circle, title) in listOf("دين −" to "دين", "دفعة +" to "دفعة")) {
+        compose
+            .onNodeWithTag(ContactsTag.MOVEMENTS)
+            .performScrollToNode(hasContentDescription(circle))
+        compose
+            .onNodeWithContentDescription(circle)
+            .assertTextContains(title)
+            .assertTextContains("دين")
+      }
     }
   }
 
@@ -559,8 +563,11 @@ class ContactDetailScreenTest {
               }
       compose.setContent { SadadTheme { ContactDetailScreen(model, {}, {}, {}, {}) } }
       compose.waitUntil(10_000) { model.state.value.movements.size == 2 }
-      // A supplier's Debt is − and a payment to them is +, as for a customer; the kind is spoken,
-      // never drawn.
+      // What the store holds for them is «رصيد», and keeps its «+».
+      compose.onNodeWithTag(HERO_LABEL_TAG).assertTextEquals("رصيد")
+      compose.onNodeWithTag(HERO_FIGURE_TAG).assertTextEquals("₪ +10")
+      // A supplier's Debt is − and a payment to them is +, as for a customer, under the plain type
+      // word.
       compose
           .onNodeWithTag(ContactsTag.MOVEMENTS)
           .performScrollToNode(hasContentDescription("دين −"))
@@ -569,7 +576,7 @@ class ContactDetailScreenTest {
           .onNodeWithTag(ContactsTag.MOVEMENTS)
           .performScrollToNode(hasContentDescription("دفعة +"))
       compose.onNodeWithContentDescription("دفعة +").assertIsDisplayed()
-      for (word in listOf("دفع للمورد", "بضاعة بالدين", "دين", "دفعة")) {
+      for (word in listOf("دفع للمورد", "بضاعة بالدين")) {
         compose
             .onAllNodes(hasText(word) and hasAnyAncestor(hasTestTag(ContactsTag.MOVEMENTS)))
             .assertCountEquals(0)
@@ -666,6 +673,7 @@ class ContactDetailScreenTest {
       val model = model(fixture, person.entityId)
       compose.setContent { SadadTheme { ContactDetailScreen(model, {}, {}, {}, {}) } }
       compose.waitUntil(10_000) { model.state.value.settledCount == 2 }
+      compose.onNodeWithTag(HERO_LABEL_TAG).assertTextEquals("مسدد")
       compose
           .onNodeWithTag(ContactsTag.MOVEMENTS)
           .performScrollToNode(hasTestTag(ContactsTag.SETTLED))
@@ -713,6 +721,52 @@ class ContactDetailScreenTest {
       compose.onNodeWithText("حذف").assertIsDisplayed()
       compose.onNodeWithText("تعديل").performClick()
       assertTrue(edited)
+    }
+  }
+
+  @Test
+  fun theMovementsHeadingSharesItsLineWithTheNewestMonth() {
+    val person = contact("سامي", contactId(1), minute = 0)
+    val fixture = runBlocking {
+      TestGraph.signedIn().also {
+        it.seedCommands(listOf(person, debt(person.entityId, 7_000, minute = 1)))
+      }
+    }
+    fixture.use {
+      val model = model(fixture, person.entityId)
+      compose.setContent { SadadTheme { ContactDetailScreen(model, {}, {}, {}, {}) } }
+      compose.waitUntil(10_000) { model.state.value.movements.size == 1 }
+      val month = model.state.value.timeline.first() as ContactTimelineRow.Month
+      compose.onNodeWithTag(ContactsTag.MOVEMENTS).performScrollToNode(hasText("الحركات"))
+      val heading = compose.onNodeWithText("الحركات").getUnclippedBoundsInRoot()
+      val date =
+          compose.onNodeWithText("${month.month.year}", substring = true).getUnclippedBoundsInRoot()
+      assertTrue("$heading $date", date.top < heading.bottom && heading.top < date.bottom)
+    }
+  }
+
+  @Test
+  fun aPaidDebtSaysWhyItStaysOnlyOnceItsDeleteIsTried() {
+    val person = contact("سامي", contactId(1), minute = 0)
+    val owed = debt(person.entityId, 12_000, minute = 1)
+    val fixture = runBlocking {
+      TestGraph.signedIn().also {
+        it.seedCommands(listOf(person, owed, payment(owed.entityId, 4_000, minute = 2)))
+      }
+    }
+    fixture.use {
+      val model = model(fixture, person.entityId)
+      compose.setContent { SadadTheme { ContactDetailScreen(model, {}, {}, {}, {}) } }
+      compose.waitUntil(10_000) { model.state.value.movements.size == 2 }
+      val reason = context.getString(R.string.contacts_delete_debt_paid)
+      compose.onNodeWithTag(ContactsTag.MOVEMENTS).performScrollToNode(hasText("باقي 80 من 120"))
+      compose.onNodeWithText(reason).assertDoesNotExist()
+      compose.onNodeWithText("باقي 80 من 120").performTouchInput {
+        longClick(durationMillis = 2_100)
+      }
+      compose.onNodeWithText("حذف الدين").performClick()
+      compose.waitUntil(5_000) { model.state.value.error == reason }
+      assertEquals(null, model.state.value.deleting)
     }
   }
 
