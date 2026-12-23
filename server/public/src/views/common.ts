@@ -3,13 +3,6 @@
 import { html, nothing, type TemplateResult } from "lit-html";
 import { fmt } from "../format";
 import type { PageStep } from "../model";
-import type { Tone } from "../subscription";
-
-/** A submit handler that reads the form once and never lets the browser post it. */
-export const onSubmit = (run: (form: FormData) => void) => (event: SubmitEvent) => {
-  event.preventDefault();
-  run(new FormData(event.currentTarget as HTMLFormElement));
-};
 
 export const pager = (
   label: string,
@@ -32,15 +25,6 @@ export const loadState = (state: { loading: boolean; error: string }) =>
       ? html`<p class="loading" role="status">جارٍ التحميل…</p>`
       : nothing;
 
-export const empty = (text: string) => html`<p class="empty">${text}</p>`;
-
-export const pill = (text: string, tone: Tone = "ok") =>
-  html`<span class=${`pill pill-${tone}`}>${text}</span>`;
-
-/** A number with its label above; `note` is the small line beside the number. */
-export const metric = (label: string, value: TemplateResult | string, note?: string) =>
-  html`<div class="metric"><span>${label}</span><b>${value}${note ? html` <small>${note}</small>` : nothing}</b></div>`;
-
 const searchTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
 /** A search box that asks once the typing pauses. */
@@ -60,27 +44,6 @@ export function searchBox(label: string, value: string, search: (q: string) => v
   </label>`;
 }
 
-/** Copies `text` and says so on the button itself; no state to keep. */
-export const copyButton = (text: string, label = "نسخ") => {
-  const reset = (button: HTMLButtonElement) => {
-    button.textContent = label;
-  };
-  return html`<button type="button" class="btn btn-primary btn-sm" @click=${(event: Event) => {
-    const button = event.currentTarget as HTMLButtonElement;
-    button.textContent = "…";
-    navigator.clipboard
-      .writeText(text)
-      .then(() => {
-        button.textContent = "نُسخ";
-        setTimeout(() => reset(button), 2200);
-      })
-      .catch(() => {
-        button.textContent = "تعذّر النسخ";
-        setTimeout(() => reset(button), 3000);
-      });
-  }}>${label}</button>`;
-};
-
 export const PERMISSIONS = {
   contacts: "جهات الاتصال",
   debts: "الديون",
@@ -94,21 +57,6 @@ export const PERMISSIONS = {
 
 export type Permission = keyof typeof PERMISSIONS;
 
-export const permissionBoxes = (granted: Record<string, boolean>) => html`
-  <fieldset>
-    <legend>ما يستطيع المتجر فعله</legend>
-    <div class="check-grid">
-      ${Object.entries(PERMISSIONS).map(
-        ([
-          name,
-          label,
-        ]) => html`<label class="check"><input type="checkbox" name="perm" value=${name}
-          .checked=${granted[name] !== false}>${label}</label>`,
-      )}
-    </div>
-  </fieldset>
-`;
-
 /** Every permission, true when its box is ticked. */
 export function readPermissions(form: FormData): Record<Permission, boolean> {
   const ticked = new Set(form.getAll("perm"));
@@ -116,15 +64,3 @@ export function readPermissions(form: FormData): Record<Permission, boolean> {
     Object.keys(PERMISSIONS).map((name) => [name, ticked.has(name)]),
   ) as Record<Permission, boolean>;
 }
-
-export const INSTALLATION_STATE = {
-  pending: "بانتظار الاعتماد",
-  active: "معتمد",
-  revoked: "ملغى",
-} as const;
-
-export const DEVICE_TONE = {
-  pending: "warn",
-  active: "ok",
-  revoked: "muted",
-} as const;

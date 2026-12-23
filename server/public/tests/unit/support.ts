@@ -35,7 +35,10 @@ export const noActions: Actions = {
   dismissSecret: noop,
   setName: noop,
   setUsername: noop,
-  setMode: noop,
+  setPlan: noop,
+  setPaused: noop,
+  setAllowedDevices: noop,
+  setDebtorLimit: noop,
   createStore: noop,
   restartCreate: noop,
   setRecovery: noop,
@@ -141,10 +144,16 @@ const fakeSession: SessionPort = {
   signOut: async () => undefined,
 };
 
-/** Renders the React App on a controller holding `model`; neither the api nor GitHub is called. */
-export function renderApp(model: Model) {
-  // The tasks page asks GitHub for app versions; tests never reach the network.
-  vi.stubGlobal("fetch", () => new Promise(() => undefined));
+/**
+ * Renders the React App on a controller holding `model`; neither the api nor GitHub is called.
+ * `fetch` answers GitHub's version calls; by default they never settle.
+ */
+export function renderApp(
+  model: Model,
+  fetch: () => Promise<never> = () => new Promise(() => undefined),
+) {
+  // The tasks page and the secret card ask GitHub for app versions; tests never reach the network.
+  vi.stubGlobal("fetch", fetch);
   const controller = new Controller(fakeSession, {} as Api);
   controller.model = model;
   const view = render(
