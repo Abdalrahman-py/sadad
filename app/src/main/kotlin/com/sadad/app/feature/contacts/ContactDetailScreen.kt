@@ -21,6 +21,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -35,6 +37,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -59,6 +62,7 @@ import androidx.compose.ui.platform.ViewConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -156,20 +160,16 @@ internal fun ContactDetailScreen(
       },
       viewModel::undoMovementDelete,
   )
-  val onWhatsApp: () -> Unit = {
-    val number = viewModel.whatsAppNumber()
-    if (number == null) {
-      viewModel.reportError(context.getString(R.string.contacts_whatsapp_invalid))
-    } else {
-      try {
-        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/$number")))
-        // Armed only after a successful launch: a failed one must not bypass the PIN.
-        AppLock.get(context).skipNextLock()
-      } catch (_: ActivityNotFoundException) {
-        viewModel.reportError(context.getString(R.string.contacts_whatsapp_missing))
-      }
+  fun openWhatsApp(number: String) {
+    try {
+      context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/$number")))
+      // Armed only after a successful launch: a failed one must not bypass the PIN.
+      AppLock.get(context).skipNextLock()
+    } catch (_: ActivityNotFoundException) {
+      viewModel.reportError(context.getString(R.string.contacts_whatsapp_missing))
     }
   }
+  val onWhatsApp: () -> Unit = { viewModel.remind()?.let(::openWhatsApp) }
   val onCall: () -> Unit = {
     try {
       context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:${state.phone}")))
@@ -202,105 +202,86 @@ internal fun ContactDetailScreen(
         state = state,
         onEdit = onEdit,
         onShare = onShare,
+        onCode = viewModel::askCode,
         onArchive = viewModel::requestDelete,
     )
     Box(Modifier.weight(1f)) {
-      LazyColumn(
-          Modifier.fillMaxSize().testTag(ContactsTag.MOVEMENTS),
-          contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 20.dp),
-          verticalArrangement = Arrangement.spacedBy(SegmentedGap),
-      ) {
-        item(key = "identity") { Identity(state, supplier) }
-        if (state.syncFailure != null) {
-          item(key = "sync-failure") {
-            Column(
-                Modifier.fillMaxWidth().padding(vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-              Text(
-                  stringResource(R.string.contacts_saved_draft),
-                  color = MaterialTheme.colorScheme.error,
-                  style = MaterialTheme.typography.titleSmall,
-              )
-              Text(
-                  stringResource(R.string.contacts_sync_failed, state.syncFailure.orEmpty()),
-                  color = MaterialTheme.colorScheme.error,
-              )
-              Text(stringResource(R.string.contacts_draft_kept))
-              SadadButton(
-                  text = stringResource(R.string.contacts_discard_draft),
-                  style = SadadButtonStyle.SURFACE,
-                  onClick = viewModel::askDiscard,
-                  modifier = Modifier.fillMaxWidth(),
-              )
-            }
-          }
-          items(state.savedDebts.size) { index ->
-            val debt = state.savedDebts[index]
-            Column(
-                Modifier.fillMaxWidth().padding(vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-              Text(
-                  stringResource(R.string.contacts_saved_debt),
-                  style = MaterialTheme.typography.titleSmall,
-              )
-              Text(formatCents(debt.amountCents), color = MaterialTheme.colorScheme.error)
-              debt.note?.let { Text(it) }
-              debt.dueDate?.let { Text(it) }
-            }
-          }
-        } else if (!state.missing) {
-          item(key = "balance") { Hero(net, supplier) }
-          item(key = "reach") {
-            ReachButtons(
-                hasPhone = state.phone.isNotBlank(),
-                onCall = onCall,
-                onWhatsApp = onWhatsApp,
-            )
-          }
-          item(key = "timeline-head") { TimelineHead() }
-          if (state.timeline.isEmpty()) {
-            item(key = "empty") {
-              if (state.settledCount == 0) {
-                EmptyState(
-                    title = stringResource(R.string.contacts_no_movements),
-                    detail = stringResource(R.string.contacts_no_movements_detail),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-              } else {
+      // Nothing until it has loaded: no zero balance, no «no movements» for someone who has some.
+      if (state.loaded) {
+        LazyColumn(
+            Modifier.fillMaxSize().testTag(ContactsTag.MOVEMENTS),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(SegmentedGap),
+        ) {
+          item(key = "identity") { Identity(state, supplier) }
+          if (state.syncFailure != null) {
+            item(key = "sync-failure") {
+              Column(
+                  Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                  verticalArrangement = Arrangement.spacedBy(8.dp),
+              ) {
                 Text(
-                    stringResource(R.string.contacts_nothing_open),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp),
+                    stringResource(R.string.contacts_saved_draft),
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.titleSmall,
+                )
+                Text(
+                    stringResource(R.string.contacts_sync_failed, state.syncFailure.orEmpty()),
+                    color = MaterialTheme.colorScheme.error,
+                )
+                Text(stringResource(R.string.contacts_draft_kept))
+                SadadButton(
+                    text = stringResource(R.string.contacts_discard_draft),
+                    style = SadadButtonStyle.SURFACE,
+                    onClick = viewModel::askDiscard,
+                    modifier = Modifier.fillMaxWidth(),
                 )
               }
             }
-          }
-          timelineItems(state.timeline, keyPrefix = "") { movement, after, index, count ->
-            CompositionLocalProvider(LocalViewConfiguration provides movementPressConfiguration) {
-              ContactMovementRow(
-                  movement,
-                  after,
-                  index = index,
-                  count = count,
-                  onDelete = { viewModel.askDeleteMovement(movement.id) },
+            items(state.savedDebts.size) { index ->
+              val debt = state.savedDebts[index]
+              Column(
+                  Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                  verticalArrangement = Arrangement.spacedBy(8.dp),
+              ) {
+                Text(
+                    stringResource(R.string.contacts_saved_debt),
+                    style = MaterialTheme.typography.titleSmall,
+                )
+                Text(formatCents(debt.amountCents), color = MaterialTheme.colorScheme.error)
+                debt.note?.let { Text(it) }
+                debt.dueDate?.let { Text(it) }
+              }
+            }
+          } else if (!state.missing) {
+            item(key = "balance") { Hero(net, supplier) }
+            item(key = "reach") {
+              ReachButtons(
+                  hasPhone = state.phone.isNotBlank(),
+                  onCall = onCall,
+                  onWhatsApp = onWhatsApp,
               )
             }
-          }
-          if (state.settledCount > 0) {
-            item(key = "settled-head") {
-              SettledHead(state.settledCount, settledOpen) { settledOpen = !settledOpen }
+            item(key = "timeline-head") { TimelineHead() }
+            if (state.timeline.isEmpty()) {
+              item(key = "empty") {
+                if (state.settledCount == 0) {
+                  EmptyState(
+                      title = stringResource(R.string.contacts_no_movements),
+                      detail = stringResource(R.string.contacts_no_movements_detail),
+                      modifier = Modifier.fillMaxWidth(),
+                  )
+                } else {
+                  Text(
+                      stringResource(R.string.contacts_nothing_open),
+                      color = MaterialTheme.colorScheme.onSurfaceVariant,
+                      style = MaterialTheme.typography.bodyMedium,
+                      modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp),
+                  )
+                }
+              }
             }
-          }
-          if (settledOpen) {
-            // Still lazy: a long history is why the section folds.
-            timelineItems(
-                state.settledTimeline,
-                keyPrefix = "settled-",
-                itemModifier = { Modifier.animateItem(fade, placement, fade).alpha(SETTLED_ALPHA) },
-            ) { movement, after, index, count ->
+            timelineItems(state.timeline, keyPrefix = "") { movement, after, index, count ->
               CompositionLocalProvider(LocalViewConfiguration provides movementPressConfiguration) {
                 ContactMovementRow(
                     movement,
@@ -308,11 +289,38 @@ internal fun ContactDetailScreen(
                     index = index,
                     count = count,
                     onDelete = { viewModel.askDeleteMovement(movement.id) },
-                    modifier =
-                        Modifier.semantics(mergeDescendants = true) {
-                          stateDescription = settledDescription
-                        },
                 )
+              }
+            }
+            if (state.settledCount > 0) {
+              item(key = "settled-head") {
+                SettledHead(state.settledCount, settledOpen) { settledOpen = !settledOpen }
+              }
+            }
+            if (settledOpen) {
+              // Still lazy: a long history is why the section folds.
+              timelineItems(
+                  state.settledTimeline,
+                  keyPrefix = "settled-",
+                  itemModifier = {
+                    Modifier.animateItem(fade, placement, fade).alpha(SETTLED_ALPHA)
+                  },
+              ) { movement, after, index, count ->
+                CompositionLocalProvider(
+                    LocalViewConfiguration provides movementPressConfiguration
+                ) {
+                  ContactMovementRow(
+                      movement,
+                      after,
+                      index = index,
+                      count = count,
+                      onDelete = { viewModel.askDeleteMovement(movement.id) },
+                      modifier =
+                          Modifier.semantics(mergeDescendants = true) {
+                            stateDescription = settledDescription
+                          },
+                  )
+                }
               }
             }
           }
@@ -350,6 +358,13 @@ internal fun ContactDetailScreen(
             Text(stringResource(R.string.contacts_close))
           }
         },
+    )
+  }
+  if (state.codeQuestion != null) {
+    CodeDialog(
+        current = state.whatsappCode,
+        onPick = { code -> scope.launch { viewModel.chooseCode(code)?.let(::openWhatsApp) } },
+        onDismiss = viewModel::dismissCode,
     )
   }
   if (state.confirmDiscard) {
@@ -403,6 +418,7 @@ internal fun ContactBarActions(
     state: ContactDetailState,
     onEdit: () -> Unit,
     onShare: () -> Unit,
+    onCode: () -> Unit,
     onArchive: () -> Unit,
 ) {
   var open by rememberSaveable { mutableStateOf(false) }
@@ -436,6 +452,20 @@ internal fun ContactBarActions(
               onShare()
             },
         )
+        DropdownMenuItem(
+            text = {
+              // As for the statement item: the popup would lay it out left to right.
+              Text(
+                  stringResource(R.string.contacts_code, current.whatsappCode),
+                  style = LocalTextStyle.current.copy(textDirection = TextDirection.Rtl),
+              )
+            },
+            leadingIcon = { Icon(painterResource(R.drawable.ic_whatsapp), null) },
+            onClick = {
+              open = false
+              onCode()
+            },
+        )
         if (current.canDeleteContacts) {
           val error = MaterialTheme.colorScheme.error
           DropdownMenuItem(
@@ -451,6 +481,42 @@ internal fun ContactBarActions(
       }
     }
   }
+}
+
+/** The two codes the server accepts, with the current one marked. */
+@Composable
+private fun CodeDialog(current: String, onPick: (String) -> Unit, onDismiss: () -> Unit) {
+  AlertDialog(
+      onDismissRequest = onDismiss,
+      title = { Text(stringResource(R.string.contacts_code_title)) },
+      text = {
+        Column(Modifier.selectableGroup()) {
+          for ((code, label) in
+              listOf(
+                  "970" to R.string.contactform_prefix_970,
+                  "972" to R.string.contactform_prefix_972,
+              )) {
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(
+                    selected = code == current,
+                    role = Role.RadioButton,
+                ) {
+                  onPick(code)
+                },
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+              RadioButton(selected = code == current, onClick = null)
+              Text(stringResource(label))
+            }
+          }
+        }
+      },
+      confirmButton = {},
+      dismissButton = {
+        TextButton(onClick = onDismiss) { Text(stringResource(R.string.contacts_cancel)) }
+      },
+  )
 }
 
 /** «اتصال», only with a phone, and «تذكير واتساب», as one row under the balance. */

@@ -72,4 +72,8 @@
     <string name="contacts_settled_closed">مغلقة</string>
     <string name="contacts_row_is_settled">ضمن المسددة</string>
     <string name="contacts_nothing_open">لا يوجد شيء مفتوح.</string>
+    <string name="contacts_code">رمز واتساب: %1$s</string>
+    <string name="contacts_code_title">رمز واتساب</string>
+    <string name="contacts_code_offline">اتصل بالإنترنت لتغيير رمز واتساب.</string>
+    <string name="contacts_code_failed">تعذّر تغيير رمز واتساب. حاول مرة أخرى.</string>
 </resources>

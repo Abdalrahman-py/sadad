@@ -40,6 +40,7 @@ import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.lifecycle.viewModelScope
 import androidx.test.core.app.ApplicationProvider
+import com.sadad.app.data.ledger.ContactRecords
 import com.sadad.app.data.session.StoredInstallation
 import com.sadad.app.feature.auth.MainDispatcherRule
 import com.sadad.app.feature.lock.AppLock
@@ -58,9 +59,11 @@ import com.sadad.ledger.Direction
 import com.sadad.ledger.LedgerCommand
 import java.io.File
 import java.time.Duration
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -587,7 +590,8 @@ class ContactDetailScreenTest {
             launched = intent
           }
         }
-    val person = contact("سامي", contactId(1), phone = "0599123456")
+    // 972 was chosen on purpose, so the reminder asks nothing.
+    val person = contact("سامي", contactId(1), phone = "0599123456", whatsappCode = "972")
     val fixture = runBlocking { TestGraph.signedIn().also { it.seedCommands(listOf(person)) } }
     fixture.use {
       val model =
@@ -605,7 +609,7 @@ class ContactDetailScreenTest {
       }
       compose.waitUntil(10_000) { model.state.value.loaded }
       compose.onNodeWithText("تذكير واتساب").performClick()
-      assertEquals("https://wa.me/970599123456", launched?.dataString)
+      assertEquals("https://wa.me/972599123456", launched?.dataString)
       leaveAndReturn(lock)
       assertFalse(lock.locked.value)
       leaveAndReturn(lock)
@@ -711,9 +715,60 @@ class ContactDetailScreenTest {
       openMenu()
       compose.onNodeWithText("مشاركة الكشف PDF").assertIsDisplayed()
       compose.onNodeWithText("حذف").assertIsDisplayed()
+      compose.onNodeWithText("رمز واتساب: 970").assertIsDisplayed()
       compose.onNodeWithText("تعديل").performClick()
       assertTrue(edited)
     }
+  }
+
+  @Test
+  fun theFirstReminderAsksWhichCodeThenOpensWhatsApp() {
+    val base = ApplicationProvider.getApplicationContext<Context>()
+    var launched: Intent? = null
+    val context =
+        object : ContextWrapper(base) {
+          override fun startActivity(intent: Intent) {
+            launched = intent
+          }
+        }
+    val person = contact("سامي", contactId(1), phone = "0599123456")
+    val fixture = runBlocking { TestGraph.signedIn().also { it.seedCommands(listOf(person)) } }
+    fixture.use {
+      val model = model(fixture, person.entityId)
+      compose.setContent {
+        CompositionLocalProvider(LocalContext provides context) {
+          SadadTheme { ContactDetailScreen(model, {}, {}, {}, {}) }
+        }
+      }
+      compose.waitUntil(10_000) { model.state.value.loaded }
+      compose.onNodeWithText("تذكير واتساب").performClick()
+      compose.waitUntil(10_000) { model.state.value.codeQuestion != null }
+      assertNull(launched)
+
+      compose.onNodeWithText("970", substring = true).performClick()
+      compose.waitUntil(10_000) { launched != null }
+      assertEquals("https://wa.me/970599123456", launched?.dataString)
+    }
+  }
+
+  @Test
+  fun aPageStillLoadingShowsNoBalanceAndNeverSaysThereAreNoMovements() {
+    runBlocking { TestGraph.signedIn() }
+        .use { fixture ->
+          val real = fixture.graph.contactDetailSource()
+          val never =
+              object : ContactDetailSource by real {
+                override fun records(contactId: String) = emptyFlow<ContactRecords?>()
+              }
+          val model =
+              ContactDetailViewModel(never, contactId(1), context).also {
+                fixture.closeWithStore(it.viewModelScope)
+              }
+          compose.setContent { SadadTheme { ContactDetailScreen(model, {}, {}, {}, {}) } }
+          compose.waitForIdle()
+          compose.onAllNodesWithTag(ContactsTag.MOVEMENTS).assertCountEquals(0)
+          compose.onAllNodesWithText("لا توجد حركات لهذا الشخص").assertCountEquals(0)
+        }
   }
 
   private fun showPage(person: LedgerCommand, onEdit: () -> Unit = {}, check: () -> Unit) {
@@ -776,7 +831,8 @@ class ContactDetailScreenTest {
             throw ActivityNotFoundException("No external app")
           }
         }
-    val person = contact("سامي", contactId(1), phone = "0599123456")
+    // 972 was chosen on purpose, so the reminder asks nothing.
+    val person = contact("سامي", contactId(1), phone = "0599123456", whatsappCode = "972")
     val fixture = runBlocking { TestGraph.signedIn().also { it.seedCommands(listOf(person)) } }
     fixture.use {
       val model =

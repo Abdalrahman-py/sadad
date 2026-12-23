@@ -43,6 +43,12 @@ import kotlinx.coroutines.launch
 typealias StatementShareCall =
     suspend (Context, StatementHeader, LedgerView, String?, Instant?, Instant?) -> Unit
 
+/** Where «رمز واتساب» was asked from: a reminder goes on to open WhatsApp, the ⋯ menu does not. */
+enum class CodeQuestion {
+  MENU,
+  REMINDER,
+}
+
 /** One row of a Contact's history: a Debt or a Payment, newest first. */
 data class ContactMovement(
     val id: String,
@@ -118,6 +124,8 @@ data class ContactDetailState(
     val error: String? = null,
     /** The archive was queued: the screen goes back to the list. */
     val done: Boolean = false,
+    /** The 970/972 choice, while it is open. */
+    val codeQuestion: CodeQuestion? = null,
 ) {
   internal fun netAfterDeleting(movement: ContactMovement): Long {
     val receivable = movement.direction == Direction.RECEIVABLE
@@ -164,11 +172,19 @@ class ContactDetailViewModel(
       val undoName: String? = null,
       val error: String? = null,
       val done: Boolean = false,
+      val codeQuestion: CodeQuestion? = null,
   )
 
   private val dialogs = MutableStateFlow(Dialogs())
   private val mutable = MutableStateFlow(ContactDetailState())
   val state: StateFlow<ContactDetailState> = mutable.asStateFlow()
+
+  /**
+   * The Contacts whose code was picked here. The record cannot say: it stores 970 when nobody
+   * chose. shortcut: per phone, so another phone asks once more; a ledger field would need the
+   * server.
+   */
+  private val pickedCodes = appContext.getSharedPreferences("whatsapp_codes", Context.MODE_PRIVATE)
 
   private var undoJob: Job? = null
   private var undoMovementJob: Job? = null
@@ -414,6 +430,58 @@ class ContactDetailViewModel(
             WhatsAppPhone.waNumber(it, mutable.value.whatsappCode)
           }
 
+  /**
+   * The number to open for «تذكير واتساب». Null after saying why there is none, or after asking for
+   * the code first: a 970 nobody picked is only the default.
+   */
+  fun remind(): String? {
+    val number = whatsAppNumber()
+    if (number == null) {
+      reportError(appContext.getString(R.string.contacts_whatsapp_invalid))
+    } else if (
+        mutable.value.whatsappCode == DEFAULT_CODE && !pickedCodes.getBoolean(contactId, false)
+    ) {
+      dialogs.update { it.copy(codeQuestion = CodeQuestion.REMINDER) }
+      return null
+    }
+    return number
+  }
+
+  fun askCode() = dialogs.update { it.copy(codeQuestion = CodeQuestion.MENU) }
+
+  fun dismissCode() = dialogs.update { it.copy(codeQuestion = null) }
+
+  /** Saves the picked code; returns the number to open when a reminder was waiting for it. */
+  suspend fun chooseCode(code: String): String? {
+    val question = dialogs.value.codeQuestion ?: return null
+    dismissCode()
+    val contact = currentView?.contacts?.firstOrNull { it.id == contactId } ?: return null
+    // The code it already has needs no edit, so it also works offline.
+    if (code != contact.whatsappCode) {
+      val store = source.open()
+      if (store == null) {
+        reportError(appContext.getString(R.string.contacts_session_closed))
+        return null
+      }
+      val failure = store.setWhatsAppCode(contact, code).exceptionOrNull()
+      if (failure != null) {
+        reportError(codeRefusalText(failure))
+        return null
+      }
+    }
+    pickedCodes.edit().putBoolean(contactId, true).apply()
+    return if (question == CodeQuestion.REMINDER) WhatsAppPhone.waNumber(contact.phone, code)
+    else null
+  }
+
+  private fun codeRefusalText(error: Throwable): String =
+      when (error) {
+        is Refusal.OnlineOnly,
+        is Refusal.OfflineNotAllowed -> appContext.getString(R.string.contacts_code_offline)
+        is Refusal.Invalid -> error.message ?: appContext.getString(R.string.contacts_code_failed)
+        else -> appContext.getString(R.string.contacts_code_failed)
+      }
+
   suspend fun share(context: Context) {
     val view = currentView ?: return
     val account = source.account()
@@ -564,6 +632,7 @@ class ContactDetailViewModel(
         undoName = dialogs.undoName,
         error = dialogs.error,
         done = dialogs.done,
+        codeQuestion = dialogs.codeQuestion,
     )
   }
 
@@ -617,6 +686,8 @@ class ContactDetailViewModel(
 
     /** The reason a delete carries on the wire, so the log says why. */
     const val DELETE_REASON = "حذف قيد من التطبيق"
+
+    const val DEFAULT_CODE = "970"
 
     /** The Java banner's undo window. */
     const val UNDO_WINDOW_MS = 5_000L

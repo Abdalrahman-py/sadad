@@ -287,6 +287,26 @@ open class ScreenshotTest {
   }
 
   @Test
+  fun contactCodeChoice() = both { dark ->
+    val people = seeded()
+    app(ContactDetail(people.first()), dark)
+    compose.onNode(hasTestTag(ContactsTag.MENU)).performClick()
+    settle()
+    compose.onNode(hasText("رمز واتساب: 970")).performClick()
+    settle()
+    shot("78-contact-code-choice", dark, popup = true)
+  }
+
+  @Test
+  fun contactFirstReminderAsksTheCode() = both { dark ->
+    val people = seeded()
+    app(ContactDetail(people.first()), dark)
+    compose.onNode(hasText("تذكير واتساب")).performClick()
+    settle()
+    shot("79-contact-first-reminder", dark, popup = true)
+  }
+
+  @Test
   fun statementMovementRows() = both { dark ->
     seeded()
     app(Home, dark)
