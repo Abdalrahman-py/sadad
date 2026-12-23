@@ -32,9 +32,9 @@ data class HomeOffline(val queued: Int, val leaseEndsAt: Instant?)
 data class HomeUiState(
     /** The phone's calendar day the tiles and the list belong to. */
     val today: LocalDate,
-    /** Today's Debts. */
+    /** Today's customer Debts. */
     val debts: Cents = Cents.ZERO,
-    /** Today's Payments. */
+    /** Today's Payments on customer Debts. */
     val collected: Cents = Cents.ZERO,
     /** Everything people still owe the store, whatever the day. */
     val owedToStore: Cents = Cents.ZERO,

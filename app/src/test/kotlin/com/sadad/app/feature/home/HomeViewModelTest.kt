@@ -15,6 +15,7 @@ import com.sadad.app.ui.UiTestApplication
 import com.sadad.ledger.Cents
 import com.sadad.ledger.Commands
 import com.sadad.ledger.ContactKind
+import com.sadad.ledger.DebtOrigin
 import com.sadad.ledger.Direction
 import com.sadad.ledger.LedgerCommand
 import com.sadad.ledger.PaymentMethod
@@ -86,12 +87,47 @@ class HomeViewModelTest {
       )
       assertEquals(MovementKind.PAYMENT, state.movements.first().kind)
       assertEquals("مخبز الأمل", state.movements.first().name)
-      assertEquals("every Debt listed, the supplier's too", Cents(115_000), state.debts)
-      assertEquals(Cents(25_000), state.collected)
+      assertEquals("the supplier's Debt is not a customer Debt", Cents(25_000), state.debts)
+      assertEquals("nor is the Payment to the supplier", Cents(15_000), state.collected)
       assertEquals("any day's Debts, less what was paid", Cents(50_000), state.owedToStore)
       assertEquals("what is left of the supplier's", Cents(80_000), state.storeOwes)
       assertEquals(today, state.today)
       assertFalse(state.empty)
+    }
+  }
+
+  @Test
+  fun anOverpaidCustomersCreditIsWhatTheStoreOwes() = runTest {
+    TestGraph.signedIn().use { fixture ->
+      val customer = contactId(1)
+      val owed = contactId(11)
+      val paidAt = today.at(11, 0)
+      // 140 paid against 100: the extra 40 is kept as a credit Debt, written at the same instant.
+      val credit =
+          Commands.debtCreate(
+              Events.origin,
+              paidAt,
+              contactId = customer,
+              direction = Direction.PAYABLE,
+              amount = Cents(4_000),
+              debtOrigin = DebtOrigin.OVERPAYMENT,
+              entityId = contactId(12),
+          )
+      fixture.seedCommands(
+          listOf(
+              person(customer, "سامي"),
+              debt(customer, owed, 10_000, today.at(9, 0)),
+              pay(owed, contactId(21), 10_000, paidAt),
+              credit,
+          )
+      )
+
+      val model = fixture.home(MovableClock(today.at(12, 0), zone))
+      backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { model.state.collect {} }
+      val state = model.state.first { it.loaded && it.storeOwes == Cents(4_000) }
+
+      assertEquals(Cents.ZERO, state.owedToStore)
+      assertEquals("the credit is part of the Payment, not a Debt", Cents(10_000), state.debts)
     }
   }
 

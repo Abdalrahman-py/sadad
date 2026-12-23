@@ -4,11 +4,11 @@ import com.sadad.app.AppGraph
 import com.sadad.app.data.session.Account
 import com.sadad.app.data.session.StoreScope
 import com.sadad.app.data.sync.SyncStatus
-import com.sadad.app.export.MovementKind
 import com.sadad.app.feature.history.HistoryMovement
 import com.sadad.app.feature.history.Period
 import com.sadad.app.feature.history.bounds
 import com.sadad.app.feature.history.historyMovements
+import com.sadad.app.feature.history.monthTotals
 import com.sadad.ledger.Cents
 import java.time.LocalDate
 import java.time.ZoneId
@@ -19,9 +19,9 @@ import kotlinx.coroutines.flow.combine
 data class HomeRoomData(
     /** Every Movement of the day, newest first: the Statement's rows for the same day. */
     val movements: List<HistoryMovement>,
-    /** Every Debt in [movements], supplier ones too. */
+    /** The day's customer Debts; supplier rows are listed, not counted. */
     val debts: Cents,
-    /** Every Payment in [movements]. */
+    /** The day's Payments on customer Debts. */
     val collected: Cents,
     /** All unpaid money of any day: the positive nets of the stored person summaries. */
     val owedToStore: Cents,
@@ -76,15 +76,12 @@ fun AppGraph.homeSource(): HomeSource {
           summaries.owesTotal(),
       ) { view, people, owed, owes ->
         val movements = historyMovements(view, bounds, newestFirst = true)
-        // Not monthTotals: the Statement's month counts customers only, the tiles every row below.
-        fun sum(kind: MovementKind) =
-            movements
-                .filter { it.kind == kind }
-                .fold(Cents.ZERO) { total, row -> total + row.amount }
+        // Customers only, so «أعطيتها» and «استلمتها» stay true.
+        val totals = monthTotals(movements)
         HomeRoomData(
             movements,
-            debts = sum(MovementKind.DEBT),
-            collected = sum(MovementKind.PAYMENT),
+            debts = totals.debts,
+            collected = totals.collected,
             owedToStore = Cents(owed),
             storeOwes = Cents(owes),
             empty = people == 0,
