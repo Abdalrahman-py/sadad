@@ -21,9 +21,9 @@ import com.sadad.ledger.PaymentReverse
 import java.time.LocalDate
 
 /**
- * The stored summary for one person, rebuilt from their view: Home, People and quick add read this
- * instead of recomputing. Null when they are not in `view.contacts` (archived, deleted, or
- * excluded), so the caller deletes the row.
+ * The stored summary for one person, rebuilt from their view: Home, People, quick add and the
+ * Contact page's top balance read this instead of recomputing. Null when they are not in
+ * `view.contacts` (archived, deleted, or excluded), so the caller deletes the row.
  */
 fun summaryOf(view: LedgerView, contactId: String): ContactSummaryEntity? {
   val person = view.contact(contactId) ?: return null

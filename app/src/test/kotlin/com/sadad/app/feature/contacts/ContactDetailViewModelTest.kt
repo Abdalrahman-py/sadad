@@ -683,7 +683,7 @@ class ContactDetailViewModelTest {
       model.deleteConfirmed(row.id)
       awaitOutbox(fixture, 1)
       fixture.settleAll()
-      val after = model.state.first { it.balance == Cents(13_000) }
+      val after = model.state.first { it.balance == Cents(13_000) && it.movements.size == 1 }
       assertEquals(listOf(original.entityId), after.movements.map { it.id })
     }
   }

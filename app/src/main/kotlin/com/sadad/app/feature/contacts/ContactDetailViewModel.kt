@@ -121,9 +121,9 @@ data class ContactDetailState(
 }
 
 /**
- * One Contact's balance and history from the one [LedgerView], its delete flow (settle first, then
- * confirm, then undo before the archive is queued), and the two ways out of the app: WhatsApp and
- * the statement share sheet.
+ * One Contact's balance from their stored summary and history from their [LedgerView], the delete
+ * flow (settle first, then confirm, then undo before the archive is queued), and the two ways out
+ * of the app: WhatsApp and the statement share sheet.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class ContactDetailViewModel(
