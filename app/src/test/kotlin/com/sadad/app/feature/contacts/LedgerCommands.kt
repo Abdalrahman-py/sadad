@@ -29,6 +29,7 @@ internal fun contact(
     operationId: String = UUID.randomUUID().toString(),
     whatsappCode: String? = null,
     kind: ContactKind = ContactKind.CUSTOMER,
+    note: String? = null,
 ): LedgerCommand =
     Commands.contactCreate(
         Events.origin,
@@ -37,6 +38,7 @@ internal fun contact(
         phone = phone,
         whatsappCode = whatsappCode,
         kind = kind,
+        note = note,
         entityId = id,
         operationId = operationId,
     )

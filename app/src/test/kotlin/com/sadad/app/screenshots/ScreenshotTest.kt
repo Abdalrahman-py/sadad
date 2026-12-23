@@ -1,6 +1,8 @@
 package com.sadad.app.screenshots
 
 import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.view.inspector.WindowInspector
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasScrollAction
@@ -258,6 +260,30 @@ open class ScreenshotTest {
     shot("30-contact", dark)
     scrollDown()
     shot("31-contact-scrolled", dark)
+  }
+
+  @Test
+  fun contactPageSupplierWithNote() = both { dark ->
+    seeded()
+    val id = awaiting {
+      val graph = checkNotNull(fixture)
+      val scope = checkNotNull(graph.graph.current.value)
+      scope.repository
+          .addContact("مطحنة السلام", null, null, "التوريد كل أحد", null, ContactKind.SUPPLIER)
+          .getOrThrow()
+          .also { graph.settleAll() }
+    }
+    app(ContactDetail(id), dark)
+    shot("76-contact-supplier-note-no-phone", dark)
+  }
+
+  @Test
+  fun contactMenu() = both { dark ->
+    val people = seeded()
+    app(ContactDetail(people.first()), dark)
+    compose.onNode(hasTestTag(ContactsTag.MENU)).performClick()
+    settle()
+    shot("77-contact-menu", dark, popup = true)
   }
 
   @Test
@@ -598,12 +624,26 @@ open class ScreenshotTest {
     }
   }
 
-  private fun shot(name: String, dark: Boolean) {
+  private fun shot(name: String, dark: Boolean, popup: Boolean = false) {
     if (compose.mainClock.autoAdvance) settle()
-    val bitmap = compose.onAllNodes(isRoot())[0].captureToImage().asAndroidBitmap()
+    var bitmap = compose.onAllNodes(isRoot())[0].captureToImage().asAndroidBitmap()
+    if (popup) bitmap = withTopWindow(bitmap)
     val file = File(checkNotNull(outDir), "$name-${if (dark) "dark" else "light"}.png")
     file.parentFile?.mkdirs()
     file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+  }
+
+  /** A menu is its own window, which a root capture leaves out: draw that window over [page]. */
+  private fun withTopWindow(page: Bitmap): Bitmap {
+    val drawn = page.copy(Bitmap.Config.ARGB_8888, true)
+    compose.runOnUiThread {
+      val window = WindowInspector.getGlobalWindowViews().last()
+      val at = IntArray(2).also(window::getLocationOnScreen)
+      val canvas = Canvas(drawn)
+      canvas.translate(at[0].toFloat(), at[1].toFloat())
+      window.draw(canvas)
+    }
+    return drawn
   }
 
   /** A rule sets its content once, so light and dark are two classes: this one and the dark one. */

@@ -31,7 +31,6 @@ ic_notification	notifications	0	https://raw.githubusercontent.com/google/materia
 ic_notifications	notifications	0	https://raw.githubusercontent.com/google/material-design-icons/10ecc14790612ca8fd164e3f4ffe9c16fc50d5b7/symbols/android/notifications/materialsymbolsrounded/notifications_24px.xml
 ic_payment_in	add_circle	0	https://raw.githubusercontent.com/google/material-design-icons/10ecc14790612ca8fd164e3f4ffe9c16fc50d5b7/symbols/android/add_circle/materialsymbolsrounded/add_circle_24px.xml
 ic_payment_out	do_not_disturb_on	0	https://raw.githubusercontent.com/google/material-design-icons/10ecc14790612ca8fd164e3f4ffe9c16fc50d5b7/symbols/android/do_not_disturb_on/materialsymbolsrounded/do_not_disturb_on_24px.xml
-ic_pencil	edit	0	https://raw.githubusercontent.com/google/material-design-icons/10ecc14790612ca8fd164e3f4ffe9c16fc50d5b7/symbols/android/edit/materialsymbolsrounded/edit_24px.xml
 ic_people	group	0	https://raw.githubusercontent.com/google/material-design-icons/10ecc14790612ca8fd164e3f4ffe9c16fc50d5b7/symbols/android/group/materialsymbolsrounded/group_24px.xml
 ic_people_fill	group	1	https://raw.githubusercontent.com/google/material-design-icons/10ecc14790612ca8fd164e3f4ffe9c16fc50d5b7/symbols/android/group/materialsymbolsrounded/group_fill1_24px.xml
 ic_person	person	0	https://raw.githubusercontent.com/google/material-design-icons/10ecc14790612ca8fd164e3f4ffe9c16fc50d5b7/symbols/android/person/materialsymbolsrounded/person_24px.xml
@@ -43,7 +42,6 @@ ic_search	search	0	https://raw.githubusercontent.com/google/material-design-icon
 ic_share	share	0	https://raw.githubusercontent.com/google/material-design-icons/10ecc14790612ca8fd164e3f4ffe9c16fc50d5b7/symbols/android/share/materialsymbolsrounded/share_24px.xml
 ic_sign_minus	remove	0	https://raw.githubusercontent.com/google/material-design-icons/10ecc14790612ca8fd164e3f4ffe9c16fc50d5b7/symbols/android/remove/materialsymbolsrounded/remove_24px.xml
 ic_sign_plus	add	0	https://raw.githubusercontent.com/google/material-design-icons/10ecc14790612ca8fd164e3f4ffe9c16fc50d5b7/symbols/android/add/materialsymbolsrounded/add_24px.xml
-ic_sort	swap_vert	0	https://raw.githubusercontent.com/google/material-design-icons/10ecc14790612ca8fd164e3f4ffe9c16fc50d5b7/symbols/android/swap_vert/materialsymbolsrounded/swap_vert_24px.xml
 ic_store	storefront	0	https://raw.githubusercontent.com/google/material-design-icons/10ecc14790612ca8fd164e3f4ffe9c16fc50d5b7/symbols/android/storefront/materialsymbolsrounded/storefront_24px.xml
 ic_store_fill	storefront	1	https://raw.githubusercontent.com/google/material-design-icons/10ecc14790612ca8fd164e3f4ffe9c16fc50d5b7/symbols/android/storefront/materialsymbolsrounded/storefront_fill1_24px.xml
 ic_sync_pending	schedule	0	https://raw.githubusercontent.com/google/material-design-icons/10ecc14790612ca8fd164e3f4ffe9c16fc50d5b7/symbols/android/schedule/materialsymbolsrounded/schedule_24px.xml
