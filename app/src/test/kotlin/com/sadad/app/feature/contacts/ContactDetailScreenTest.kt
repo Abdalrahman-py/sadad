@@ -251,7 +251,9 @@ class ContactDetailScreenTest {
     compose.mainClock.autoAdvance = false
     compose.setContent {
       SadadTheme {
-        WithTopBarActions { ContactBarActions(state, onEdit = {}, onShare = {}, onArchive = {}) }
+        WithTopBarActions {
+          ContactBarActions(state, onEdit = {}, onShare = {}, onCode = {}, onArchive = {})
+        }
       }
     }
     state = ContactDetailState(loaded = true)
