@@ -245,9 +245,17 @@ class ContactDetailViewModelTest {
       assertEquals("التوريد كل أحد", edit.note)
       assertEquals(ContactKind.SUPPLIER, edit.kind)
       assertEquals("972", edit.whatsappCode)
-      // A queued contact edit reaches the page once the server confirms it, like the form's own.
-      fixture.settleAll()
-      assertEquals("972", model.state.first { it.whatsappCode == "972" }.whatsappCode)
+      // Before any sync the page already dials the picked code.
+      model.state.first { it.whatsappCode == "972" }
+      assertEquals("972599123456", model.remind())
+
+      // And going back is an edit of its own, not «the code it already had».
+      model.askCode()
+      model.state.first { it.codeQuestion != null }
+      model.chooseCode("970")
+      val back = awaitOutbox(fixture, 2).last().command.payload() as ContactUpdate
+      assertEquals("970", back.whatsappCode)
+      model.state.first { it.whatsappCode == "970" }
     }
   }
 
