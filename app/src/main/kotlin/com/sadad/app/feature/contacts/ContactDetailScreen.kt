@@ -32,6 +32,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.SnackbarResult
@@ -422,7 +423,13 @@ internal fun ContactBarActions(
             },
         )
         DropdownMenuItem(
-            text = { Text(stringResource(R.string.contacts_share)) },
+            text = {
+              // The popup lays it out left to right otherwise, which puts «PDF» first.
+              Text(
+                  stringResource(R.string.contacts_share),
+                  style = LocalTextStyle.current.copy(textDirection = TextDirection.Rtl),
+              )
+            },
             leadingIcon = { Icon(painterResource(R.drawable.ic_share), null) },
             onClick = {
               open = false
