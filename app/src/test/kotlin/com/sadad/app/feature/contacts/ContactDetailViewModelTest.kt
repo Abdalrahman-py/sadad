@@ -245,6 +245,8 @@ class ContactDetailViewModelTest {
       assertEquals("التوريد كل أحد", edit.note)
       assertEquals(ContactKind.SUPPLIER, edit.kind)
       assertEquals("972", edit.whatsappCode)
+      // A queued contact edit reaches the page once the server confirms it, like the form's own.
+      fixture.settleAll()
       assertEquals("972", model.state.first { it.whatsappCode == "972" }.whatsappCode)
     }
   }
