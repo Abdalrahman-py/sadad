@@ -486,10 +486,10 @@ class ContactDetailScreenTest {
       compose.waitUntil(10000) { model.state.value.loaded && model.state.value.movements.size == 3 }
       openSettled()
       timelineRow("نقدي").assertIsDisplayed()
-      compose.onNodeWithTag(ContactsTag.MOVEMENTS).performScrollToNode(hasText("₪ 150"))
-      compose
-          .onNode(hasText("₪ 150") and hasAnyAncestor(hasTestTag(ContactsTag.MOVEMENTS)))
-          .assertIsDisplayed()
+      // One Payment row holds the whole 150; a Debt's balance after it may read the same.
+      val whole = hasText("₪ 150") and hasContentDescription("دفعة +")
+      compose.onNodeWithTag(ContactsTag.MOVEMENTS).performScrollToNode(whole)
+      compose.onNode(whole).assertIsDisplayed()
       // The hero says «مسدد» too; exact text also keeps the «المسددة» header out.
       val settledRow = hasText("مسدد") and !hasTestTag(HERO_LABEL_TAG)
       compose.onNodeWithTag(ContactsTag.MOVEMENTS).performScrollToNode(settledRow)
