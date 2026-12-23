@@ -12,6 +12,7 @@ import com.sadad.app.feature.auth.MainDispatcherRule
 import com.sadad.app.feature.people.peopleSource
 import com.sadad.app.testing.TestGraph
 import com.sadad.app.testing.seedContactPayment
+import com.sadad.app.testing.seedDebt
 import com.sadad.app.testing.seedPayment
 import com.sadad.ledger.Cents
 import com.sadad.ledger.CommandType
@@ -141,6 +142,31 @@ class ContactDetailViewModelTest {
       assertTrue(ledger.contacts.none { person -> person.id == id })
       assertEquals(Cents.ZERO, ledger.receivable)
       assertEquals(Cents.ZERO, ledger.confirmedReceivable)
+    }
+  }
+
+  @Test
+  fun theTopBalanceIsTheStoredSummaryIncludingAQueuedEntry() = runTest {
+    TestGraph.signedIn().use { fixture ->
+      val store = checkNotNull(fixture.graph.current.value)
+      val person = contact("سامي", contactId(1), minute = 0)
+      fixture.seedCommands(listOf(person, debt(person.entityId, amount = 10_000, minute = 1)))
+      val summaries = store.database.contactSummaryDao()
+      // Numbers no sum of the Debts gives: only the stored row can put them on the page.
+      summaries.upsert(summaries.all().map { it.copy(openReceivable = 7_700, openPayable = 300) })
+
+      val model =
+          ContactDetailViewModel(fixture.graph.contactDetailSource(), person.entityId, context)
+              .also { fixture.closeWithStore(it.viewModelScope) }
+      val stored = model.state.first { it.loaded }
+      assertEquals(Cents(7_700), stored.balance)
+      assertEquals(Cents(300), stored.payable)
+
+      store.seedDebt(person.entityId, amount = Cents(4_000))
+
+      val queued = model.state.first { it.movements.size == 2 && it.balance == Cents(14_000) }
+      assertEquals(Cents.ZERO, queued.payable)
+      assertEquals(14_000L, summaries.all().single().openReceivable)
     }
   }
 
@@ -635,8 +661,7 @@ class ContactDetailViewModelTest {
       assertEquals(Cents(10_000), waiting.balance)
       assertFalse(waiting.movements.single().canDelete)
       fixture.settleAll()
-      val after = model.state.first { it.movements.isEmpty() }
-      assertEquals(Cents.ZERO, after.balance)
+      val after = model.state.first { it.movements.isEmpty() && it.balance == Cents.ZERO }
       assertNull(after.deleting)
     }
   }
@@ -658,7 +683,7 @@ class ContactDetailViewModelTest {
       model.deleteConfirmed(row.id)
       awaitOutbox(fixture, 1)
       fixture.settleAll()
-      val after = model.state.first { it.balance == Cents(13_000) }
+      val after = model.state.first { it.balance == Cents(13_000) && it.movements.size == 1 }
       assertEquals(listOf(original.entityId), after.movements.map { it.id })
     }
   }
@@ -740,10 +765,9 @@ class ContactDetailViewModelTest {
               ContactDetailViewModel(fixture.graph.contactDetailSource(), b, context).also {
                 fixture.closeWithStore(it.viewModelScope)
               }
-          val stateB = modelB.state.first { it.loaded && it.movements.size == 3 }
+          val stateB = modelB.state.first { it.movements.size == 3 && it.balance == Cents(1_000) }
 
           // B's page still shows their confirmed payment and the queued one.
-          assertEquals(Cents(1_000), stateB.balance)
           assertEquals(
               setOf(debtB.entityId, paidB.entityId, queuedPayment),
               stateB.movements.map { it.id }.toSet(),

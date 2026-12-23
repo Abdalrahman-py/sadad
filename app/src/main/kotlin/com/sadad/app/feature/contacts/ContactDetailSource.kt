@@ -1,6 +1,7 @@
 package com.sadad.app.feature.contacts
 
 import com.sadad.app.AppGraph
+import com.sadad.app.data.db.ContactSummaryEntity
 import com.sadad.app.data.ledger.ContactRecords
 import com.sadad.app.data.session.Account
 import com.sadad.app.permissions
@@ -15,6 +16,9 @@ import kotlinx.coroutines.flow.flowOf
 interface ContactDetailSource {
   /** The one contact's records; other people's rows are not read for their page. */
   fun records(contactId: String): Flow<ContactRecords?>
+
+  /** The stored summary row Home and People read; null until one is written. */
+  fun summary(contactId: String): Flow<ContactSummaryEntity?>
 
   val permissions: Flow<Map<String, Boolean>>
 
@@ -51,6 +55,12 @@ fun AppGraph.contactDetailSource(): ContactDetailSource {
     override fun records(contactId: String) =
         graph.current.flatMapLatest { scope ->
           scope?.personLedger?.observe(contactId) ?: flowOf(null)
+        }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    override fun summary(contactId: String) =
+        graph.current.flatMapLatest { scope ->
+          scope?.database?.contactSummaryDao()?.observe(contactId) ?: flowOf(null)
         }
 
     override val permissions = graph.permissions()

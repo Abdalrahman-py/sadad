@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.sadad.app.R
+import com.sadad.app.data.db.ContactSummaryEntity
 import com.sadad.app.data.ledger.PaymentMovement
 import com.sadad.app.data.ledger.Refusal
 import com.sadad.app.data.ledger.WhatsAppPhone
@@ -120,9 +121,9 @@ data class ContactDetailState(
 }
 
 /**
- * One Contact's balance and history from the one [LedgerView], its delete flow (settle first, then
- * confirm, then undo before the archive is queued), and the two ways out of the app: WhatsApp and
- * the statement share sheet.
+ * One Contact's balance from their stored summary and history from their [LedgerView], the delete
+ * flow (settle first, then confirm, then undo before the archive is queued), and the two ways out
+ * of the app: WhatsApp and the statement share sheet.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class ContactDetailViewModel(
@@ -170,11 +171,22 @@ class ContactDetailViewModel(
 
   init {
     viewModelScope.launch {
-      combine(source.records(contactId), dialogs, source.permissions) { records, ui, allowed ->
+      combine(
+              source.records(contactId),
+              source.summary(contactId),
+              dialogs,
+              source.permissions,
+          ) { records, summary, ui, allowed ->
             currentView = records?.ledger
             val draft = records?.failed?.firstOrNull { it.contact.id == contactId }
             if (draft == null)
-                project(records?.ledger, ui, allowed, records?.pendingMovementDeletes.orEmpty())
+                project(
+                    records?.ledger,
+                    summary,
+                    ui,
+                    allowed,
+                    records?.pendingMovementDeletes.orEmpty(),
+                )
             else
                 ContactDetailState(
                     loaded = true,
@@ -448,6 +460,7 @@ class ContactDetailViewModel(
 
   private fun project(
       view: LedgerView?,
+      summary: ContactSummaryEntity?,
       dialogs: Dialogs,
       permissions: Map<String, Boolean>,
       pendingMovementDeletes: Set<String>,
@@ -470,13 +483,9 @@ class ContactDetailViewModel(
           done = dialogs.done,
       )
     }
+    // The row is written just after a new person's rows: still loading, never a zero balance.
+    if (summary == null) return ContactDetailState()
     val own = view.debts.filter { it.contactId == contactId }
-    val balance =
-        own.filter { it.direction == Direction.RECEIVABLE }
-            .fold(Cents.ZERO) { total, debt -> total + debt.remaining }
-    val payable =
-        own.filter { it.direction == Direction.PAYABLE }
-            .fold(Cents.ZERO) { total, debt -> total + debt.remaining }
     val visible = view.payments.filter { it.contactId == contactId && !it.reversed }
     val movements =
         own.filter { debt ->
@@ -543,8 +552,8 @@ class ContactDetailViewModel(
         whatsappCode = contact.whatsappCode,
         category = contact.category,
         note = contact.note,
-        balance = balance,
-        payable = payable,
+        balance = Cents(summary.openReceivable),
+        payable = Cents(summary.openPayable),
         movements = ordered,
         timeline = timeline,
         // The saved kind, which the edit form changes: a customer's «له» credit is payable too.
