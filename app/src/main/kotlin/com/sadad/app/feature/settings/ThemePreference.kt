@@ -4,12 +4,12 @@ import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.sadad.app.feature.history.Period
 import com.sadad.app.feature.history.PeriodPreset
 import com.sadad.app.feature.history.periodOf
-import com.sadad.app.ui.components.SignChoice
 import java.io.File
 import java.time.LocalDate
 import kotlinx.coroutines.CoroutineScope
@@ -49,8 +49,8 @@ fun ExportPeriod.toPeriod(today: LocalDate): Period =
     }
 
 /**
- * `settings.preferences_pb`: the theme and the export period, both phone-wide. One instance owns
- * the file, so the activity and the settings screen share [get].
+ * `settings.preferences_pb`: the theme, the suppliers switch and the export period, both
+ * phone-wide. One instance owns the file, so the activity and the settings screen share [get].
  */
 class ThemePreference private constructor(private val store: DataStore<Preferences>) {
   val theme: Flow<ThemeChoice> =
@@ -60,17 +60,15 @@ class ThemePreference private constructor(private val store: DataStore<Preferenc
 
   val exportPeriod: Flow<ExportPeriod> = store.data.map { decode(it[EXPORT_PERIOD]) }
 
-  val sign: Flow<SignChoice> =
-      store.data.map { saved ->
-        SignChoice.entries.firstOrNull { it.key == saved[SIGN] } ?: SignChoice.DEFAULT
-      }
+  /** Whether this phone offers the supplier choice and filter; off until the owner asks. */
+  val suppliers: Flow<Boolean> = store.data.map { it[SUPPLIERS] ?: false }
 
   suspend fun setTheme(choice: ThemeChoice) {
     store.edit { it[THEME] = choice.key }
   }
 
-  suspend fun setSign(choice: SignChoice) {
-    store.edit { it[SIGN] = choice.key }
+  suspend fun setSuppliers(on: Boolean) {
+    store.edit { it[SUPPLIERS] = on }
   }
 
   suspend fun setExportPeriod(value: ExportPeriod) {
@@ -81,7 +79,7 @@ class ThemePreference private constructor(private val store: DataStore<Preferenc
     const val FILE_NAME = "settings.preferences_pb"
 
     private val THEME = stringPreferencesKey("theme")
-    private val SIGN = stringPreferencesKey("sign")
+    private val SUPPLIERS = booleanPreferencesKey("suppliers")
     private val EXPORT_PERIOD = stringPreferencesKey("export_period")
     private val DEFAULT_PERIOD = ExportPeriod.Preset(PeriodPreset.MONTH)
 

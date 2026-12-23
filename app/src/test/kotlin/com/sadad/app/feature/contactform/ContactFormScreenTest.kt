@@ -1,6 +1,7 @@
 package com.sadad.app.feature.contactform
 
 import android.content.Context
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.SemanticsActions
@@ -229,7 +230,7 @@ class ContactFormScreenTest {
       }
 
       val model = fixture.model(contactId = existing)
-      compose.setContent { SadadTheme { ContactFormScreen(model) } }
+      compose.setContent { WithSuppliers(true) { ContactFormScreen(model) } }
       compose.waitUntil(timeoutMillis = 10_000) { model.state.value.name == "نمر" }
       compose.waitForIdle()
       compose
@@ -259,6 +260,43 @@ class ContactFormScreenTest {
       assertEquals(hiddenNote, update.note)
       assertEquals(ContactKind.SUPPLIER, update.kind)
     }
+  }
+
+  @Test
+  fun withSuppliersOffASupplierHasNoSwitchAndSavingKeepsTheKind() {
+    val fixture = runBlocking { TestGraph.signedIn() }
+    fixture.use {
+      var existing: String? = null
+      runBlocking {
+        fixture.seed {
+          existing = addContact("نمر", null, null, null, null, ContactKind.SUPPLIER).getOrThrow()
+        }
+        fixture.settleAll()
+      }
+
+      val model = fixture.model(contactId = existing)
+      compose.setContent { WithSuppliers(false) { ContactFormScreen(model) } }
+      compose.waitUntil(timeoutMillis = 10_000) { model.state.value.name == "نمر" }
+      compose
+          .onNodeWithText(context.getString(R.string.contactform_kind_supplier))
+          .assertDoesNotExist()
+      compose.onNodeWithText(context.getString(R.string.contactform_save_edit)).performClick()
+      compose.waitUntil(timeoutMillis = 10_000) { model.state.value.savedContactId != null }
+      val update = runBlocking {
+        checkNotNull(fixture.graph.current.value)
+            .outbox
+            .snapshot()
+            .single { it.type == CommandType.CONTACT_UPDATE }
+            .command
+            .payload() as ContactUpdate
+      }
+      assertEquals(ContactKind.SUPPLIER, update.kind)
+    }
+  }
+
+  @Composable
+  private fun WithSuppliers(on: Boolean, content: @Composable () -> Unit) {
+    CompositionLocalProvider(LocalSuppliers provides on) { SadadTheme { content() } }
   }
 
   private fun assertDetailsAbsent() {
@@ -311,7 +349,7 @@ class ContactFormScreenTest {
         fixture.settleAll()
       }
       val model = fixture.model(contactId = existing)
-      compose.setContent { SadadTheme { ContactFormScreen(model) } }
+      compose.setContent { WithSuppliers(true) { ContactFormScreen(model) } }
       compose.waitUntil(timeoutMillis = 10_000) { model.state.value.name == "نمر" }
       compose.waitForIdle()
       compose

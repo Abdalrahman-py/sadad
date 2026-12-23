@@ -24,6 +24,7 @@ import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -121,6 +122,8 @@ data class PeopleState(
     val queryInput: String = "",
     /** What the chips show, for the same reason. */
     val filterChoice: PeopleFilter = PeopleFilter.ALL,
+    /** Settings' «الموردون» switch: off, the menu has no suppliers filter. */
+    val suppliers: Boolean = false,
     /** What the sort button shows, for the same reason. */
     val sortChoice: PeopleSort = PeopleSort.RECENT,
 )
@@ -338,6 +341,7 @@ class PeopleViewModel(
     private val source: PeopleSource,
     private val saved: SavedStateHandle,
     private val clock: Clock? = null,
+    suppliers: Flow<Boolean> = flowOf(false),
 ) : ViewModel() {
 
   private data class Day(val zone: ZoneId, val today: LocalDate)
@@ -387,14 +391,24 @@ class PeopleViewModel(
               rows?.let { Sorted(it, order, sortRows(it.all, order)) }
             }
             .flowOn(Dispatchers.Default)
+    // Off drops the chip for good, so switching on again does not filter the list unannounced.
     viewModelScope.launch {
-      combine(sorted, query, filter) { sorted, text, chip ->
-            if (sorted == null) {
-              PeopleState(query = text, filter = chip, sort = sort.value)
-            } else {
-              peopleUiState(sorted.list, sorted.rows.registered, text, chip, sorted.order)
-                  .copy(incomplete = sorted.rows.incomplete)
-            }
+      suppliers.collect { on ->
+        if (!on && filter.value == PeopleFilter.SUPPLIERS) onFilterChange(PeopleFilter.ALL)
+      }
+    }
+    viewModelScope.launch {
+      combine(sorted, query, filter, suppliers) { sorted, text, saved, on ->
+            // Off, a suppliers chip saved earlier must not hide everyone else.
+            val chip = saved.takeIf { on || it != PeopleFilter.SUPPLIERS } ?: PeopleFilter.ALL
+            val next =
+                if (sorted == null) {
+                  PeopleState(query = text, filter = chip, sort = sort.value)
+                } else {
+                  peopleUiState(sorted.list, sorted.rows.registered, text, chip, sorted.order)
+                      .copy(incomplete = sorted.rows.incomplete)
+                }
+            next.copy(suppliers = on)
           }
           .flowOn(Dispatchers.Default)
           .collect { next ->

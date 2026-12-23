@@ -407,7 +407,6 @@ private fun HistoryMovementRow(
   MovementRow(
       name = movement.name,
       kind = movement.kind,
-      direction = movement.direction,
       amount = movement.amount,
       // The day is the group's header; the row says only the time.
       time = formatTime(movement.createdAt),

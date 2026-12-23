@@ -10,6 +10,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -19,9 +20,11 @@ import androidx.compose.ui.unit.dp
 import com.sadad.app.R
 import com.sadad.app.feature.contactform.KindField
 import com.sadad.app.feature.contactform.PersonFields
+import com.sadad.app.feature.contactform.suppliersEnabled
 import com.sadad.app.ui.components.SadadButton
 import com.sadad.app.ui.components.SadadButtonStyle
 import com.sadad.app.ui.components.SegmentedRow
+import com.sadad.ledger.ContactKind
 
 /** Test tags of the new-person step and the picker's phone contacts. */
 object QuickAddNewPersonTags {
@@ -54,7 +57,12 @@ internal fun NewPersonStep(state: QuickAddState, model: QuickAddViewModel) {
           model::onNewPersonPrefix,
           model::onNewPersonPhone,
       )
-      KindField(fields.kind, model::onNewPersonKind, enabled = !fields.busy)
+      if (suppliersEnabled()) {
+        KindField(fields.kind, model::onNewPersonKind, enabled = !fields.busy)
+      } else {
+        // A draft set to supplier before the switch went off saves as a customer.
+        LaunchedEffect(Unit) { model.onNewPersonKind(ContactKind.CUSTOMER) }
+      }
       if (fields.duplicate != null) {
         SadadButton(
             text = stringResource(R.string.quickadd_open_record),

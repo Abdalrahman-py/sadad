@@ -133,7 +133,7 @@ fun ContactFormScreen(
           )
         }
       }
-      if (state.edit) SupplierSwitch(state, viewModel::onKindChange)
+      if (state.edit && suppliersEnabled()) SupplierSwitch(state, viewModel::onKindChange)
       state.message?.let { Text(it, color = MaterialTheme.colorScheme.error) }
     }
     if (state.edit) {

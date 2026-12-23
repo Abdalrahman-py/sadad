@@ -24,6 +24,7 @@ import com.sadad.app.feature.contacts.contactId
 import com.sadad.app.feature.contacts.seedCommands
 import com.sadad.app.feature.history.HistoryTags
 import com.sadad.app.feature.home.HomeTags
+import com.sadad.app.feature.people.PeopleTags
 import com.sadad.app.feature.quickadd.QuickAddTags
 import com.sadad.app.feature.settings.SettingsTags
 import com.sadad.app.feature.settings.ThemePreference
@@ -43,7 +44,6 @@ import com.sadad.app.ui.SadadApp
 import com.sadad.app.ui.ScreenTag
 import com.sadad.app.ui.Store
 import com.sadad.app.ui.Trash
-import com.sadad.app.ui.components.SignChoice
 import com.sadad.ledger.Cents
 import com.sadad.ledger.Commands
 import com.sadad.ledger.ContactKind
@@ -195,25 +195,24 @@ open class ScreenshotTest {
   }
 
   @Test
-  fun signSetting() = both { dark ->
+  fun suppliersSwitch() = both { dark ->
     val people = seeded()
-    runBlocking {
-      ThemePreference.get(ApplicationProvider.getApplicationContext<SadadApplication>())
-          .setSign(SignChoice.DEFAULT)
-    }
+    saveSuppliers(false)
     app(Store, dark)
-    compose.onNode(hasTestTag(SettingsTags.LIST)).performScrollToNode(hasTestTag(SettingsTags.SIGN))
+    compose
+        .onNode(hasTestTag(SettingsTags.LIST))
+        .performScrollToNode(hasTestTag(SettingsTags.SUPPLIERS))
     settle()
-    shot("54-settings-sign", dark)
-    compose.onNode(hasTestTag(SettingsTags.SIGN_FLIPPED)).performClick()
+    shot("54-settings-suppliers-off", dark)
+    compose.onNode(hasTestTag(SettingsTags.SUPPLIERS)).performClick()
     settle()
-    shot("55-settings-sign-flipped", dark)
+    shot("55-settings-suppliers-on", dark)
     tab(ScreenTag.NAV_PEOPLE)
-    shot("56-people-sign-flipped", dark)
-    tab(ScreenTag.NAV_STORE)
-    compose.onNode(hasTestTag(SettingsTags.LIST)).performScrollToNode(hasTestTag(SettingsTags.SIGN))
-    compose.onNode(hasTestTag(SettingsTags.SIGN_DEFAULT)).performClick()
+    compose.onNode(hasTestTag(PeopleTags.FILTER)).performClick()
     settle()
+    shot("56-people-filter-suppliers-on", dark)
+    // The preference is one per process: leave it as a new phone has it.
+    saveSuppliers(false)
     check(people.isNotEmpty())
   }
 
@@ -453,6 +452,11 @@ open class ScreenshotTest {
   }
 
   // --- fixtures ---
+
+  private fun saveSuppliers(on: Boolean) = runBlocking {
+    ThemePreference.get(ApplicationProvider.getApplicationContext<SadadApplication>())
+        .setSuppliers(on)
+  }
 
   private fun unsigned() {
     fixture = TestGraph.unsigned()

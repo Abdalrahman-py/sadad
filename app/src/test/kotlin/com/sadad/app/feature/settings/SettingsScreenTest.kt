@@ -7,6 +7,7 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -31,7 +32,6 @@ import com.sadad.app.testing.TestGraph
 import com.sadad.app.testing.seedDebt
 import com.sadad.app.ui.UiTestApplication
 import com.sadad.app.ui.WithAppSnackbar
-import com.sadad.app.ui.components.SignChoice
 import com.sadad.app.ui.theme.SadadTheme
 import com.sadad.ledger.Cents
 import kotlinx.coroutines.flow.first
@@ -214,22 +214,20 @@ class SettingsScreenTest {
   }
 
   @Test
-  fun theSignControlChangesTheSavedChoice() {
+  fun theSuppliersSwitchStartsOffAndSavesTheChoice() {
     show { kit, _, _ ->
-      scrollTo(hasTag(SettingsTags.SIGN))
-      compose.onNodeWithTag(SettingsTags.SIGN_FLIPPED).performClick()
+      scrollTo(hasTag(SettingsTags.SUPPLIERS))
+      compose.onNodeWithTag(SettingsTags.SUPPLIERS).assertIsOff().performClick()
 
       compose.waitUntil(timeoutMillis = 10_000) {
-        runBlocking { kit.preferences.sign.first() } == SignChoice.FLIPPED
+        runBlocking { kit.preferences.suppliers.first() }
       }
-      assertEquals(SignChoice.FLIPPED, runBlocking { kit.preferences.sign.first() })
       compose.waitUntil(timeoutMillis = 10_000) {
         compose
-            .onAllNodes(hasTestTag(SettingsTags.SIGN_FLIPPED) and isOn())
+            .onAllNodes(hasTestTag(SettingsTags.SUPPLIERS) and isOn())
             .fetchSemanticsNodes()
             .isNotEmpty()
       }
-      compose.onAllNodes(hasTestTag(SettingsTags.SIGN_DEFAULT) and isOff()).assertCountEquals(1)
     }
   }
 

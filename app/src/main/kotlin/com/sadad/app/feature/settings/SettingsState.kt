@@ -1,7 +1,6 @@
 package com.sadad.app.feature.settings
 
 import com.sadad.app.feature.history.PeriodPreset
-import com.sadad.app.ui.components.SignChoice
 import com.sadad.ledger.Cents
 
 /** One saved store the card's switcher lists. */
@@ -130,7 +129,7 @@ data class DataSlice(
 /** The appearance section's phone-wide choices. */
 data class AppearanceState(
     val theme: ThemeChoice = ThemeChoice.SYSTEM,
-    val sign: SignChoice = SignChoice.DEFAULT,
+    val suppliers: Boolean = false,
 )
 
 /** The module slices side by side, plus what the modules share: dialogs, errors and outcomes. */
@@ -141,7 +140,7 @@ data class SettingsState(
     val security: SecuritySlice = SecuritySlice(),
     val data: DataSlice = DataSlice(),
     val theme: ThemeChoice = ThemeChoice.SYSTEM,
-    val sign: SignChoice = SignChoice.DEFAULT,
+    val suppliers: Boolean = false,
     /** A document, sign-out or removal is running; the buttons wait for it. */
     val busy: Boolean = false,
     val pending: Pending? = null,

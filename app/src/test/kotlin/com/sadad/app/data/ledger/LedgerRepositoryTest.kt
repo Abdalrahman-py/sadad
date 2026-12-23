@@ -15,6 +15,7 @@ import com.sadad.ledger.Commands
 import com.sadad.ledger.ContactArchive
 import com.sadad.ledger.ContactCreate
 import com.sadad.ledger.ContactDelete
+import com.sadad.ledger.ContactKind
 import com.sadad.ledger.ContactRestore
 import com.sadad.ledger.ContactUpdate
 import com.sadad.ledger.ContactView
@@ -81,6 +82,20 @@ class LedgerRepositoryTest : LedgerTestCase() {
       )
       assertTrue(outbox.snapshot().isEmpty())
     }
+  }
+
+  @Test
+  fun aSuppliersFirstDebtIsWhatTheStoreOwes() = runTest {
+    val repo = repository()
+    repo.load()
+
+    val id =
+        repo
+            .addContact("مخبز", null, null, null, FirstDebt(Cents(10_000)), ContactKind.SUPPLIER)
+            .getOrThrow()
+
+    val records = awaitPerson(id) { it.ledger.debts.isNotEmpty() }
+    assertEquals(Direction.PAYABLE, records.ledger.debts.single().direction)
   }
 
   @Test

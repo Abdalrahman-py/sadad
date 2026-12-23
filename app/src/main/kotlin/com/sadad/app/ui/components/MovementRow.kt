@@ -22,14 +22,11 @@ import androidx.compose.ui.unit.dp
 import com.sadad.app.R
 import com.sadad.app.export.MovementKind
 import com.sadad.ledger.Cents
-import com.sadad.ledger.Direction
 
 /**
  * The one Movement row, shared by the Statement, a Contact's page and Home: a tonal card with a
  * tinted circle (Debt red, Payment teal), the name at title size, the time alone and the amount in
- * its tone's colour. The circle's glyph is the sign from ticket 248's rule: x is what the store
- * owes the contact (customer Debt −, customer Payment +, supplier Debt +, payment to a supplier −),
- * reversed by the sign setting. Colour follows Debt / Payment only.
+ * its tone's colour. A Debt is red with «−» and a Payment teal with «+», whatever the contact kind.
  *
  * The type word is never drawn: the circle tells a screen reader «دين» / «دفعة» and the sign.
  * [supportingExtra] adds lines under the time (a Contact's balance-after, settled note or delete
@@ -39,7 +36,6 @@ import com.sadad.ledger.Direction
 fun MovementRow(
     name: String,
     kind: MovementKind,
-    direction: Direction,
     amount: Cents,
     time: String,
     index: Int,
@@ -55,11 +51,11 @@ fun MovementRow(
   val scheme = MaterialTheme.colorScheme
   val debt = kind == MovementKind.DEBT
   val tone = if (debt) BalanceTone.OWES else BalanceTone.CREDIT
-  val sign = movementSign(kind, direction)
+  val sign = movementSign(kind)
   val kindLabel =
       stringResource(if (debt) R.string.contacts_kind_debt else R.string.contacts_kind_payment)
   val leading: @Composable () -> Unit = {
-    MovementCircle(kind, sign, Modifier.semantics { contentDescription = "$kindLabel $sign" })
+    MovementCircle(kind, Modifier.semantics { contentDescription = "$kindLabel $sign" })
   }
   val headline: @Composable () -> Unit = {
     if (name.isNotBlank()) {
@@ -117,20 +113,12 @@ fun MovementRow(
   }
 }
 
-/**
- * The sign ticket 248's rule gives a Movement: x is what the store owes the contact (customer Debt
- * −, customer Payment +, supplier Debt +, payment to a supplier −), reversed by the sign setting.
- */
-@Composable
-fun movementSign(kind: MovementKind, direction: Direction): String {
-  // The magnitude never matters, only the direction of x.
-  val x = Cents(if ((kind == MovementKind.DEBT) == (direction == Direction.PAYABLE)) 1 else -1)
-  return signOf(x, currentSignChoice())
-}
+/** A Debt is «−» and a Payment «+», for every contact kind. */
+fun movementSign(kind: MovementKind): String = if (kind == MovementKind.DEBT) "−" else "+"
 
-/** The 40dp tinted circle with [sign]: Debt red, Payment teal. Silent; its row says it. */
+/** The 40dp tinted circle: Debt red «−», Payment teal «+». Silent; its row says it. */
 @Composable
-fun MovementCircle(kind: MovementKind, sign: String, modifier: Modifier = Modifier) {
+fun MovementCircle(kind: MovementKind, modifier: Modifier = Modifier) {
   val scheme = MaterialTheme.colorScheme
   val debt = kind == MovementKind.DEBT
   Box(
@@ -140,7 +128,7 @@ fun MovementCircle(kind: MovementKind, sign: String, modifier: Modifier = Modifi
       contentAlignment = Alignment.Center,
   ) {
     Icon(
-        painterResource(if (sign == "+") R.drawable.ic_sign_plus else R.drawable.ic_sign_minus),
+        painterResource(if (debt) R.drawable.ic_sign_minus else R.drawable.ic_sign_plus),
         contentDescription = null,
         tint = if (debt) scheme.onErrorContainer else scheme.onTertiaryContainer,
         modifier = Modifier.size(24.dp),
