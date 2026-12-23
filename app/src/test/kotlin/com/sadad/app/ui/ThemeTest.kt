@@ -8,7 +8,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.sp
 import com.sadad.app.ui.theme.SadadTheme
-import com.sadad.app.ui.theme.sadadPalette
+import com.sadad.app.ui.theme.sadadBrand
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -32,7 +32,7 @@ class ThemeTest {
   @Config(qualifiers = "notnight")
   fun chosenDarkThemeOverridesALightDevice() {
     var dark: Boolean? = null
-    compose.setContent { SadadTheme(dark = true) { dark = sadadPalette.isDark } }
+    compose.setContent { SadadTheme(dark = true) { dark = sadadBrand.isDark } }
     assertEquals(true, dark)
   }
 
@@ -40,7 +40,7 @@ class ThemeTest {
   @Config(qualifiers = "night")
   fun chosenLightThemeOverridesADarkDevice() {
     var dark: Boolean? = null
-    compose.setContent { SadadTheme(dark = false) { dark = sadadPalette.isDark } }
+    compose.setContent { SadadTheme(dark = false) { dark = sadadBrand.isDark } }
     assertEquals(false, dark)
   }
 

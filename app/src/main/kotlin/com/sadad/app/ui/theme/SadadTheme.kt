@@ -15,108 +15,18 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.TextUnit
 
 /**
- * The old palette's fields, now read from the scheme roles by [paletteFor]. Ticket 223 deletes it.
- */
-@Immutable
-data class SadadPalette(
-    val bg: Color,
-    val surface: Color,
-    val soft: Color,
-    val primary: Color,
-    val accent: Color,
-    val text: Color,
-    val muted: Color,
-    val line: Color,
-    val warn: Color,
-    /**
-     * Cards that sit on the page (month metrics, movement rows): white in light, surface in dark.
-     */
-    val card: Color,
-    /** The hero card runs diagonally from [primary] to this. */
-    val heroEnd: Color,
-    val onHeroMuted: Color,
-    /** Debts and the destructive actions. */
-    val debt: Color,
-    val debtSoft: Color,
-    val badge: Color,
-    /** «عليه»: the person owes the store. */
-    val owes: Color,
-    val owesSoft: Color,
-    /** «له»: the store holds the person's money. */
-    val credit: Color,
-    val creditSoft: Color,
-) {
-  val isDark: Boolean
-    get() = bg.luminance() < 0.5f
-}
-
-/*
- * The old palette fields read the scheme roles (ticket 218, the expand step; ticket 223 deletes the
- * palette). Screens still draw `Color.White` on `primary` and `onSurface` on `creditSoft`, so those
- * two keep fills that hold that ink: a dark green and a light neutral. docs/ui-theme.md has the map.
- */
-internal fun paletteFor(c: ColorScheme, dark: Boolean) =
-    SadadPalette(
-        bg = c.surface,
-        surface = c.surfaceVariant,
-        soft = c.surfaceContainerHighest,
-        primary = if (dark) c.inversePrimary else c.primary,
-        accent = if (dark) c.primary else c.secondary,
-        text = c.onSurface,
-        muted = c.onSurfaceVariant,
-        line = c.outlineVariant,
-        warn = c.secondary,
-        card = c.surfaceContainerLowest,
-        heroEnd = c.primaryContainer,
-        onHeroMuted = c.onPrimaryContainer,
-        debt = c.error,
-        debtSoft = c.errorContainer,
-        badge = c.error,
-        owes = c.error,
-        owesSoft = c.errorContainer,
-        credit = c.tertiary,
-        creditSoft = c.surfaceContainerHighest,
-    )
-
-val LocalSadadPalette = staticCompositionLocalOf { SadadLightPalette }
-
-/** The palette of the current theme, for the brand components the Material roles do not cover. */
-@Deprecated(
-    "Read MaterialTheme.colorScheme for common roles and sadadBrand for the brand ones; " +
-        "the mapping is in docs/ui-theme.md. Ticket 223 removes the last reads."
-)
-val sadadPalette: SadadPalette
-  @Composable get() = LocalSadadPalette.current
-
-/**
- * The brand roles Material 3 has no slot for. Everything else lives in `MaterialTheme.colorScheme`;
- * docs/ui-theme.md maps every palette field to its role.
+ * What Material 3 has no slot for. Everything else lives in `MaterialTheme.colorScheme`
+ * (docs/ui-theme.md).
  */
 @Immutable
 data class SadadBrand(
     val isDark: Boolean,
-    /** Text-weight actions and links: `primary` in light, `secondary` (the accent) in dark. */
-    val link: Color,
-    /** «عليه»: the person owes the store. */
-    val owes: Color,
-    val owesSoft: Color,
-    /** «له»: the store holds the person's money. */
-    val credit: Color,
-    val creditSoft: Color,
-    /** Debts and the destructive actions. */
-    val debt: Color,
-    val debtSoft: Color,
-    /** The hero card runs diagonally from `heroStart` to `heroEnd`. */
-    val heroStart: Color,
-    val heroEnd: Color,
+    /** Ink on the hero: `onPrimaryContainer` in light, white in dark, where that role is pale. */
     val onHero: Color,
-    val onHeroMuted: Color,
-    val badge: Color,
     /** The bottom-bar sync dot: entries wait to sync, or sync is offline or stuck. */
     val syncPending: Color,
     val syncOffline: Color,
@@ -125,20 +35,7 @@ data class SadadBrand(
 internal fun brandFor(c: ColorScheme, dark: Boolean) =
     SadadBrand(
         isDark = dark,
-        link = c.primary,
-        owes = c.error,
-        owesSoft = c.errorContainer,
-        credit = c.tertiary,
-        creditSoft = c.tertiaryContainer,
-        debt = c.error,
-        debtSoft = c.errorContainer,
-        // The hero is flat now: both ends are the container.
-        heroStart = c.primaryContainer,
-        heroEnd = c.primaryContainer,
-        // Dark's onPrimaryContainer is a pale green; the hero's money reads stronger in white.
         onHero = if (dark) Color.White else c.onPrimaryContainer,
-        onHeroMuted = if (dark) Color.White else c.onPrimaryContainer,
-        badge = c.error,
         syncPending = Color(0xFFE0A23A),
         syncOffline = Color(0xFFC13634),
     )
@@ -234,9 +131,6 @@ val SadadDarkColors =
         surfaceDim = Color(0xFF101510),
     )
 
-val SadadLightPalette = paletteFor(SadadLightColors, dark = false)
-val SadadDarkPalette = paletteFor(SadadDarkColors, dark = true)
-
 private fun TextStyle.tnum() = copy(fontFeatureSettings = "tnum")
 
 /** The stock M3 type scale in the system face, every style in tabular digits. */
@@ -280,7 +174,6 @@ val SadadTypography =
 fun SadadTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
   val colors = if (dark) SadadDarkColors else SadadLightColors
   CompositionLocalProvider(
-      LocalSadadPalette provides if (dark) SadadDarkPalette else SadadLightPalette,
       LocalSadadBrand provides brandFor(colors, dark),
   ) {
     MaterialExpressiveTheme(

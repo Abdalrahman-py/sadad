@@ -1,6 +1,7 @@
 package com.sadad.app.ui
 
 import java.io.File
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -48,6 +49,48 @@ class StyleScanTest {
             .sorted()
     assertTrue("Not in tools/icons.tsv: $offenders", offenders.isEmpty())
   }
+
+  /** Colours live in the theme (ticket 223): screens read `MaterialTheme.colorScheme`. */
+  @Test
+  fun coloursAreWrittenOnlyInTheTheme() {
+    val offenders =
+        appFiles()
+            .filterNot { it.parentFile.path.endsWith("ui/theme") }
+            .flatMap { found(it.name, it.readText(), colourLiteral) }
+    assertTrue(offenders.joinToString("\n"), offenders.isEmpty())
+  }
+
+  @Test
+  fun nothingDrawsAShadow() {
+    val offenders = appFiles().flatMap { found(it.name, it.readText(), shadowHelper) }
+    assertTrue(offenders.joinToString("\n"), offenders.isEmpty())
+  }
+
+  /** The tree is clean, so these samples show the two rules above can fail. */
+  @Test
+  fun theColourAndShadowRulesCatchTheirSamples() {
+    listOf("Color(0xFF000000)", "Color(\n    0XFF000000)").forEach {
+      assertEquals(it, 1, found("a.kt", it, colourLiteral).size)
+    }
+    listOf("Modifier.softShadow()", "Modifier.shadow(4.dp)", "Modifier.dropShadow(shape)").forEach {
+      assertEquals(it, 1, found("a.kt", it, shadowHelper).size)
+    }
+    assertTrue(found("a.kt", "// No gradient, no shadow.", shadowHelper).isEmpty())
+  }
+
+  private val colourLiteral = Regex("\\bColor\\(\\s*0[xX]")
+
+  private val shadowHelper = Regex("softShadow|\\.(shadow|dropShadow|innerShadow)\\b")
+
+  /** `file:line` for every match of [rule] in [text]. */
+  private fun found(name: String, text: String, rule: Regex) =
+      rule
+          .findAll(text)
+          .map { "$name:${text.take(it.range.first).count { c -> c == '\n' } + 1}: ${it.value}" }
+          .toList()
+
+  private fun appFiles(): List<File> =
+      featureDir().parentFile.walkTopDown().filter { it.extension == "kt" }.sorted().toList()
 
   // Hand strokes like 1.5.dp stay; the integer before `.dp` is the value scanned.
 

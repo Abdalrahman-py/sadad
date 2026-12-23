@@ -94,22 +94,17 @@ WCAG 2 ratios, computed from the hex values.
 | `tertiary` on `surfaceContainerHighest` | 5.03:1 | 7.27:1 |
 | `outlineVariant` on `surface` | 1.62:1 | 1.98:1 |
 
-## Until ticket 223: `sadadPalette` and `sadadBrand`
+## `sadadBrand`
 
-Both are kept for now and read the roles above, so every screen recolours at once. Ticket 223 deletes `sadadPalette` and the money and hero fields of `sadadBrand`. New code reads `MaterialTheme.colorScheme`.
+Only what has no Material slot; new code reads `MaterialTheme.colorScheme`.
 
-| Old field | Reads |
+| Field | Value |
 | --- | --- |
-| `sadadBrand.owes`, `owesSoft`, `debt`, `debtSoft`, `badge`; palette `owes`, `owesSoft`, `debt`, `debtSoft`, `badge` | `error`, `errorContainer` |
-| `sadadBrand.credit`, `creditSoft`; palette `credit` | `tertiary`, `tertiaryContainer` |
-| palette `creditSoft` | `surfaceContainerHighest`. Screens draw `onSurface` text on it, which a dark light-mode `tertiaryContainer` would not hold. |
-| `sadadBrand.link` | `primary` |
-| `sadadBrand.heroStart`, `heroEnd`, `onHero`, `onHeroMuted`; palette `heroEnd`, `onHeroMuted` | `primaryContainer`, `onPrimaryContainer` (the hero is flat) |
-| palette `primary` | light `primary`, dark `inversePrimary`: a dark green, because screens draw white on it |
-| palette `accent` | light `secondary`, dark `primary` |
-| palette `bg`, `surface`, `soft`, `card` | `surface`, `surfaceVariant`, `surfaceContainerHighest`, `surfaceContainerLowest` |
-| palette `text`, `muted`, `line`, `warn` | `onSurface`, `onSurfaceVariant`, `outlineVariant`, `secondary` |
-| `sadadBrand.syncPending`, `syncOffline` | unchanged brand literals (no Material slot) |
+| `isDark` | whether the dark scheme is on |
+| `onHero` | ink on the hero: light `onPrimaryContainer`, dark white |
+| `syncPending`, `syncOffline` | the sync dot: literals in `SadadTheme.kt` |
+
+`StyleScanTest` fails on a `Color(0x` outside `ui/theme/` and on any shadow modifier.
 
 ## Components
 
