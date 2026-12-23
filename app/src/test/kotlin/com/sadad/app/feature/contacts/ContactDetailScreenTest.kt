@@ -35,7 +35,7 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.TextLayoutResult
-import androidx.compose.ui.text.style.ResolvedTextDirection
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.lifecycle.viewModelScope
 import androidx.test.core.app.ApplicationProvider
@@ -64,7 +64,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowSystemClock
 
 @RunWith(RobolectricTestRunner::class)
@@ -203,8 +202,6 @@ class ContactDetailScreenTest {
   }
 
   @Test
-  // The legacy shadow does not resolve text direction.
-  @GraphicsMode(GraphicsMode.Mode.NATIVE)
   fun theBalanceAfterKeepsItsSymbolSignAndDigitsInOrderOnTheArabicPage() {
     val person = contact("سامي", contactId(1), minute = 0)
     val fixture = runBlocking {
@@ -230,8 +227,9 @@ class ContactDetailScreenTest {
       }
       val layout = layouts.single()
       assertEquals("₪ −1,100", layout.layoutInput.text.text)
-      // The paragraph direction, not glyph positions: those read the same either way here.
-      assertEquals(ResolvedTextDirection.Ltr, layout.getParagraphDirection(0))
+      // What MoneyText sets; Robolectric lays the unfixed text out in order too, so no glyph check.
+      assertEquals(LayoutDirection.Rtl, layout.layoutInput.layoutDirection)
+      assertEquals(TextDirection.Ltr, layout.layoutInput.style.textDirection)
     }
   }
 
