@@ -236,6 +236,9 @@ interface ContactSummaryDao {
   fun followUpCandidates(today: String): Flow<List<HomeFollowUpRow>>
 
   @Query("SELECT * FROM contact_summary") fun observe(): Flow<List<ContactSummaryEntity>>
+
+  @Query("SELECT * FROM contact_summary WHERE contactId = :contactId")
+  fun observe(contactId: String): Flow<ContactSummaryEntity?>
 }
 
 data class HomeFollowUpRow(
