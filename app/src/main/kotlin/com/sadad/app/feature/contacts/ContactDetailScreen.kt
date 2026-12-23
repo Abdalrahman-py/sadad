@@ -3,6 +3,7 @@ package com.sadad.app.feature.contacts
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,6 +18,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyItemScope
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -50,6 +53,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.platform.ViewConfiguration
@@ -60,8 +65,10 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
@@ -87,6 +94,7 @@ import com.sadad.app.ui.components.formatShekels
 import com.sadad.app.ui.components.formatTime
 import com.sadad.app.ui.components.nameInitials
 import com.sadad.app.ui.components.toneColor
+import com.sadad.app.ui.theme.SETTLED_ALPHA
 import com.sadad.ledger.Cents
 import com.sadad.ledger.PaymentMethod
 import java.time.YearMonth
@@ -95,6 +103,7 @@ import kotlinx.coroutines.launch
 internal object ContactsTag {
   const val TITLE = "contact:title"
   const val MOVEMENTS = "contact:movements"
+  const val SETTLED = "contact:settled"
   const val MENU = "contact:menu"
 }
 
@@ -176,6 +185,12 @@ internal fun ContactDetailScreen(
   // A supplier is whoever the store owes or has paid out to; the labels follow that side.
   val supplier = state.isSupplier
   val net = state.balance.value - state.payable.value
+  // Plain remember: closed again on every visit (ticket 428).
+  var settledOpen by remember { mutableStateOf(false) }
+  val motion = MaterialTheme.motionScheme
+  val fade = motion.defaultEffectsSpec<Float>()
+  val placement = motion.defaultSpatialSpec<IntOffset>()
+  val settledDescription = stringResource(R.string.contacts_row_is_settled)
   val viewConfiguration = LocalViewConfiguration.current
   val movementPressConfiguration =
       remember(viewConfiguration) {
@@ -249,44 +264,57 @@ internal fun ContactDetailScreen(
           }
           if (state.timeline.isEmpty()) {
             item(key = "empty") {
-              EmptyState(
-                  title = stringResource(R.string.contacts_no_movements),
-                  detail = stringResource(R.string.contacts_no_movements_detail),
-                  modifier = Modifier.fillMaxWidth(),
+              if (state.settledCount == 0) {
+                EmptyState(
+                    title = stringResource(R.string.contacts_no_movements),
+                    detail = stringResource(R.string.contacts_no_movements_detail),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+              } else {
+                Text(
+                    stringResource(R.string.contacts_nothing_open),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp),
+                )
+              }
+            }
+          }
+          timelineItems(state.timeline, keyPrefix = "") { movement, after, index, count ->
+            CompositionLocalProvider(LocalViewConfiguration provides movementPressConfiguration) {
+              ContactMovementRow(
+                  movement,
+                  after,
+                  index = index,
+                  count = count,
+                  onDelete = { viewModel.askDeleteMovement(movement.id) },
               )
             }
-          } else {
-            val positions = segmentPositions(state.timeline)
-            items(
-                state.timeline,
-                key = { row ->
-                  when (row) {
-                    is ContactTimelineRow.Month -> "month:${row.month}"
-                    is ContactTimelineRow.Movement -> row.movement.id
-                  }
-                },
-                contentType = { row ->
-                  when (row) {
-                    is ContactTimelineRow.Month -> "month"
-                    is ContactTimelineRow.Movement -> "movement"
-                  }
-                },
-            ) { row ->
-              when (row) {
-                is ContactTimelineRow.Month -> MonthHeader(row.month)
-                is ContactTimelineRow.Movement ->
-                    CompositionLocalProvider(
-                        LocalViewConfiguration provides movementPressConfiguration
-                    ) {
-                      val (index, count) = positions.getValue(row.movement.id)
-                      ContactMovementRow(
-                          row.movement,
-                          row.balanceAfter,
-                          index = index,
-                          count = count,
-                          onDelete = { viewModel.askDeleteMovement(row.movement.id) },
-                      )
-                    }
+          }
+          if (state.settledCount > 0) {
+            item(key = "settled-head") {
+              SettledHead(state.settledCount, settledOpen) { settledOpen = !settledOpen }
+            }
+          }
+          if (settledOpen) {
+            // Still lazy: a long history is why the section folds.
+            timelineItems(
+                state.settledTimeline,
+                keyPrefix = "settled-",
+                itemModifier = { Modifier.animateItem(fade, placement, fade).alpha(SETTLED_ALPHA) },
+            ) { movement, after, index, count ->
+              CompositionLocalProvider(LocalViewConfiguration provides movementPressConfiguration) {
+                ContactMovementRow(
+                    movement,
+                    after,
+                    index = index,
+                    count = count,
+                    onDelete = { viewModel.askDeleteMovement(movement.id) },
+                    modifier =
+                        Modifier.semantics(mergeDescendants = true) {
+                          stateDescription = settledDescription
+                        },
+                )
               }
             }
           }
@@ -591,6 +619,77 @@ private fun MonthHeader(month: YearMonth) {
   )
 }
 
+/**
+ * Month headers and their segmented groups. [keyPrefix] keeps a month that shows in both the open
+ * and the settled list from repeating a key.
+ */
+private fun LazyListScope.timelineItems(
+    rows: List<ContactTimelineRow>,
+    keyPrefix: String,
+    itemModifier: LazyItemScope.() -> Modifier = { Modifier },
+    movementRow: @Composable (ContactMovement, balanceAfter: Long, index: Int, count: Int) -> Unit,
+) {
+  val positions = segmentPositions(rows)
+  items(
+      rows,
+      key = { row ->
+        when (row) {
+          is ContactTimelineRow.Month -> "${keyPrefix}month:${row.month}"
+          is ContactTimelineRow.Movement -> row.movement.id
+        }
+      },
+      contentType = { row ->
+        when (row) {
+          is ContactTimelineRow.Month -> "month"
+          is ContactTimelineRow.Movement -> "movement"
+        }
+      },
+  ) { row ->
+    Box(itemModifier()) {
+      when (row) {
+        is ContactTimelineRow.Month -> MonthHeader(row.month)
+        is ContactTimelineRow.Movement -> {
+          val (index, count) = positions.getValue(row.movement.id)
+          movementRow(row.movement, row.balanceAfter, index, count)
+        }
+      }
+    }
+  }
+}
+
+/** «المسددة (N)» and its arrow: opens and closes the settled rows. */
+@Composable
+private fun SettledHead(count: Int, open: Boolean, onToggle: () -> Unit) {
+  val state =
+      stringResource(if (open) R.string.contacts_settled_open else R.string.contacts_settled_closed)
+  val turn by
+      animateFloatAsState(
+          if (open) 180f else 0f,
+          MaterialTheme.motionScheme.defaultSpatialSpec(),
+          label = "settled-arrow",
+      )
+  TextButton(
+      onClick = onToggle,
+      modifier =
+          Modifier.fillMaxWidth()
+              .padding(top = 8.dp)
+              .heightIn(min = 48.dp)
+              .testTag(ContactsTag.SETTLED)
+              .semantics { stateDescription = state },
+  ) {
+    Text(
+        stringResource(R.string.contacts_settled_count, count),
+        style = MaterialTheme.typography.titleSmall,
+    )
+    Spacer(Modifier.width(8.dp))
+    Icon(
+        painterResource(R.drawable.ic_chevron_down_wide),
+        contentDescription = null,
+        modifier = Modifier.size(24.dp).rotate(turn),
+    )
+  }
+}
+
 /** Row [index] and the row count of its month's segmented group, by movement id. */
 private fun segmentPositions(rows: List<ContactTimelineRow>): Map<String, Pair<Int, Int>> {
   val positions = HashMap<String, Pair<Int, Int>>()
@@ -621,6 +720,7 @@ private fun ContactMovementRow(
     index: Int,
     count: Int,
     onDelete: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
   var showDelete by rememberSaveable(movement.id) { mutableStateOf(false) }
   val deleteLabel =
@@ -633,6 +733,7 @@ private fun ContactMovementRow(
   val title = movement.note.ifBlank { movement.method?.let { methodLabel(it) }.orEmpty() }
   MovementRow(
       name = title,
+      modifier = modifier,
       kind = movement.kind,
       amount = movement.amount,
       time = formatTime(movement.createdAt),

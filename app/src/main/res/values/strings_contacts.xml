@@ -73,4 +73,9 @@
     <string name="contacts_delete_credit_used">استُخدم جزء من هذا الرصيد، فلا يمكن حذف الدفعة.</string>
     <string name="contacts_delete_debt_paid">احذف دفعات هذا الدين أولًا.</string>
     <string name="contacts_delete_debt_offset">سُدّد جزء من هذا الدين من الرصيد، فلا يمكن حذفه.</string>
+    <string name="contacts_settled_count">المسددة (%1$d)</string>
+    <string name="contacts_settled_open">مفتوحة</string>
+    <string name="contacts_settled_closed">مغلقة</string>
+    <string name="contacts_row_is_settled">ضمن المسددة</string>
+    <string name="contacts_nothing_open">لا يوجد شيء مفتوح.</string>
 </resources>

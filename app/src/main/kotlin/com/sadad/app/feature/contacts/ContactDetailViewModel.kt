@@ -16,6 +16,7 @@ import com.sadad.ledger.Cents
 import com.sadad.ledger.Commands
 import com.sadad.ledger.ContactKind
 import com.sadad.ledger.DebtOrigin
+import com.sadad.ledger.DebtView
 import com.sadad.ledger.Direction
 import com.sadad.ledger.LedgerView
 import com.sadad.ledger.PaymentMethod
@@ -67,6 +68,8 @@ data class ContactMovement(
     /** Why it may not, when [canDelete] is false for a reason worth naming. */
     val blockedReason: String? = null,
     val deletePending: Boolean = false,
+    /** Nothing left on it (ticket 428): a paid Debt, or a Payment whose Debts and Credit are. */
+    val isSettled: Boolean = false,
 )
 
 /** One timeline row as the screen shows it: a month header or a movement with its after-balance. */
@@ -90,7 +93,10 @@ data class ContactDetailState(
     val balance: Cents = Cents.ZERO,
     val payable: Cents = Cents.ZERO,
     val movements: List<ContactMovement> = emptyList(),
+    /** The open rows, under their month headers; [settledTimeline] holds the rest. */
     val timeline: List<ContactTimelineRow> = emptyList(),
+    val settledTimeline: List<ContactTimelineRow> = emptyList(),
+    val settledCount: Int = 0,
     val isSupplier: Boolean = false,
     val newestFirst: Boolean = true,
     val canRegisterPayments: Boolean = true,
@@ -432,6 +438,7 @@ class ContactDetailViewModel(
   /** One row per Payment: its parts and any credit it left. */
   private fun paymentRow(
       payment: PaymentMovement,
+      debts: Map<String, DebtView>,
       allowedPayments: Boolean,
       allowedRecords: Boolean,
   ): ContactMovement {
@@ -455,6 +462,9 @@ class ContactDetailViewModel(
             allowedPayments && (credit == null || allowedRecords) && !payment.pending && !spent,
         blockedReason =
             if (spent) appContext.getString(R.string.contacts_delete_credit_used) else null,
+        isSettled =
+            payment.parts.all { debts.getValue(it.debtId).remaining == Cents.ZERO } &&
+                (credit == null || credit.remaining == Cents.ZERO),
     )
   }
 
@@ -487,6 +497,7 @@ class ContactDetailViewModel(
     if (summary == null) return ContactDetailState()
     val own = view.debts.filter { it.contactId == contactId }
     val visible = view.payments.filter { it.contactId == contactId && !it.reversed }
+    val debtsById = own.associateBy { it.id }
     val movements =
         own.filter { debt ->
               // A credit belongs to the payment that left it, never a row of its own.
@@ -512,10 +523,11 @@ class ContactDetailViewModel(
                   offsetted = debt.offsetted.takeIf { it > Cents.ZERO },
                   canDelete = allowedRecords && !pending && blocked == null,
                   blockedReason = blocked?.let(appContext::getString),
+                  isSettled = debt.remaining == Cents.ZERO,
               )
             } +
-            paymentMovements(visible, own.associateBy { it.id }).map {
-              paymentRow(it, allowedPayments, allowedRecords)
+            paymentMovements(visible, debtsById).map {
+              paymentRow(it, debtsById, allowedPayments, allowedRecords)
             }
     val ordered =
         movements
@@ -534,17 +546,7 @@ class ContactDetailViewModel(
                 }
             )
     val after = balancesAfter(ordered)
-    val timeline = buildList {
-      var month: YearMonth? = null
-      for (movement in ordered) {
-        val its = YearMonth.from(movement.createdAt.atZone(ZoneId.systemDefault()))
-        if (its != month) {
-          month = its
-          add(ContactTimelineRow.Month(its))
-        }
-        add(ContactTimelineRow.Movement(movement, after[movement.id] ?: 0L))
-      }
-    }
+    val (settled, open) = ordered.partition { it.isSettled }
     return ContactDetailState(
         loaded = true,
         name = contact.name,
@@ -555,7 +557,9 @@ class ContactDetailViewModel(
         balance = Cents(summary.openReceivable),
         payable = Cents(summary.openPayable),
         movements = ordered,
-        timeline = timeline,
+        timeline = timelineRows(open, after),
+        settledTimeline = timelineRows(settled, after),
+        settledCount = settled.size,
         // The saved kind, which the edit form changes: a customer's «له» credit is payable too.
         isSupplier = contact.kind == ContactKind.SUPPLIER,
         deleting = ordered.firstOrNull { it.id == dialogs.deleting && it.canDelete },
@@ -569,6 +573,19 @@ class ContactDetailViewModel(
         error = dialogs.error,
         done = dialogs.done,
     )
+  }
+
+  /** [movements] in their order, each month under its header. */
+  private fun timelineRows(movements: List<ContactMovement>, after: Map<String, Long>) = buildList {
+    var month: YearMonth? = null
+    for (movement in movements) {
+      val its = YearMonth.from(movement.createdAt.atZone(ZoneId.systemDefault()))
+      if (its != month) {
+        month = its
+        add(ContactTimelineRow.Month(its))
+      }
+      add(ContactTimelineRow.Movement(movement, after[movement.id] ?: 0L))
+    }
   }
 
   private fun refusalText(error: Throwable): String =
