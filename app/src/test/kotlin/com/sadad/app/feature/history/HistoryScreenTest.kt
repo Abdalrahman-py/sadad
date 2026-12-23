@@ -1,9 +1,6 @@
 package com.sadad.app.feature.history
 
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -14,7 +11,6 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -32,8 +28,6 @@ import com.sadad.app.testing.seedContactPayment
 import com.sadad.app.testing.seedDebt
 import com.sadad.app.ui.UiTestApplication
 import com.sadad.app.ui.WithAppSnackbar
-import com.sadad.app.ui.components.LocalSignChoice
-import com.sadad.app.ui.components.SignChoice
 import com.sadad.app.ui.theme.SadadTheme
 import com.sadad.ledger.Cents
 import com.sadad.ledger.Direction
@@ -202,7 +196,7 @@ class HistoryScreenTest {
   }
 
   @Test
-  fun movementRowsShowTheTimeAloneAndSpeakTheKindAndSignInBothSettings() {
+  fun movementRowsShowTheTimeAloneAndSpeakTheKindAndSign() {
     val at = LocalDate.of(2026, 10, 17).atTime(14, 5).atZone(ZoneId.systemDefault()).toInstant()
     val rows =
         listOf(
@@ -227,12 +221,10 @@ class HistoryScreenTest {
                 false,
             ),
         )
-    var sign by mutableStateOf(SignChoice.DEFAULT)
     compose.setContent {
       SadadTheme {
         CompositionLocalProvider(
             LocalLayoutDirection provides LayoutDirection.Rtl,
-            LocalSignChoice provides sign,
         ) {
           WithAppSnackbar {
             HistoryContent(
@@ -259,12 +251,6 @@ class HistoryScreenTest {
       val texts = node.config.getOrNull(SemanticsProperties.Text)?.map { it.text }.orEmpty()
       assertTrue("row $id text $texts", texts.none { it.contains("·") })
     }
-    compose.runOnUiThread { sign = SignChoice.FLIPPED }
-    compose.waitUntil(5_000) {
-      compose.onAllNodesWithContentDescription("دين +").fetchSemanticsNodes().isNotEmpty()
-    }
-    compose.onNodeWithContentDescription("دين +").assertIsDisplayed()
-    compose.onNodeWithContentDescription("دفعة −").assertIsDisplayed()
   }
 
   /** Asserts inside the fixture's lifetime: closing the store empties every state flow. */

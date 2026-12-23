@@ -39,6 +39,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -60,6 +61,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.sadad.app.R
+import com.sadad.app.feature.settings.ThemePreference
 import com.sadad.app.requireGraph
 import com.sadad.app.ui.components.CentredEmpty
 import com.sadad.app.ui.components.PersonRow as SharedPersonRow
@@ -67,7 +69,6 @@ import com.sadad.app.ui.components.SadadButton
 import com.sadad.app.ui.components.SadadFieldHint
 import com.sadad.app.ui.components.SegmentedGap
 import com.sadad.app.ui.components.balanceSign
-import com.sadad.app.ui.components.currentSignChoice
 import com.sadad.app.ui.components.sadadPageBackground
 
 /** Stable handles the people tests find the screen's parts by. */
@@ -151,6 +152,7 @@ fun PeopleContent(
             onValueChange = onQueryChange,
             filter = state.filterChoice,
             counts = state.counts,
+            suppliers = state.suppliers,
             onFilter = onFilter,
         )
         if (state.filterChoice != PeopleFilter.ALL) {
@@ -236,6 +238,7 @@ private fun ActiveFilterChip(filter: PeopleFilter, onClear: () -> Unit) {
 private fun FilterButton(
     filter: PeopleFilter,
     counts: Map<PeopleFilter, Int>,
+    suppliers: Boolean,
     onFilter: (PeopleFilter) -> Unit,
 ) {
   var expanded by remember { mutableStateOf(false) }
@@ -250,21 +253,23 @@ private fun FilterButton(
       }
     }
     DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-      PeopleFilter.entries.forEach { option ->
-        val chosen = option == filter
-        DropdownMenuItem(
-            text = { Text(filterLabel(option)) },
-            leadingIcon = { Text((counts[option] ?: 0).toString()) },
-            trailingIcon = {
-              if (chosen) Icon(painterResource(R.drawable.ic_check), contentDescription = null)
-            },
-            modifier = Modifier.semantics { selected = chosen },
-            onClick = {
-              expanded = false
-              onFilter(option)
-            },
-        )
-      }
+      PeopleFilter.entries
+          .filter { suppliers || it != PeopleFilter.SUPPLIERS }
+          .forEach { option ->
+            val chosen = option == filter
+            DropdownMenuItem(
+                text = { Text(filterLabel(option)) },
+                leadingIcon = { Text((counts[option] ?: 0).toString()) },
+                trailingIcon = {
+                  if (chosen) Icon(painterResource(R.drawable.ic_check), contentDescription = null)
+                },
+                modifier = Modifier.semantics { selected = chosen },
+                onClick = {
+                  expanded = false
+                  onFilter(option)
+                },
+            )
+          }
     }
   }
 }
@@ -282,6 +287,7 @@ private fun PeopleSearch(
     onValueChange: (String) -> Unit,
     filter: PeopleFilter,
     counts: Map<PeopleFilter, Int>,
+    suppliers: Boolean,
     onFilter: (PeopleFilter) -> Unit,
 ) {
   val hint = stringResource(R.string.people_search)
@@ -305,7 +311,7 @@ private fun PeopleSearch(
             leadingIcon = {
               Icon(painterResource(R.drawable.ic_search), contentDescription = null)
             },
-            trailingIcon = { FilterButton(filter, counts, onFilter) },
+            trailingIcon = { FilterButton(filter, counts, suppliers, onFilter) },
             colors =
                 SearchBarDefaults.inputFieldColors(
                     focusedContainerColor = container,
@@ -370,7 +376,7 @@ private fun PeopleRowItem(
   SharedPersonRow(
       name = row.name,
       phone = row.phone,
-      balance = balanceSign(row.net.value, currentSignChoice()),
+      balance = balanceSign(row.net.value),
       index = index,
       count = count,
       supplier = row.supplier,
@@ -419,10 +425,17 @@ private fun filterLabel(filter: PeopleFilter): String =
 @Composable
 private fun peopleViewModel(): PeopleViewModel {
   val graph = requireGraph()
+  val context = LocalContext.current.applicationContext
   return viewModel(
       factory =
           viewModelFactory {
-            initializer { PeopleViewModel(graph.peopleSource(), createSavedStateHandle()) }
+            initializer {
+              PeopleViewModel(
+                  graph.peopleSource(),
+                  createSavedStateHandle(),
+                  suppliers = ThemePreference.get(context).suppliers,
+              )
+            }
           }
   )
 }

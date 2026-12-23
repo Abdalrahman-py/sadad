@@ -16,7 +16,9 @@ import com.sadad.app.testing.seedDebt
 import com.sadad.app.ui.UiTestApplication
 import com.sadad.app.ui.theme.SadadTheme
 import com.sadad.ledger.Cents
+import com.sadad.ledger.ContactKind
 import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -122,6 +124,10 @@ class QuickAddPickerRowTest {
           .assertTextEquals("شخص جديد")
           .performClick()
       compose.waitUntil(5_000) { model.state.value.step == QuickAddStep.NEW_PERSON }
+      // «الموردون» is off on a new phone: no customer/supplier choice, so the person is a customer.
+      compose.onNodeWithText("مورد").assertDoesNotExist()
+      compose.onNodeWithText("زبون").assertDoesNotExist()
+      assertEquals(ContactKind.CUSTOMER, model.state.value.newPerson?.kind)
     }
   }
 }

@@ -16,7 +16,6 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -47,11 +46,10 @@ import com.sadad.app.testing.TestGraph
 import com.sadad.app.ui.ContactDetail
 import com.sadad.app.ui.People
 import com.sadad.app.ui.UiTestApplication
-import com.sadad.app.ui.components.LocalSignChoice
-import com.sadad.app.ui.components.SignChoice
 import com.sadad.app.ui.theme.SadadTheme
 import com.sadad.ledger.Cents
 import java.time.Instant
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -89,7 +87,12 @@ class PeopleScreenTest {
     var chosen = PeopleFilter.ALL
     compose.setContent {
       var state by remember {
-        mutableStateOf(PeopleState(counts = PeopleFilter.entries.associateWith { 4 }))
+        mutableStateOf(
+            PeopleState(
+                suppliers = true,
+                counts = PeopleFilter.entries.associateWith { 4 },
+            )
+        )
       }
       SadadTheme {
         PeopleContent(
@@ -311,22 +314,62 @@ class PeopleScreenTest {
   }
 
   @Test
-  fun theSignSettingFlipsAPersonRowWithoutARestart() {
-    val sami = row("1", "سامي", supplier = false, net = Cents(12_500))
-    var sign by mutableStateOf(SignChoice.DEFAULT)
+  fun withSuppliersOffTheMenuHasNoSupplierFilterAndASupplierStaysLabelled() {
+    val supplier = row("1", "مخبز الأمل", supplier = true)
     compose.setContent {
-      SadadTheme {
-        CompositionLocalProvider(LocalSignChoice provides sign) {
-          PeopleContent(PeopleState(loaded = true, rows = listOf(sami)))
-        }
-      }
+      SadadTheme { PeopleContent(PeopleState(loaded = true, rows = listOf(supplier))) }
     }
-    compose.onNodeWithContentDescription("−125 شيكل").assertIsDisplayed()
-    compose.runOnUiThread { sign = SignChoice.FLIPPED }
-    compose.waitUntil(5_000) {
-      compose.onAllNodesWithContentDescription("+125 شيكل").fetchSemanticsNodes().isNotEmpty()
+    compose.onNodeWithText("مورد").assertIsDisplayed()
+    compose.onNodeWithTag(PeopleTags.FILTER).performClick()
+    compose.onNodeWithText("متأخرون").assertIsDisplayed()
+    compose.onNodeWithText("موردون").assertDoesNotExist()
+  }
+
+  @Test
+  fun aSavedSupplierFilterWithSuppliersOffShowsEveryone() {
+    val fixture = runBlocking {
+      TestGraph.signedIn().also { it.seedCommands(listOf(contact("سامي", contactId(1)))) }
     }
-    compose.onNodeWithContentDescription("+125 شيكل").assertIsDisplayed()
+    fixture.use {
+      val saved = SavedStateHandle(mapOf("filter" to "suppliers"))
+      val model =
+          PeopleViewModel(fixture.graph.peopleSource(), saved).also {
+            fixture.closeWithStore(it.viewModelScope)
+          }
+      compose.setContent { SadadTheme { PeopleScreen(onOpenContact = {}, viewModel = model) } }
+      compose.waitUntil(10_000) { model.state.value.loaded }
+
+      compose.onNodeWithText("سامي").assertIsDisplayed()
+      assertEquals(PeopleFilter.ALL, model.state.value.filterChoice)
+    }
+  }
+
+  @Test
+  fun switchingSuppliersOffAndOnAgainDoesNotBringTheSupplierFilterBack() {
+    val fixture = runBlocking {
+      TestGraph.signedIn().also { it.seedCommands(listOf(contact("سامي", contactId(1)))) }
+    }
+    fixture.use {
+      val suppliers = MutableStateFlow(true)
+      val model =
+          PeopleViewModel(
+                  fixture.graph.peopleSource(),
+                  SavedStateHandle(mapOf("filter" to "suppliers")),
+                  suppliers = suppliers,
+              )
+              .also { fixture.closeWithStore(it.viewModelScope) }
+      compose.setContent { SadadTheme { PeopleScreen(onOpenContact = {}, viewModel = model) } }
+      compose.waitUntil(10_000) { model.state.value.loaded && model.state.value.suppliers }
+
+      suppliers.value = false
+      compose.waitUntil(10_000) { !model.state.value.suppliers }
+      suppliers.value = true
+      compose.waitUntil(10_000) { model.state.value.suppliers }
+
+      compose.onNodeWithText("سامي").assertIsDisplayed()
+      assertEquals(PeopleFilter.ALL, model.state.value.filter)
+      assertEquals(PeopleFilter.ALL, model.state.value.filterChoice)
+    }
   }
 
   private fun row(

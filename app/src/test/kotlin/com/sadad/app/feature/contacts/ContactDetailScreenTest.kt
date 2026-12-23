@@ -6,7 +6,6 @@ import android.content.ContextWrapper
 import android.content.Intent
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -22,7 +21,6 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
-import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -42,8 +40,6 @@ import com.sadad.app.ui.UiTestApplication
 import com.sadad.app.ui.WithAppSnackbar
 import com.sadad.app.ui.components.HERO_FIGURE_TAG
 import com.sadad.app.ui.components.HERO_LABEL_TAG
-import com.sadad.app.ui.components.LocalSignChoice
-import com.sadad.app.ui.components.SignChoice
 import com.sadad.app.ui.components.WithTopBarActions
 import com.sadad.app.ui.components.formatShekels
 import com.sadad.app.ui.theme.SadadTheme
@@ -412,7 +408,7 @@ class ContactDetailScreenTest {
   }
 
   @Test
-  fun movementRowsOnAContactPageSpeakTheKindAndSignInBothSettings() {
+  fun movementRowsOnAContactPageSpeakTheKindAndSign() {
     val person = contact("سامي", contactId(1), minute = 0)
     val owed = debt(person.entityId, 5_000, minute = 1)
     val paid = payment(owed.entityId, 2_000, minute = 2)
@@ -423,11 +419,9 @@ class ContactDetailScreenTest {
       val model =
           ContactDetailViewModel(fixture.graph.contactDetailSource(), person.entityId, context)
               .also { fixture.closeWithStore(it.viewModelScope) }
-      var sign by mutableStateOf(SignChoice.DEFAULT)
       compose.setContent {
         CompositionLocalProvider(
             LocalLayoutDirection provides LayoutDirection.Rtl,
-            LocalSignChoice provides sign,
         ) {
           SadadTheme { ContactDetailScreen(model, {}, {}, {}, {}) }
         }
@@ -455,23 +449,11 @@ class ContactDetailScreenTest {
       compose
           .onAllNodes(hasText("دفعة") and hasAnyAncestor(hasTestTag(ContactsTag.MOVEMENTS)))
           .assertCountEquals(0)
-      compose.runOnUiThread { sign = SignChoice.FLIPPED }
-      compose.waitUntil(5_000) {
-        compose.onAllNodesWithContentDescription("دين +").fetchSemanticsNodes().isNotEmpty()
-      }
-      compose
-          .onNodeWithTag(ContactsTag.MOVEMENTS)
-          .performScrollToNode(hasContentDescription("دين +"))
-      compose.onNodeWithContentDescription("دين +").assertIsDisplayed()
-      compose
-          .onNodeWithTag(ContactsTag.MOVEMENTS)
-          .performScrollToNode(hasContentDescription("دفعة −"))
-      compose.onNodeWithContentDescription("دفعة −").assertIsDisplayed()
     }
   }
 
   @Test
-  fun payableRowsCarryTheSupplierSignAndSpeakTheirKind() {
+  fun aSuppliersRowsSignLikeACustomersAndSpeakTheirKind() {
     val person = contact("مورد", contactId(1))
     val owing = debt(person.entityId, 2000, direction = Direction.PAYABLE, minute = 1)
     val paid = payment(owing.entityId, 1000, minute = 2)
@@ -486,15 +468,16 @@ class ContactDetailScreenTest {
               }
       compose.setContent { SadadTheme { ContactDetailScreen(model, {}, {}, {}, {}) } }
       compose.waitUntil(10_000) { model.state.value.movements.size == 2 }
-      // A supplier's Debt is + and a payment to them is −; the kind is spoken, never drawn.
+      // A supplier's Debt is − and a payment to them is +, as for a customer; the kind is spoken,
+      // never drawn.
       compose
           .onNodeWithTag(ContactsTag.MOVEMENTS)
-          .performScrollToNode(hasContentDescription("دين +"))
-      compose.onNodeWithContentDescription("دين +").assertIsDisplayed()
+          .performScrollToNode(hasContentDescription("دين −"))
+      compose.onNodeWithContentDescription("دين −").assertIsDisplayed()
       compose
           .onNodeWithTag(ContactsTag.MOVEMENTS)
-          .performScrollToNode(hasContentDescription("دفعة −"))
-      compose.onNodeWithContentDescription("دفعة −").assertIsDisplayed()
+          .performScrollToNode(hasContentDescription("دفعة +"))
+      compose.onNodeWithContentDescription("دفعة +").assertIsDisplayed()
       for (word in listOf("دفع للمورد", "بضاعة بالدين", "دين", "دفعة")) {
         compose
             .onAllNodes(hasText(word) and hasAnyAncestor(hasTestTag(ContactsTag.MOVEMENTS)))
