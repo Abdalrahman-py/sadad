@@ -956,7 +956,7 @@ class ContactDetailViewModelTest {
       val model = modelFor(fixture, person.entityId)
 
       val partly = model.state.first { it.loaded && it.movements.size == 3 }
-      assertEquals(listOf(second.entityId, whole.entityId), ids(partly.timeline))
+      assertEquals(listOf(whole.entityId, second.entityId), ids(partly.timeline))
       assertEquals(listOf(first.entityId), ids(partly.settledTimeline))
       assertEquals(1, partly.settledCount)
 
@@ -972,17 +972,19 @@ class ContactDetailViewModelTest {
   fun aCreditOnlyPaymentStaysOpenUntilItsCreditIsUsed() = runTest {
     TestGraph.signedIn().use { fixture ->
       val person = contact("سامي", contactId(1), minute = 0)
-      fixture.seedCommands(listOf(person))
-      val store = checkNotNull(fixture.graph.current.value)
-      store.seedContactPayment(person.entityId, Cents(3_000))
-      fixture.settleAll()
+      // Nothing owed when it was paid: only the credit Debt is written.
+      val credit = creditDebt(person.entityId, amount = 3_000, minute = 1)
+      fixture.seedCommands(listOf(person, credit))
       val model = modelFor(fixture, person.entityId)
 
       val unspent = model.state.first { it.loaded && it.movements.size == 1 }
       assertEquals(0, unspent.settledCount)
       assertEquals(1, ids(unspent.timeline).size)
 
-      store.seedDebt(person.entityId, amount = Cents(3_000))
+      val later = debt(person.entityId, amount = 3_000, minute = 2)
+      checkNotNull(fixture.graph.current.value)
+          .outbox
+          .append(listOf(later, offset(later.entityId, credit.entityId, 3_000, minute = 2)))
       val spent = model.state.first { it.movements.size == 2 && it.settledCount == 2 }
       assertTrue(spent.timeline.isEmpty())
     }
@@ -993,8 +995,9 @@ class ContactDetailViewModelTest {
     TestGraph.signedIn().use { fixture ->
       val person = contact("سامي", contactId(1), minute = 0)
       val owed = debt(person.entityId, 10_000, id = contactId(11), minute = 1)
-      fixture.seedCommands(listOf(person, owed))
-      checkNotNull(fixture.graph.current.value).seedContactPayment(person.entityId, Cents(15_000))
+      val paid = payment(owed.entityId, 10_000, minute = 2)
+      val excess = creditDebt(person.entityId, amount = 5_000, minute = 2)
+      fixture.seedCommands(listOf(person, owed, paid, excess))
       val model = modelFor(fixture, person.entityId)
 
       val state = model.state.first { it.loaded && it.movements.size == 2 }
