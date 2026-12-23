@@ -885,35 +885,6 @@ class ContactDetailViewModelTest {
       newest.timeline.filterIsInstance<ContactTimelineRow.Movement>().forEach { row ->
         assertEquals(expected[row.movement.id], row.balanceAfter)
       }
-
-      model.toggleOrder()
-      val oldest = model.state.first { !it.newestFirst && it.movements.size == 3 }
-      assertEquals(5, oldest.timeline.size)
-      assertTrue(oldest.timeline[0] is ContactTimelineRow.Month)
-      assertEquals(octMonth, (oldest.timeline[0] as ContactTimelineRow.Month).month)
-      assertTrue(oldest.timeline[1] is ContactTimelineRow.Movement)
-      assertEquals(
-          octDebt.entityId,
-          (oldest.timeline[1] as ContactTimelineRow.Movement).movement.id,
-      )
-      assertEquals(10_000L, (oldest.timeline[1] as ContactTimelineRow.Movement).balanceAfter)
-      assertTrue(oldest.timeline[2] is ContactTimelineRow.Movement)
-      assertEquals(
-          octPayment.entityId,
-          (oldest.timeline[2] as ContactTimelineRow.Movement).movement.id,
-      )
-      assertEquals(6_000L, (oldest.timeline[2] as ContactTimelineRow.Movement).balanceAfter)
-      assertTrue(oldest.timeline[3] is ContactTimelineRow.Month)
-      assertEquals(novMonth, (oldest.timeline[3] as ContactTimelineRow.Month).month)
-      assertTrue(oldest.timeline[4] is ContactTimelineRow.Movement)
-      assertEquals(
-          novPayable.entityId,
-          (oldest.timeline[4] as ContactTimelineRow.Movement).movement.id,
-      )
-      assertEquals(4_000L, (oldest.timeline[4] as ContactTimelineRow.Movement).balanceAfter)
-      oldest.timeline.filterIsInstance<ContactTimelineRow.Movement>().forEach { row ->
-        assertEquals(expected[row.movement.id], row.balanceAfter)
-      }
     }
   }
 

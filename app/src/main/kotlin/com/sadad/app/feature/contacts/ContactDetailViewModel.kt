@@ -43,7 +43,7 @@ import kotlinx.coroutines.launch
 typealias StatementShareCall =
     suspend (Context, StatementHeader, LedgerView, String?, Instant?, Instant?) -> Unit
 
-/** One row of a Contact's history: a Debt or a Payment, newest or oldest first. */
+/** One row of a Contact's history: a Debt or a Payment, newest first. */
 data class ContactMovement(
     val id: String,
     val kind: MovementKind,
@@ -100,7 +100,6 @@ data class ContactDetailState(
     val settledTimeline: List<ContactTimelineRow> = emptyList(),
     val settledCount: Int = 0,
     val isSupplier: Boolean = false,
-    val newestFirst: Boolean = true,
     val canRegisterPayments: Boolean = true,
     val canDeleteContacts: Boolean = true,
     /** The amount to settle before deleting, when deleting is refused. */
@@ -155,7 +154,6 @@ class ContactDetailViewModel(
     private val shareStatement: StatementShareCall = StatementExport::sharePdf,
 ) : ViewModel() {
   private data class Dialogs(
-      val newestFirst: Boolean = true,
       val settleFirst: Cents? = null,
       val confirmDelete: Boolean = false,
       val confirmDiscard: Boolean = false,
@@ -203,6 +201,7 @@ class ContactDetailViewModel(
                     whatsappCode = draft.contact.whatsappCode,
                     category = draft.contact.category,
                     note = draft.contact.note,
+                    isSupplier = draft.contact.kind == ContactKind.SUPPLIER,
                     syncFailure = source.refusalText(draft.code),
                     savedDebts = draft.debts,
                     canRegisterPayments = false,
@@ -216,8 +215,6 @@ class ContactDetailViewModel(
           .collect { mutable.value = it }
     }
   }
-
-  fun toggleOrder() = dialogs.update { it.copy(newestFirst = !it.newestFirst) }
 
   /** «حذف المسودة» on a refused new person's page: asks first. */
   fun askDiscard() = dialogs.update { it.copy(confirmDiscard = true) }
@@ -485,7 +482,6 @@ class ContactDetailViewModel(
       return ContactDetailState(
           loaded = view != null,
           missing = view != null,
-          newestFirst = dialogs.newestFirst,
           canRegisterPayments = allowedPayments,
           canDeleteContacts = allowedDelete,
           settleFirst = dialogs.settleFirst,
@@ -541,13 +537,7 @@ class ContactDetailViewModel(
                       movement.creditDebtId in pendingMovementDeletes
               if (deleting) movement.copy(canDelete = false, deletePending = true) else movement
             }
-            .sortedWith(
-                if (dialogs.newestFirst) {
-                  compareByDescending<ContactMovement> { it.createdAt }.thenBy { it.id }
-                } else {
-                  compareBy<ContactMovement> { it.createdAt }.thenBy { it.id }
-                }
-            )
+            .sortedWith(compareByDescending<ContactMovement> { it.createdAt }.thenBy { it.id })
     val after = balancesAfter(ordered)
     val (settled, open) = ordered.partition { it.isSettled }
     return ContactDetailState(
@@ -567,7 +557,6 @@ class ContactDetailViewModel(
         isSupplier = contact.kind == ContactKind.SUPPLIER,
         deleting = ordered.firstOrNull { it.id == dialogs.deleting && it.canDelete },
         undoMovement = dialogs.undoMovementKind,
-        newestFirst = dialogs.newestFirst,
         canRegisterPayments = allowedPayments,
         canDeleteContacts = allowedDelete,
         settleFirst = dialogs.settleFirst,

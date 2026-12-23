@@ -52,7 +52,9 @@ import com.sadad.app.ui.components.WithTopBarActions
 import com.sadad.app.ui.components.formatShekels
 import com.sadad.app.ui.theme.SadadTheme
 import com.sadad.ledger.Cents
+import com.sadad.ledger.ContactKind
 import com.sadad.ledger.Direction
+import com.sadad.ledger.LedgerCommand
 import java.io.File
 import java.time.Duration
 import kotlinx.coroutines.runBlocking
@@ -136,7 +138,7 @@ class ContactDetailScreenTest {
         }
       }
       compose.waitUntil(10_000) { model.state.value.loaded }
-      compose.onNodeWithContentDescription("اتصال").performClick()
+      compose.onNodeWithText("اتصال").performClick()
       assertEquals(Intent.ACTION_DIAL, launched?.action)
       assertEquals("tel:0599123456", launched?.dataString)
     }
@@ -198,6 +200,8 @@ class ContactDetailScreenTest {
       compose.waitUntil(10_000) { model.state.value.movements.size == 2 }
       compose.onNodeWithTag(ContactsTag.MOVEMENTS).performScrollToNode(hasText("باقي 80 من 120"))
       compose.onNodeWithText("باقي 80 من 120").assertIsDisplayed()
+      // The Payment's row and the Debt's both keep the balance they left behind.
+      compose.onNodeWithContentDescription("−120 شيكل").assertExists()
     }
   }
 
@@ -238,7 +242,9 @@ class ContactDetailScreenTest {
     var state by mutableStateOf(ContactDetailState())
     compose.mainClock.autoAdvance = false
     compose.setContent {
-      SadadTheme { WithTopBarActions { ContactBarActions(state, onEdit = {}, onArchive = {}) } }
+      SadadTheme {
+        WithTopBarActions { ContactBarActions(state, onEdit = {}, onShare = {}, onArchive = {}) }
+      }
     }
     state = ContactDetailState(loaded = true)
     compose.mainClock.autoAdvance = true
@@ -384,8 +390,11 @@ class ContactDetailScreenTest {
 
           compose.onNodeWithText("اطلب من صاحب المتجر تفعيل الدفعات").assertIsDisplayed()
           compose.onNodeWithText("استلام دفعة").assertDoesNotExist()
-          // Archive is the menu's only item, so without it there is no menu.
-          compose.onNodeWithTag(ContactsTag.MENU).assertDoesNotExist()
+          // Edit and the statement stay; only the delete goes with the permission.
+          openMenu()
+          compose.onNodeWithText("تعديل").assertIsDisplayed()
+          compose.onNodeWithText("مشاركة الكشف PDF").assertIsDisplayed()
+          compose.onNodeWithText("حذف").assertDoesNotExist()
         }
   }
 
@@ -590,7 +599,7 @@ class ContactDetailScreenTest {
         }
       }
       compose.waitUntil(10_000) { model.state.value.loaded }
-      compose.onNodeWithContentDescription("تذكير على واتساب").performClick()
+      compose.onNodeWithText("تذكير واتساب").performClick()
       assertEquals("https://wa.me/970599123456", launched?.dataString)
       leaveAndReturn(lock)
       assertFalse(lock.locked.value)
@@ -660,6 +669,70 @@ class ContactDetailScreenTest {
     }
   }
 
+  @Test
+  fun theHeaderShowsThePhoneOnceAndTheNoteAndNeverCallsACustomerOne() {
+    val person = contact("سامي", contactId(1), phone = "0599123456", note = "جار المحل")
+    showPage(person) {
+      compose.onAllNodes(hasText("0599123456")).assertCountEquals(1)
+      compose.onNodeWithText("جار المحل").assertIsDisplayed()
+      compose.onNodeWithText("اتصال").assertIsDisplayed()
+      compose.onNodeWithText("تذكير واتساب").assertIsDisplayed()
+      compose.onNodeWithText("زبون", substring = true).assertDoesNotExist()
+      compose.onNodeWithText("مورّد").assertDoesNotExist()
+      compose.onNodeWithText("التصنيف").assertDoesNotExist()
+    }
+  }
+
+  @Test
+  fun aSupplierWithoutPhoneOrNoteShowsTheirKindAndNoCallButton() {
+    val person = contact("مخبز", contactId(1), kind = ContactKind.SUPPLIER)
+    showPage(person) {
+      compose.onNodeWithText("مورّد").assertIsDisplayed()
+      compose.onNodeWithText("اتصال").assertDoesNotExist()
+      compose.onNodeWithText("تذكير واتساب").assertIsDisplayed()
+      compose.onNodeWithText("ملاحظات", substring = true).assertDoesNotExist()
+      compose.onNodeWithText("لم يُضف", substring = true).assertDoesNotExist()
+    }
+  }
+
+  @Test
+  fun theMenuHoldsEditShareAndDeleteAndTheListHasNoSortControl() {
+    var edited = false
+    showPage(contact("سامي", contactId(1)), onEdit = { edited = true }) {
+      compose.onNodeWithText("الحركات").assertExists()
+      compose.onNodeWithText("الأحدث أولًا").assertDoesNotExist()
+      compose.onNodeWithText("الرصيد بعد كل حركة").assertDoesNotExist()
+      compose.onNodeWithContentDescription("تعديل").assertDoesNotExist()
+      openMenu()
+      compose.onNodeWithText("مشاركة الكشف PDF").assertIsDisplayed()
+      compose.onNodeWithText("حذف").assertIsDisplayed()
+      compose.onNodeWithText("تعديل").performClick()
+      assertTrue(edited)
+    }
+  }
+
+  private fun showPage(person: LedgerCommand, onEdit: () -> Unit = {}, check: () -> Unit) {
+    val fixture = runBlocking { TestGraph.signedIn().also { it.seedCommands(listOf(person)) } }
+    fixture.use {
+      val model = model(fixture, person.entityId)
+      compose.setContent {
+        SadadTheme { WithTopBarActions { ContactDetailScreen(model, {}, {}, {}, onEdit) } }
+      }
+      compose.waitUntil(10_000) { model.state.value.loaded }
+      check()
+    }
+  }
+
+  /** The bar draws its actions a recomposition after the page loads. */
+  private fun openMenu() {
+    compose.waitForIdle()
+    compose.waitUntil(10_000) {
+      compose.onAllNodesWithTag(ContactsTag.MENU).fetchSemanticsNodes().isNotEmpty()
+    }
+    compose.onNodeWithTag(ContactsTag.MENU).performClick()
+    compose.waitForIdle()
+  }
+
   private fun openSettled() {
     compose
         .onNodeWithTag(ContactsTag.MOVEMENTS)
@@ -711,13 +784,16 @@ class ContactDetailScreenTest {
       lock.markUnlocked()
       compose.setContent {
         CompositionLocalProvider(LocalContext provides context) {
-          SadadTheme { ContactDetailScreen(model, {}, {}, {}, {}) }
+          SadadTheme { WithTopBarActions { ContactDetailScreen(model, {}, {}, {}, {}) } }
         }
       }
       compose.waitUntil(10_000) { model.state.value.loaded }
-      compose
-          .onNodeWithContentDescription(if (share) "مشاركة الكشف PDF" else "تذكير على واتساب")
-          .performClick()
+      if (share) {
+        openMenu()
+        compose.onNodeWithText("مشاركة الكشف PDF").performClick()
+      } else {
+        compose.onNodeWithText("تذكير واتساب").performClick()
+      }
       compose.waitUntil(10_000) { model.state.value.error != null }
       lock.appStopped()
       ShadowSystemClock.advanceBy(Duration.ofSeconds(61))

@@ -261,6 +261,31 @@ open class ScreenshotTest {
   }
 
   @Test
+  fun contactPageSupplierWithNote() = both { dark ->
+    seeded()
+    val id = awaiting {
+      val graph = checkNotNull(fixture)
+      val scope = checkNotNull(graph.graph.current.value)
+      scope.repository
+          .addContact("مطحنة السلام", null, null, "التوريد كل أحد", null, ContactKind.SUPPLIER)
+          .getOrThrow()
+          .also { graph.settleAll() }
+    }
+    app(ContactDetail(id), dark)
+    shot("76-contact-supplier-note-no-phone", dark)
+  }
+
+  @Test
+  fun contactMenu() = both { dark ->
+    val people = seeded()
+    app(ContactDetail(people.first()), dark)
+    compose.onNode(hasTestTag(ContactsTag.MENU)).performClick()
+    settle()
+    // The menu is its own window: the second root.
+    shot("77-contact-menu", dark, root = 1)
+  }
+
+  @Test
   fun statementMovementRows() = both { dark ->
     seeded()
     app(Home, dark)
@@ -598,9 +623,9 @@ open class ScreenshotTest {
     }
   }
 
-  private fun shot(name: String, dark: Boolean) {
+  private fun shot(name: String, dark: Boolean, root: Int = 0) {
     if (compose.mainClock.autoAdvance) settle()
-    val bitmap = compose.onAllNodes(isRoot())[0].captureToImage().asAndroidBitmap()
+    val bitmap = compose.onAllNodes(isRoot())[root].captureToImage().asAndroidBitmap()
     val file = File(checkNotNull(outDir), "$name-${if (dark) "dark" else "light"}.png")
     file.parentFile?.mkdirs()
     file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }

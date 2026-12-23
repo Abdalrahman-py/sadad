@@ -22,7 +22,6 @@ import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -31,13 +30,10 @@ import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -62,12 +58,10 @@ import androidx.compose.ui.platform.ViewConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -86,6 +80,7 @@ import com.sadad.app.ui.components.EmptyState
 import com.sadad.app.ui.components.HeroBox
 import com.sadad.app.ui.components.MoneyText
 import com.sadad.app.ui.components.MovementRow
+import com.sadad.app.ui.components.PersonAvatar
 import com.sadad.app.ui.components.SadadButton
 import com.sadad.app.ui.components.SadadButtonStyle
 import com.sadad.app.ui.components.SegmentedGap
@@ -95,7 +90,6 @@ import com.sadad.app.ui.components.formatAmount
 import com.sadad.app.ui.components.formatCents
 import com.sadad.app.ui.components.formatShekels
 import com.sadad.app.ui.components.formatTime
-import com.sadad.app.ui.components.nameInitials
 import com.sadad.app.ui.components.toneColor
 import com.sadad.app.ui.theme.SETTLED_ALPHA
 import com.sadad.ledger.Cents
@@ -131,8 +125,8 @@ fun ContactDetailScreen(
 
 /**
  * The Contact board: who they are and where they stand, then every entry with the balance after it,
- * and the two sticky buttons that record for this person. Edit is a button in the header; WhatsApp,
- * the statement and archive sit in the ⋯ menu.
+ * and the two sticky buttons that record for this person. Call and WhatsApp are labelled buttons;
+ * edit, the statement and archive sit in the ⋯ menu.
  */
 @Composable
 internal fun ContactDetailScreen(
@@ -203,7 +197,12 @@ internal fun ContactDetailScreen(
       }
 
   Column(modifier.fillMaxSize()) {
-    ContactBarActions(state = state, onEdit = onEdit, onArchive = viewModel::requestDelete)
+    ContactBarActions(
+        state = state,
+        onEdit = onEdit,
+        onShare = onShare,
+        onArchive = viewModel::requestDelete,
+    )
     Box(Modifier.weight(1f)) {
       LazyColumn(
           Modifier.fillMaxSize().testTag(ContactsTag.MOVEMENTS),
@@ -235,7 +234,6 @@ internal fun ContactDetailScreen(
               )
             }
           }
-          item(key = "draft-info") { InfoCard(state) }
           items(state.savedDebts.size) { index ->
             val debt = state.savedDebts[index]
             Column(
@@ -258,13 +256,9 @@ internal fun ContactDetailScreen(
                 hasPhone = state.phone.isNotBlank(),
                 onCall = onCall,
                 onWhatsApp = onWhatsApp,
-                onShare = onShare,
             )
           }
-          item(key = "info") { InfoCard(state) }
-          item(key = "timeline-head") {
-            TimelineHead(state.newestFirst, viewModel::toggleOrder)
-          }
+          item(key = "timeline-head") { TimelineHead() }
           if (state.timeline.isEmpty()) {
             item(key = "empty") {
               if (state.settledCount == 0) {
@@ -402,11 +396,12 @@ internal fun ContactDetailScreen(
   }
 }
 
-/** Edit and ⋯ «خيارات أخرى» (archive) in the shell's bar; the bar owns back. */
+/** ⋯ «خيارات أخرى» (edit, the statement and archive) in the shell's bar; the bar owns back. */
 @Composable
 internal fun ContactBarActions(
     state: ContactDetailState,
     onEdit: () -> Unit,
+    onShare: () -> Unit,
     onArchive: () -> Unit,
 ) {
   var open by rememberSaveable { mutableStateOf(false) }
@@ -414,55 +409,70 @@ internal fun ContactBarActions(
   val current by rememberUpdatedState(state)
   TopBarActions {
     if (current.missing || !current.loaded || current.syncFailure != null) return@TopBarActions
-    IconButton(onClick = onEdit) {
-      Icon(painterResource(R.drawable.ic_pencil), stringResource(R.string.contacts_edit))
-    }
-    if (!current.canDeleteContacts) return@TopBarActions
     Box {
       IconButton(onClick = { open = true }, modifier = Modifier.testTag(ContactsTag.MENU)) {
         Icon(painterResource(R.drawable.ic_more), stringResource(R.string.contacts_more))
       }
       DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-        val error = MaterialTheme.colorScheme.error
         DropdownMenuItem(
-            text = { Text(stringResource(R.string.contacts_delete)) },
-            leadingIcon = { Icon(painterResource(R.drawable.ic_archive), null) },
+            text = { Text(stringResource(R.string.contacts_edit)) },
             onClick = {
               open = false
-              onArchive()
+              onEdit()
             },
-            colors = MenuDefaults.itemColors(textColor = error, leadingIconColor = error),
         )
+        DropdownMenuItem(
+            text = { Text(stringResource(R.string.contacts_share)) },
+            leadingIcon = { Icon(painterResource(R.drawable.ic_share), null) },
+            onClick = {
+              open = false
+              onShare()
+            },
+        )
+        if (current.canDeleteContacts) {
+          val error = MaterialTheme.colorScheme.error
+          DropdownMenuItem(
+              text = { Text(stringResource(R.string.contacts_delete)) },
+              leadingIcon = { Icon(painterResource(R.drawable.ic_archive), null) },
+              onClick = {
+                open = false
+                onArchive()
+              },
+              colors = MenuDefaults.itemColors(textColor = error, leadingIconColor = error),
+          )
+        }
       }
     }
   }
 }
 
-/** Call, WhatsApp and the statement, as three tonal icon buttons under the balance. */
+/** «اتصال», only with a phone, and «تذكير واتساب», as one row under the balance. */
 @Composable
-private fun ReachButtons(
-    hasPhone: Boolean,
-    onCall: () -> Unit,
-    onWhatsApp: () -> Unit,
-    onShare: () -> Unit,
-) {
+private fun ReachButtons(hasPhone: Boolean, onCall: () -> Unit, onWhatsApp: () -> Unit) {
   Row(
       Modifier.fillMaxWidth().padding(vertical = 12.dp),
-      horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally),
+      horizontalArrangement = Arrangement.spacedBy(8.dp),
   ) {
-    FilledTonalIconButton(onClick = onCall, enabled = hasPhone) {
-      Icon(painterResource(R.drawable.ic_phone), stringResource(R.string.contacts_call))
+    if (hasPhone) {
+      SadadButton(
+          text = stringResource(R.string.contacts_call),
+          onClick = onCall,
+          modifier = Modifier.weight(1f),
+          style = SadadButtonStyle.SOFT,
+          leading = painterResource(R.drawable.ic_phone),
+      )
     }
-    FilledTonalIconButton(onClick = onWhatsApp) {
-      Icon(painterResource(R.drawable.ic_whatsapp), stringResource(R.string.contacts_whatsapp))
-    }
-    FilledTonalIconButton(onClick = onShare) {
-      Icon(painterResource(R.drawable.ic_share), stringResource(R.string.contacts_share))
-    }
+    SadadButton(
+        text = stringResource(R.string.contacts_whatsapp),
+        onClick = onWhatsApp,
+        modifier = Modifier.weight(1f),
+        style = SadadButtonStyle.SOFT,
+        leading = painterResource(R.drawable.ic_whatsapp),
+    )
   }
 }
 
-/** The 56dp initials (round for a customer, squared for a supplier), the name and its line. */
+/** The person icon (squared for a supplier), the name, and only what is known about them. */
 @Composable
 private fun Identity(state: ContactDetailState, supplier: Boolean) {
   val scheme = MaterialTheme.colorScheme
@@ -481,44 +491,38 @@ private fun Identity(state: ContactDetailState, supplier: Boolean) {
     }
     return
   }
-  val type =
-      stringResource(
-          if (supplier) R.string.contacts_type_supplier else R.string.contacts_type_customer
-      )
   Row(
       Modifier.fillMaxWidth().padding(bottom = 12.dp),
       verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.spacedBy(16.dp),
   ) {
-    Box(
-        Modifier.size(56.dp)
-            .background(scheme.primaryContainer, RoundedCornerShape(if (supplier) 16.dp else 28.dp))
-            .clearAndSetSemantics {},
-        contentAlignment = Alignment.Center,
-    ) {
-      Text(
-          nameInitials(state.name),
-          color = scheme.onPrimaryContainer,
-          style = MaterialTheme.typography.titleLarge,
-      )
-    }
+    PersonAvatar(supplier)
     Column(Modifier.weight(1f)) {
       Text(
           state.name,
           style = MaterialTheme.typography.titleLarge,
           modifier = Modifier.testTag(ContactsTag.TITLE).semantics { heading() },
       )
-      Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        val kind = listOf(type, state.category).filter { it.isNotBlank() }.joinToString(" · ")
-        Text(kind, color = scheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
-        if (state.phone.isNotBlank()) {
-          Text("·", color = scheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
-          Text(
-              state.phone,
-              color = scheme.onSurfaceVariant,
-              style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Ltr),
-          )
-        }
+      if (state.phone.isNotBlank()) {
+        Text(
+            state.phone,
+            color = scheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Ltr),
+        )
+      }
+      if (supplier) {
+        Text(
+            stringResource(R.string.contacts_type_supplier),
+            color = scheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodyMedium,
+        )
+      }
+      if (state.note.isNotBlank()) {
+        Text(
+            state.note,
+            color = scheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodyMedium,
+        )
       }
     }
   }
@@ -537,78 +541,13 @@ private fun Hero(net: Long, supplier: Boolean) {
   )
 }
 
-/** What is known about the person: number, category and notes; a hint when nothing is. */
 @Composable
-private fun InfoCard(state: ContactDetailState) {
-  val scheme = MaterialTheme.colorScheme
-  val rows =
-      listOf(
-          Triple(R.string.contacts_info_phone, state.phone, true),
-          Triple(R.string.contacts_info_category, state.category, false),
-          Triple(R.string.contacts_info_note, state.note, false),
-      )
-  OutlinedCard(Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
-    Column(
-        Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-      rows.forEach { (label, value, ltr) ->
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.Top,
-        ) {
-          Text(
-              stringResource(label),
-              color = scheme.onSurfaceVariant,
-              style = MaterialTheme.typography.bodyMedium,
-              modifier = Modifier.width(72.dp),
-          )
-          Text(
-              value.ifBlank { stringResource(R.string.contacts_info_none) },
-              color = if (value.isBlank()) scheme.onSurfaceVariant else scheme.onSurface,
-              fontWeight = if (value.isBlank()) FontWeight.Normal else FontWeight.Medium,
-              style =
-                  MaterialTheme.typography.bodyMedium.let {
-                    if (ltr && value.isNotBlank()) it.copy(textDirection = TextDirection.Ltr)
-                    else it
-                  },
-              modifier = Modifier.weight(1f),
-          )
-        }
-      }
-    }
-  }
-}
-
-/** «الحركات», «الرصيد بعد كل حركة», and the order pill that flips newest and oldest first. */
-@Composable
-private fun TimelineHead(newestFirst: Boolean, onToggle: () -> Unit) {
-  val label =
-      stringResource(if (newestFirst) R.string.contacts_newest else R.string.contacts_oldest)
-  val description = stringResource(R.string.contacts_order, label)
-  Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-    Column(Modifier.weight(1f)) {
-      Text(
-          stringResource(R.string.contacts_movements_title),
-          style = MaterialTheme.typography.titleMedium,
-          modifier = Modifier.semantics { heading() },
-      )
-      Text(
-          stringResource(R.string.contacts_after_each),
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
-          style = MaterialTheme.typography.bodySmall,
-      )
-    }
-    OutlinedButton(
-        onClick = onToggle,
-        modifier = Modifier.semantics { contentDescription = description },
-    ) {
-      Icon(painterResource(R.drawable.ic_sort), null, modifier = Modifier.size(20.dp))
-      Spacer(Modifier.width(8.dp))
-      Text(label)
-    }
-  }
+private fun TimelineHead() {
+  Text(
+      stringResource(R.string.contacts_movements_title),
+      style = MaterialTheme.typography.titleMedium,
+      modifier = Modifier.padding(vertical = 4.dp).semantics { heading() },
+  )
 }
 
 @Composable
