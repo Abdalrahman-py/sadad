@@ -10,6 +10,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import com.sadad.app.feature.history.Period
 import com.sadad.app.feature.history.PeriodPreset
 import com.sadad.app.feature.history.periodOf
+import com.sadad.app.ui.theme.PaletteChoice
 import java.io.File
 import java.time.LocalDate
 import kotlinx.coroutines.CoroutineScope
@@ -49,13 +50,18 @@ fun ExportPeriod.toPeriod(today: LocalDate): Period =
     }
 
 /**
- * `settings.preferences_pb`: the theme, the suppliers switch and the export period, both
- * phone-wide. One instance owns the file, so the activity and the settings screen share [get].
+ * `settings.preferences_pb`: the theme, the palette, the suppliers switch and the export period,
+ * both phone-wide. One instance owns the file, so the activity and the settings screen share [get].
  */
 class ThemePreference private constructor(private val store: DataStore<Preferences>) {
   val theme: Flow<ThemeChoice> =
       store.data.map { saved ->
         ThemeChoice.entries.firstOrNull { it.key == saved[THEME] } ?: ThemeChoice.SYSTEM
+      }
+
+  val palette: Flow<PaletteChoice> =
+      store.data.map { saved ->
+        PaletteChoice.entries.firstOrNull { it.key == saved[PALETTE] } ?: PaletteChoice.DEFAULT
       }
 
   val exportPeriod: Flow<ExportPeriod> = store.data.map { decode(it[EXPORT_PERIOD]) }
@@ -65,6 +71,10 @@ class ThemePreference private constructor(private val store: DataStore<Preferenc
 
   suspend fun setTheme(choice: ThemeChoice) {
     store.edit { it[THEME] = choice.key }
+  }
+
+  suspend fun setPalette(choice: PaletteChoice) {
+    store.edit { it[PALETTE] = choice.key }
   }
 
   suspend fun setSuppliers(on: Boolean) {
@@ -79,6 +89,7 @@ class ThemePreference private constructor(private val store: DataStore<Preferenc
     const val FILE_NAME = "settings.preferences_pb"
 
     private val THEME = stringPreferencesKey("theme")
+    private val PALETTE = stringPreferencesKey("palette")
     private val SUPPLIERS = booleanPreferencesKey("suppliers")
     private val EXPORT_PERIOD = stringPreferencesKey("export_period")
     private val DEFAULT_PERIOD = ExportPeriod.Preset(PeriodPreset.MONTH)

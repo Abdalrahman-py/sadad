@@ -3,6 +3,7 @@ package com.sadad.app.screenshots
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.view.inspector.WindowInspector
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasScrollAction
@@ -46,6 +47,8 @@ import com.sadad.app.ui.SadadApp
 import com.sadad.app.ui.ScreenTag
 import com.sadad.app.ui.Store
 import com.sadad.app.ui.Trash
+import com.sadad.app.ui.theme.LocalPaletteChoice
+import com.sadad.app.ui.theme.PaletteChoice
 import com.sadad.ledger.Cents
 import com.sadad.ledger.Commands
 import com.sadad.ledger.ContactKind
@@ -505,7 +508,30 @@ open class ScreenshotTest {
     shot("52-settings-new-store", dark)
   }
 
+  @Test
+  fun classicPalette() = both { dark ->
+    seeded()
+    savePalette(PaletteChoice.CLASSIC)
+    try {
+      app(Home, dark, PaletteChoice.CLASSIC)
+      shot("80-classic-home", dark)
+      tab(ScreenTag.NAV_STORE)
+      compose
+          .onNode(hasTestTag(SettingsTags.LIST))
+          .performScrollToNode(hasTestTag(SettingsTags.SUPPLIERS))
+      settle()
+      shot("81-classic-settings", dark)
+    } finally {
+      savePalette(PaletteChoice.DEFAULT)
+    }
+  }
+
   // --- fixtures ---
+
+  private fun savePalette(choice: PaletteChoice) = runBlocking {
+    ThemePreference.get(ApplicationProvider.getApplicationContext<SadadApplication>())
+        .setPalette(choice)
+  }
 
   private fun saveSuppliers(on: Boolean) = runBlocking {
     ThemePreference.get(ApplicationProvider.getApplicationContext<SadadApplication>())
@@ -600,9 +626,13 @@ open class ScreenshotTest {
 
   // --- driving the app ---
 
-  private fun app(start: Any, dark: Boolean) {
+  private fun app(start: Any, dark: Boolean, palette: PaletteChoice = PaletteChoice.DEFAULT) {
     ShotApplication.supplied = checkNotNull(fixture).graph
-    compose.setContent { SadadApp(startDestination = start, dark = dark) }
+    compose.setContent {
+      CompositionLocalProvider(LocalPaletteChoice provides palette) {
+        SadadApp(startDestination = start, dark = dark)
+      }
+    }
     settle()
   }
 
