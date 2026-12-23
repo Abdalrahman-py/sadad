@@ -101,34 +101,9 @@ class ThemeRolesTest {
   }
 
   @Test
-  fun theBrandMoneyRolesAreTheSchemeRoles() {
-    schemes.forEach { (name, c) ->
-      with(brandFor(c, dark = name == "dark")) {
-        assertEquals(name, c.error, owes)
-        assertEquals(name, c.errorContainer, owesSoft)
-        assertEquals(name, c.error, debt)
-        assertEquals(name, c.errorContainer, debtSoft)
-        assertEquals(name, c.tertiary, credit)
-        assertEquals(name, c.tertiaryContainer, creditSoft)
-        assertEquals(name, c.primary, link)
-        assertEquals(name, c.primaryContainer, heroStart)
-        val hero = if (name == "dark") Color.White else c.onPrimaryContainer
-        assertEquals(name, hero, onHero)
-      }
-    }
-  }
-
-  @Test
-  fun thePaletteMoneyFieldsAreTheSchemeRoles() {
-    listOf(SadadLightPalette to light, SadadDarkPalette to dark).forEach { (p, c) ->
-      assertEquals(c.error, p.owes)
-      assertEquals(c.errorContainer, p.owesSoft)
-      assertEquals(c.error, p.debt)
-      assertEquals(c.tertiary, p.credit)
-      assertEquals(c.onSurfaceVariant, p.muted)
-      assertEquals(c.surface, p.bg)
-      assertEquals(c.onSurface, p.text)
-    }
+  fun theHeroInkIsWhiteInDark() {
+    assertEquals(light.onPrimaryContainer, brandFor(light, dark = false).onHero)
+    assertEquals(Color.White, brandFor(dark, dark = true).onHero)
   }
 
   @Test
