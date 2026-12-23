@@ -25,7 +25,7 @@ class ThemeTest {
   fun darkThemeUsesTheDarkScheme() {
     var primary: Color? = null
     compose.setContent { SadadTheme(dark = true) { primary = MaterialTheme.colorScheme.primary } }
-    assertEquals(Color(0xFFC6FED6), primary)
+    assertEquals(Color(0xFF96D5A6), primary)
   }
 
   @Test

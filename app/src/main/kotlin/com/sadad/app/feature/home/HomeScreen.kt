@@ -1,7 +1,5 @@
 package com.sadad.app.feature.home
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,31 +9,29 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -53,6 +49,7 @@ import com.sadad.app.ui.components.BalanceTone
 import com.sadad.app.ui.components.MoneyText
 import com.sadad.app.ui.components.MovementCircle
 import com.sadad.app.ui.components.MovementRow
+import com.sadad.app.ui.components.SadadButton
 import com.sadad.app.ui.components.SegmentedGap
 import com.sadad.app.ui.components.formatTime
 import com.sadad.app.ui.components.movementSign
@@ -189,7 +186,7 @@ private fun TodayList(
 private fun OfflineBanner(offline: HomeOffline) {
   Surface(
       color = MaterialTheme.colorScheme.secondaryContainer,
-      shape = RoundedCornerShape(12.dp),
+      shape = MaterialTheme.shapes.medium,
       modifier = Modifier.fillMaxWidth().testTag(HomeTags.OFFLINE),
   ) {
     Row(
@@ -226,7 +223,7 @@ private fun Hero(state: HomeUiState) {
     Surface(
         shape = RoundedCornerShape(28.dp),
         color = scheme.primaryContainer,
-        contentColor = scheme.onPrimaryContainer,
+        contentColor = sadadBrand.onHero,
         modifier = Modifier.fillMaxWidth(),
     ) {
       Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -331,15 +328,12 @@ private fun TodayHeader(
 
 @Composable
 private fun HeaderLink(text: String, tag: String, onClick: () -> Unit) {
-  Box(
-      Modifier.heightIn(min = 48.dp)
-          .clip(RoundedCornerShape(12.dp))
-          .clickable(role = Role.Button, onClick = onClick)
-          .padding(horizontal = 8.dp)
-          .testTag(tag),
-      contentAlignment = Alignment.Center,
+  TextButton(
+      onClick = onClick,
+      colors = ButtonDefaults.textButtonColors(contentColor = sadadBrand.link),
+      modifier = Modifier.testTag(tag),
   ) {
-    Text(text, style = MaterialTheme.typography.labelLarge, color = sadadBrand.link)
+    Text(text)
   }
 }
 
@@ -359,22 +353,11 @@ private fun EmptyStart(onRecord: () -> Unit) {
         color = scheme.onSurface,
         textAlign = TextAlign.Center,
     )
-    Box(
-        Modifier.fillMaxWidth()
-            .height(52.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(scheme.primary)
-            .clickable(onClick = onRecord)
-            .testTag(HomeTags.EMPTY_CTA)
-            .semantics { role = Role.Button },
-        contentAlignment = Alignment.Center,
-    ) {
-      Text(
-          stringResource(R.string.home_empty_cta),
-          style = MaterialTheme.typography.titleMedium,
-          color = scheme.onPrimary,
-      )
-    }
+    SadadButton(
+        stringResource(R.string.home_empty_cta),
+        onRecord,
+        Modifier.fillMaxWidth().testTag(HomeTags.EMPTY_CTA),
+    )
   }
 }
 

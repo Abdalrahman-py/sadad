@@ -70,7 +70,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.sadad.app.BuildConfig
 import com.sadad.app.R
 import com.sadad.app.feature.photo.PhotoKind
@@ -117,7 +116,7 @@ internal fun LazyListScope.storeCard(
             modifier =
                 Modifier.weight(1f)
                     .heightIn(min = 48.dp)
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(MaterialTheme.shapes.medium)
                     .clickable(onClickLabel = description, role = Role.Button) {
                       commands.editProfile(store)
                     }
@@ -139,8 +138,7 @@ internal fun LazyListScope.storeCard(
           Text(
               text = stringResource(R.string.settings_user_line, store.userName),
               color = scheme.onSurfaceVariant,
-              fontSize = 13.sp,
-              lineHeight = 20.sp,
+              style = MaterialTheme.typography.bodyMedium,
               maxLines = 1,
               overflow = TextOverflow.Ellipsis,
           )
@@ -151,7 +149,7 @@ internal fun LazyListScope.storeCard(
           // The board draws this 40 dp tall; the 48 dp touch target is the shell's rule.
           Surface(
               onClick = onToggleStores,
-              shape = RoundedCornerShape(12.dp),
+              shape = MaterialTheme.shapes.medium,
               color = scheme.surfaceVariant,
               contentColor = linkColor(),
               modifier = Modifier.heightIn(min = 48.dp).testTag(SettingsTags.SWITCHER),
@@ -203,33 +201,34 @@ private fun StorePhoto(storeUserId: String?, onOpenPhoto: () -> Unit) {
     }
   }
   val description = stringResource(R.string.photo_store)
-  Box(
+  Surface(
+      onClick = { if (storeUserId != null) onOpenPhoto() },
+      enabled = storeUserId != null,
+      shape = MaterialTheme.shapes.medium,
+      color = scheme.primary,
       modifier =
           Modifier.size(48.dp)
-              .clip(RoundedCornerShape(12.dp))
-              .background(scheme.primary)
-              .clickable(enabled = storeUserId != null, role = Role.Button) {
-                if (storeUserId != null) onOpenPhoto()
-              }
               .semantics { contentDescription = description }
               .testTag(SettingsTags.PHOTO),
-      contentAlignment = Alignment.Center,
   ) {
     val image = bitmap
-    if (image != null) {
-      Image(
-          bitmap = image.asImageBitmap(),
-          contentDescription = null,
-          contentScale = ContentScale.Crop,
-          modifier = Modifier.fillMaxSize(),
-      )
-    } else {
-      Icon(
-          painterResource(R.drawable.ic_store),
-          contentDescription = null,
-          tint = scheme.onPrimary,
-          modifier = Modifier.size(24.dp),
-      )
+    // Surface stretches its child to its own size; the Box centres the 24 dp glyph again.
+    Box(contentAlignment = Alignment.Center) {
+      if (image != null) {
+        Image(
+            bitmap = image.asImageBitmap(),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize(),
+        )
+      } else {
+        Icon(
+            painterResource(R.drawable.ic_store),
+            contentDescription = null,
+            tint = scheme.onPrimary,
+            modifier = Modifier.size(24.dp),
+        )
+      }
     }
   }
 }
@@ -240,7 +239,7 @@ private fun StoreRow(store: SavedStore, onPick: () -> Unit) {
   val name = store.storeName.ifBlank { store.username }
   Surface(
       onClick = onPick,
-      shape = RoundedCornerShape(12.dp),
+      shape = MaterialTheme.shapes.medium,
       color = Color.Transparent,
       modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
   ) {
@@ -253,7 +252,7 @@ private fun StoreRow(store: SavedStore, onPick: () -> Unit) {
       Text(
           text = name,
           color = MaterialTheme.colorScheme.onSurface,
-          fontSize = 15.sp,
+          style = MaterialTheme.typography.bodyLarge,
           maxLines = 1,
           overflow = TextOverflow.Ellipsis,
       )
@@ -268,7 +267,7 @@ private fun AddStoreRow(onAddStore: () -> Unit) {
   val dashed = MaterialTheme.colorScheme.onSurfaceVariant
   Surface(
       onClick = onAddStore,
-      shape = RoundedCornerShape(12.dp),
+      shape = MaterialTheme.shapes.medium,
       color = Color.Transparent,
       modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag(SettingsTags.ADD_STORE),
   ) {
@@ -734,7 +733,7 @@ private fun Initials(name: String) {
           Modifier.size(32.dp)
               .background(
                   MaterialTheme.colorScheme.surfaceContainerHighest,
-                  RoundedCornerShape(12.dp),
+                  MaterialTheme.shapes.medium,
               ),
       contentAlignment = Alignment.Center,
   ) {
@@ -831,7 +830,7 @@ private fun ErrorLine(error: SettingsError) {
               }
           ),
       color = sadadBrand.debt,
-      fontSize = 12.sp,
+      style = MaterialTheme.typography.bodySmall,
   )
 }
 

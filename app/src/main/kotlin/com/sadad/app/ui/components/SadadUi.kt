@@ -3,8 +3,6 @@ package com.sadad.app.ui.components
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -16,7 +14,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
@@ -29,6 +26,7 @@ import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -48,7 +46,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsPropertyKey
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -68,9 +65,6 @@ import com.sadad.app.ui.theme.sadadBrand
  * `button`, `input`/`addField`, `pageHeading` and the logo. Screens build from these, not from raw
  * Material parts, so the look stays the one the shop owners know.
  */
-
-// Fields keep 12dp corners.
-private val FieldShape = RoundedCornerShape(12.dp)
 
 /** The page ground: flat `background`. */
 @Composable
@@ -410,7 +404,7 @@ private fun OutlinedField(
       supportingText = supportingText?.let { { Text(it) } },
       keyboardOptions = keyboardOptions,
       visualTransformation = visualTransformation,
-      shape = FieldShape,
+      shape = MaterialTheme.shapes.medium,
   )
 }
 
@@ -428,22 +422,14 @@ fun SadadPageHeading(
     Row(verticalAlignment = Alignment.CenterVertically) {
       if (onBack != null) {
         val back = stringResource(R.string.common_back)
-        Box(
-            modifier =
-                Modifier.size(40.dp)
-                    .clip(CircleShape)
-                    .clickable(role = Role.Button, onClick = onBack)
-                    .semantics { contentDescription = back },
-            contentAlignment = Alignment.Center,
-        ) {
+        IconButton(onClick = onBack) {
           Icon(
               painterResource(R.drawable.ic_back),
-              contentDescription = null,
+              contentDescription = back,
               tint = scheme.onSurface,
-              modifier = Modifier.size(24.dp),
           )
         }
-        Spacer(Modifier.width(12.dp))
+        Spacer(Modifier.width(4.dp))
       }
       Text(
           title,

@@ -27,44 +27,44 @@ A warning, such as the offline banner, never uses a money role.
 
 ## Roles
 
-The values are the canvas prompt's high-contrast green, with two changes. `outlineVariant` is weaker than `outline`. The prompt leaves out `tertiary`, `onTertiary`, `onSecondary`, `surfaceVariant`, `surfaceContainerLowest`, `surfaceDim` and `surfaceBright`, so these are set here, and no baseline purple shows through. `background` equals `surface`, `surfaceVariant` equals `surfaceContainerHighest`, `surfaceTint` is transparent and `scrim` is black.
+Both schemes are Material Theme Builder's standard-contrast light and dark from the Sadad greens (source `#12512E`, tertiary `#005B66`), chosen 2026-12-20. They replace the canvas prompt's high-contrast green, whose dark scheme had pale containers and pure white text that glared at night. `surfaceTint` is transparent and `scrim` is black.
 
-Forced consequences: light `primaryContainer` is dark green with white text, so the hero, the tonal FAB and the avatar circles are dark in light mode. Light `onSurface` is pure black.
+Consequences: light `primaryContainer` is pale green with dark green text, so the hero and the avatar circles are pale in light mode and dark green in dark mode. Neither `onSurface` is pure black or pure white.
 
 | Role | Light | Dark |
 | --- | --- | --- |
-| `primary` | `#00391C` | `#C6FED6` |
-| `onPrimary` | `#FEFFFE` | `#000000` |
-| `primaryContainer` | `#12512E` | `#96D5A9` |
-| `onPrimaryContainer` | `#FEFFFE` | `#000000` |
-| `secondary` | `#243429` | `#E1F6E7` |
-| `onSecondary` | `#FEFFFE` | `#000000` |
-| `secondaryContainer` | `#3A4B3F` | `#B7CBBD` |
-| `onSecondaryContainer` | `#FEFFFE` | `#000000` |
-| `tertiary` | `#005B66` | `#9EE2EC` |
-| `onTertiary` | `#FFFFFF` | `#000000` |
-| `tertiaryContainer` | `#1E4D54` | `#9FCFD6` |
-| `onTertiaryContainer` | `#FEFFFF` | `#000000` |
-| `error` | `#B3261E` | `#F2B8B5` |
-| `onError` | `#FFFFFF` | `#601410` |
-| `errorContainer` | `#F9DEDC` | `#8C1D18` |
-| `onErrorContainer` | `#410E0B` | `#F9DEDC` |
-| `surface` | `#F5FBF6` | `#101411` |
-| `onSurface` | `#000000` | `#FEFFFE` |
-| `surfaceVariant` | `#DEE4E0` | `#313633` |
-| `onSurfaceVariant` | `#141E17` | `#E7F4EA` |
-| `inverseSurface` | `#2D312E` | `#DEE4E0` |
-| `inverseOnSurface` | `#ECF2EE` | `#2D312E` |
-| `inversePrimary` | `#96D5A9` | `#2E6A45` |
-| `surfaceContainerLowest` | `#FFFFFF` | `#0B0F0C` |
-| `surfaceContainerLow` | `#EFF5F1` | `#181C1A` |
-| `surfaceContainer` | `#EAEFEB` | `#1C211E` |
-| `surfaceContainerHigh` | `#E4EAE5` | `#272B28` |
-| `surfaceContainerHighest` | `#DEE4E0` | `#313633` |
-| `surfaceDim` | `#D6DBD7` | `#101411` |
-| `surfaceBright` | `#F5FBF6` | `#363A37` |
-| `outline` | `#28332B` | `#D8E6DC` |
-| `outlineVariant` | `#BFC9C2` | `#414943` |
+| `primary` | `#2E6A44` | `#96D5A6` |
+| `onPrimary` | `#FFFFFF` | `#00391C` |
+| `primaryContainer` | `#B1F1C1` | `#11512E` |
+| `onPrimaryContainer` | `#11512E` | `#B1F1C1` |
+| `secondary` | `#4F6353` | `#B6CCB9` |
+| `onSecondary` | `#FFFFFF` | `#223527` |
+| `secondaryContainer` | `#D2E8D4` | `#384B3C` |
+| `onSecondaryContainer` | `#384B3C` | `#D2E8D4` |
+| `tertiary` | `#3A646F` | `#A2CEDA` |
+| `onTertiary` | `#FFFFFF` | `#023640` |
+| `tertiaryContainer` | `#BEEAF6` | `#214C57` |
+| `onTertiaryContainer` | `#214C57` | `#BEEAF6` |
+| `error` | `#BA1A1A` | `#FFB4AB` |
+| `onError` | `#FFFFFF` | `#690005` |
+| `errorContainer` | `#FFDAD6` | `#93000A` |
+| `onErrorContainer` | `#93000A` | `#FFDAD6` |
+| `surface` | `#F6FBF3` | `#101510` |
+| `onSurface` | `#181D18` | `#DFE4DC` |
+| `surfaceVariant` | `#DDE5DB` | `#414942` |
+| `onSurfaceVariant` | `#414942` | `#C0C9BF` |
+| `inverseSurface` | `#2C322D` | `#DFE4DC` |
+| `inverseOnSurface` | `#EDF2EB` | `#2C322D` |
+| `inversePrimary` | `#96D5A6` | `#2E6A44` |
+| `surfaceContainerLowest` | `#FFFFFF` | `#0A0F0B` |
+| `surfaceContainerLow` | `#F0F5ED` | `#181D18` |
+| `surfaceContainer` | `#EAEFE8` | `#1C211C` |
+| `surfaceContainerHigh` | `#E5EAE2` | `#262B27` |
+| `surfaceContainerHighest` | `#DFE4DC` | `#313631` |
+| `surfaceDim` | `#D7DBD4` | `#101510` |
+| `surfaceBright` | `#F6FBF3` | `#353A35` |
+| `outline` | `#717971` | `#8B938A` |
+| `outlineVariant` | `#C0C9BF` | `#414942` |
 
 ## Contrast
 
@@ -72,27 +72,27 @@ WCAG 2 ratios, computed from the hex values.
 
 | Pair | Light | Dark |
 | --- | --- | --- |
-| `onPrimary` on `primary` | 13.08:1 | 18.55:1 |
-| `onPrimaryContainer` on `primaryContainer` | 9.34:1 | 12.39:1 |
-| `onSecondary` on `secondary` | 13.11:1 | 18.54:1 |
-| `onSecondaryContainer` on `secondaryContainer` | 9.28:1 | 12.29:1 |
-| `onTertiary` on `tertiary` | 7.81:1 | 14.54:1 |
-| `onTertiaryContainer` on `tertiaryContainer` | 9.34:1 | 12.37:1 |
-| `onError` on `error` | 6.54:1 | 7.66:1 |
-| `onErrorContainer` on `errorContainer` | 12.77:1 | 7.17:1 |
-| `onSurface` on `surface` | 20.01:1 | 18.54:1 |
-| `onSurfaceVariant` on `surfaceContainerHighest` | 13.26:1 | 10.86:1 |
-| `inverseOnSurface` on `inverseSurface` | 11.63:1 | 10.24:1 |
-| `inversePrimary` on `inverseSurface` | 7.79:1 | 4.99:1 |
-| `outline` on `surface` | 12.52:1 | 14.40:1 |
-| `outline` on `surfaceContainerLowest` | 13.14:1 | 14.96:1 |
-| `outline` on `surfaceContainerLow` | 11.89:1 | 13.34:1 |
-| `outline` on `surfaceContainer` | 11.29:1 | 12.66:1 |
-| `outline` on `surfaceContainerHigh` | 10.76:1 | 11.13:1 |
-| `outline` on `surfaceContainerHighest` | 10.18:1 | 9.54:1 |
-| `error` on `surfaceContainerHighest` | 5.07:1 | 7.21:1 |
-| `tertiary` on `surfaceContainerHighest` | 6.06:1 | 8.52:1 |
-| `outlineVariant` on `surface` | 1.62:1 | 2.00:1 |
+| `onPrimary` on `primary` | 6.44:1 | 7.72:1 |
+| `onPrimaryContainer` on `primaryContainer` | 7.24:1 | 7.24:1 |
+| `onSecondary` on `secondary` | 6.48:1 | 7.67:1 |
+| `onSecondaryContainer` on `secondaryContainer` | 7.25:1 | 7.25:1 |
+| `onTertiary` on `tertiary` | 6.50:1 | 7.72:1 |
+| `onTertiaryContainer` on `tertiaryContainer` | 7.28:1 | 7.28:1 |
+| `onError` on `error` | 6.46:1 | 7.72:1 |
+| `onErrorContainer` on `errorContainer` | 7.24:1 | 7.24:1 |
+| `onSurface` on `surface` | 16.30:1 | 14.31:1 |
+| `onSurfaceVariant` on `surfaceContainerHighest` | 7.21:1 | 7.25:1 |
+| `inverseOnSurface` on `inverseSurface` | 11.55:1 | 10.16:1 |
+| `inversePrimary` on `inverseSurface` | 7.72:1 | 4.99:1 |
+| `outline` on `surface` | 4.28:1 | 5.84:1 |
+| `outline` on `surfaceContainerLowest` | 4.49:1 | 6.11:1 |
+| `outline` on `surfaceContainerLow` | 4.06:1 | 5.41:1 |
+| `outline` on `surfaceContainer` | 3.85:1 | 5.17:1 |
+| `outline` on `surfaceContainerHigh` | 3.68:1 | 4.56:1 |
+| `outline` on `surfaceContainerHighest` | 3.48:1 | 3.90:1 |
+| `error` on `surfaceContainerHighest` | 5.00:1 | 7.26:1 |
+| `tertiary` on `surfaceContainerHighest` | 5.03:1 | 7.27:1 |
+| `outlineVariant` on `surface` | 1.62:1 | 1.98:1 |
 
 ## Until ticket 223: `sadadPalette` and `sadadBrand`
 

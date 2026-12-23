@@ -16,6 +16,7 @@ import com.sadad.app.testing.seedPayment
 import com.sadad.ledger.Cents
 import com.sadad.ledger.CommandType
 import com.sadad.ledger.Commands
+import com.sadad.ledger.ContactKind
 import com.sadad.ledger.DebtCorrect
 import com.sadad.ledger.Direction
 import com.sadad.ledger.LedgerView
@@ -893,29 +894,28 @@ class ContactDetailViewModelTest {
   }
 
   @Test
-  fun aPayableMovementWithNoPayableBalanceStillShowsTheSupplierLook() = runTest {
+  fun theSavedKindDecidesTheSupplierLookNotAPayableMovement() = runTest {
     TestGraph.signedIn().use { fixture ->
-      val person = contact("سامي", contactId(1), minute = 0)
-      val payableDebt =
+      // A customer's «له» credit is a payable debt; they stay a customer.
+      val customer = contact("سامي", contactId(1), minute = 0)
+      val credit =
           debt(
-              person.entityId,
+              customer.entityId,
               3_000,
               direction = Direction.PAYABLE,
               id = contactId(11),
               minute = 1,
           )
-      val paid = payment(payableDebt.entityId, 3_000, id = contactId(12), minute = 2)
-      fixture.seedCommands(listOf(person, payableDebt, paid))
+      val supplier = contact("مورد", contactId(2), minute = 2, kind = ContactKind.SUPPLIER)
+      fixture.seedCommands(listOf(customer, credit, supplier))
 
-      val model =
-          ContactDetailViewModel(fixture.graph.contactDetailSource(), person.entityId, context)
-              .also {
-                fixture.closeWithStore(it.viewModelScope)
-              }
-      val state = model.state.first { it.loaded && it.movements.size == 2 }
-
-      assertEquals(Cents.ZERO, state.payable)
-      assertTrue(state.isSupplier)
+      fun model(id: String) =
+          ContactDetailViewModel(fixture.graph.contactDetailSource(), id, context).also {
+            fixture.closeWithStore(it.viewModelScope)
+          }
+      val asCustomer = model(customer.entityId).state.first { it.loaded && it.movements.size == 1 }
+      assertFalse(asCustomer.isSupplier)
+      assertTrue(model(supplier.entityId).state.first { it.loaded }.isSupplier)
     }
   }
 

@@ -227,7 +227,7 @@ private fun SupplierSwitch(state: ContactFormState, onKindChange: (ContactKind) 
   Row(
       Modifier.fillMaxWidth()
           .heightIn(min = 48.dp)
-          .clip(RoundedCornerShape(12.dp))
+          .clip(MaterialTheme.shapes.medium)
           .toggleable(
               value = supplier,
               enabled = !state.busy,

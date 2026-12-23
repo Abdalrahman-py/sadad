@@ -26,7 +26,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CardDefaults
@@ -60,7 +59,6 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sadad.app.R
 import com.sadad.app.data.sync.SyncStatus
@@ -163,7 +161,7 @@ fun LoginScreen(
           Text(
               stringResource(R.string.login_no_account),
               color = scheme.onSurfaceVariant,
-              fontSize = 13.sp,
+              style = MaterialTheme.typography.bodyMedium,
               modifier = Modifier.align(Alignment.CenterVertically),
           )
           SadadButton(
@@ -176,8 +174,7 @@ fun LoginScreen(
         Text(
             stringResource(R.string.login_footnote),
             color = scheme.onSurfaceVariant,
-            fontSize = 12.sp,
-            lineHeight = 19.sp,
+            style = MaterialTheme.typography.bodySmall,
             textAlign = TextAlign.Center,
             modifier = Modifier.padding(top = 8.dp),
         )
@@ -254,7 +251,7 @@ fun PasswordChangeScreen(
       Row(
           Modifier.fillMaxWidth()
               .heightIn(min = 48.dp)
-              .clip(RoundedCornerShape(12.dp))
+              .clip(MaterialTheme.shapes.medium)
               .toggleable(value = shown, role = Role.Checkbox, onValueChange = { shown = it }),
           verticalAlignment = Alignment.CenterVertically,
           horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -264,7 +261,11 @@ fun PasswordChangeScreen(
             onCheckedChange = null,
             modifier = Modifier.padding(horizontal = 8.dp),
         )
-        Text(stringResource(R.string.password_show_all), color = scheme.onSurface, fontSize = 14.sp)
+        Text(
+            stringResource(R.string.password_show_all),
+            color = scheme.onSurface,
+            style = MaterialTheme.typography.bodyMedium,
+        )
       }
       PasswordRules(rules)
       AuthError(state.error)
@@ -312,7 +313,7 @@ private fun PasswordRules(rules: List<Pair<String, Boolean>>) {
             tint = ink,
             modifier = Modifier.size(16.dp),
         )
-        Text(label, color = ink, fontSize = 13.sp, lineHeight = 20.sp)
+        Text(label, color = ink, style = MaterialTheme.typography.bodyMedium)
       }
     }
   }
@@ -348,8 +349,7 @@ fun AwaitingApprovalScreen(
         Text(
             status,
             color = scheme.onSurfaceVariant,
-            fontSize = 12.sp,
-            lineHeight = 18.sp,
+            style = MaterialTheme.typography.bodySmall,
         )
       }
       if (state.needsDetails) {

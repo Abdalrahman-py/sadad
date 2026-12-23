@@ -13,6 +13,7 @@ import com.sadad.app.export.StatementExport
 import com.sadad.app.export.StatementHeader
 import com.sadad.ledger.Cents
 import com.sadad.ledger.Commands
+import com.sadad.ledger.ContactKind
 import com.sadad.ledger.DebtOrigin
 import com.sadad.ledger.Direction
 import com.sadad.ledger.LedgerView
@@ -546,7 +547,8 @@ class ContactDetailViewModel(
         payable = payable,
         movements = ordered,
         timeline = timeline,
-        isSupplier = payable > Cents.ZERO || ordered.any { it.direction == Direction.PAYABLE },
+        // The saved kind, which the edit form changes: a customer's «له» credit is payable too.
+        isSupplier = contact.kind == ContactKind.SUPPLIER,
         deleting = ordered.firstOrNull { it.id == dialogs.deleting && it.canDelete },
         undoMovement = dialogs.undoMovementKind,
         newestFirst = dialogs.newestFirst,

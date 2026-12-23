@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 
@@ -91,8 +92,18 @@ internal constructor(
     }
   }
 
+  /**
+   * Set by a pull, cleared when a pass ends or sync is offline. The background pass that runs every
+   * few seconds while the app is open must not drop the pull spinner over the hero each time.
+   */
+  private val pulled = MutableStateFlow(false)
+  private var passRunning = false
+
   /** The pull to refresh on Home starts one pass for the open store; offline it ends at once. */
-  fun refresh() = source.refresh()
+  fun refresh() {
+    pulled.value = true
+    source.refresh()
+  }
 
   // The Room queries answer once the summary fill ends (summaryReady); a sync status flip never
   // reaches the heavy part.
@@ -127,14 +138,24 @@ internal constructor(
         if (scope == null) {
           flowOf(Banner(null, false))
         } else {
-          combine(scope.outbox.rows, source.syncStatus(scope.account.storeUserId)) { rows, status ->
+          val statuses =
+              source.syncStatus(scope.account.storeUserId).onEach {
+                // shortcut: a pass too short to be seen Running leaves the flag set, so the next
+                // background pass shows the spinner once; a pass id from the engine would fix it.
+                if (it == SyncStatus.Running) passRunning = true
+                else if (passRunning || it == SyncStatus.Offline) {
+                  passRunning = false
+                  pulled.value = false
+                }
+              }
+          combine(scope.outbox.rows, statuses, pulled) { rows, status, pull ->
             val queued = rows.count { it.state == OutboxState.QUEUED }
             val offline = status == SyncStatus.Offline || !scope.isOnline()
             val leaseEndsAt = source.offlineUntil(scope.account)?.let(Instant::ofEpochMilli)
             Banner(
                 offline = if (offline && queued > 0) HomeOffline(queued, leaseEndsAt) else null,
-                // The pull spinner is the running pass itself; offline never enters it.
-                refreshing = status == SyncStatus.Running,
+                // The spinner is the pass the owner pulled; offline never enters it.
+                refreshing = pull && status == SyncStatus.Running,
             )
           }
         }

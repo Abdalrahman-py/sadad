@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Badge
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -36,7 +35,7 @@ fun PersonIcon(modifier: Modifier = Modifier) {
 /** The person icon in its 40dp circle, for headers outside a segmented list. */
 @Composable
 fun PersonAvatar(supplier: Boolean = false, modifier: Modifier = Modifier) {
-  val shape = if (supplier) RoundedCornerShape(12.dp) else CircleShape
+  val shape = if (supplier) MaterialTheme.shapes.medium else CircleShape
   Box(
       modifier
           .size(40.dp)
