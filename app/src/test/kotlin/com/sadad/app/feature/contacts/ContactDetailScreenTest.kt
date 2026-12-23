@@ -27,6 +27,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -177,6 +178,10 @@ class ContactDetailScreenTest {
         runCatching { compose.onNodeWithText("حذف الدين؟").assertIsDisplayed() }.isSuccess
       }
       compose.onNodeWithText("حذف").performClick()
+      // The offer follows the state off the test dispatcher, so idling alone does not wait for it.
+      compose.waitUntil(5_000) {
+        compose.onAllNodesWithText("تراجع").fetchSemanticsNodes().isNotEmpty()
+      }
       compose.onNodeWithText("تراجع").performClick()
       compose.waitUntil(5_000) { model.state.value.undoMovement == null }
       assertTrue(
