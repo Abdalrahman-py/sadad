@@ -835,7 +835,7 @@ private fun ModeToggle(state: QuickAddState, model: QuickAddViewModel, supplier:
   val canPay = !state.restricted && state.newPerson == null
   // Tonal when checked: the save button stays the only filled accent one.
   val colors =
-      ToggleButtonDefaults.toggleButtonColors(
+      ToggleButtonDefaults.colors(
           checkedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
           checkedContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
       )
