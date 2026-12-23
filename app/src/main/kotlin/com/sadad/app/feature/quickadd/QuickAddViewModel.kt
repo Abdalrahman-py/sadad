@@ -860,6 +860,10 @@ class QuickAddViewModel(
                 ?.contacts
                 ?.firstOrNull { it.id == person.id && it.pending }
                 ?.operationId
+    // A summed entry keeps its parts («خبز (1+30+8)»): the owner can read back how it added up.
+    val parts = (current.terms + current.amount).filter { it.isNotBlank() }
+    val sum = parts.takeIf { it.size > 1 }?.joinToString("+")
+    val debtNote = if (sum == null) note else note?.let { "$it ($sum)" } ?: sum
     val debt =
         Commands.debtCreate(
             origin,
@@ -867,7 +871,7 @@ class QuickAddViewModel(
             person.id,
             person.kind.debtDirection,
             amount,
-            note,
+            debtNote,
             if (person.kind == ContactKind.CUSTOMER) current.dueDate else null,
             dependsOn = listOfNotNull(parent),
         )

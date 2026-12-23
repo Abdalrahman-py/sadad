@@ -5,9 +5,6 @@ import androidx.compose.animation.AnimatedContentTransitionScope.SlideDirection
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -33,6 +30,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBarItem
@@ -50,18 +48,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.LayoutDirection
@@ -397,28 +390,29 @@ internal fun SadadShell(
           // Consumed, so a destination with its own Scaffold does not add the bar or keyboard
           // insets again; every destination clears the keyboard without handling it itself.
           modifier = Modifier.padding(insets).consumeWindowInsets(insets),
-          // A pushed page fades in with a short slide from inline-end (the left in RTL) over the
-          // old page fading out; back is the exact reverse, and predictive back scrubs it.
+          // Fade through, like the tabs: the old page is gone before the pushed one fades in with a
+          // short slide from inline-end (the left in RTL), so the two never show through each
+          // other. Back is the exact reverse, and predictive back scrubs it.
           enterTransition = {
             if (isTabSwitch(pop = false))
                 fadeIn(tween(TAB_FADE_IN_MS, delayMillis = TAB_FADE_OUT_MS))
             else
-                fadeIn(motion.fastEffectsSpec()) +
+                fadeIn(tween(PUSH_FADE_IN_MS, delayMillis = PUSH_FADE_OUT_MS)) +
                     slideIntoContainer(SlideDirection.Start, motion.fastSpatialSpec()) { it / 10 }
           },
           exitTransition = {
             if (isTabSwitch(pop = false)) fadeOut(tween(TAB_FADE_OUT_MS))
-            else fadeOut(motion.fastEffectsSpec(), targetAlpha = PUSHED_UNDER_ALPHA)
+            else fadeOut(tween(PUSH_FADE_OUT_MS))
           },
           popEnterTransition = {
             if (isTabSwitch(pop = true))
                 fadeIn(tween(TAB_FADE_IN_MS, delayMillis = TAB_FADE_OUT_MS))
-            else fadeIn(motion.fastEffectsSpec(), initialAlpha = PUSHED_UNDER_ALPHA)
+            else fadeIn(tween(PUSH_FADE_IN_MS, delayMillis = PUSH_FADE_OUT_MS))
           },
           popExitTransition = {
             if (isTabSwitch(pop = true)) fadeOut(tween(TAB_FADE_OUT_MS))
             else
-                fadeOut(motion.fastEffectsSpec()) +
+                fadeOut(tween(PUSH_FADE_OUT_MS)) +
                     slideOutOfContainer(SlideDirection.End, motion.fastSpatialSpec()) { it / 10 }
           },
           builder = destinations,
@@ -440,7 +434,9 @@ private fun AnimatedContentTransitionScope<NavBackStackEntry>.isTabSwitch(pop: B
 private val TAB_ROOTS = listOf(Home::class, People::class, Activity::class, Store::class)
 
 /** The page under a push only fades slightly; back brings it up from there. */
-private const val PUSHED_UNDER_ALPHA = 0.6f
+// Material fade through: the old page leaves in the first 90 ms of 300.
+private const val PUSH_FADE_OUT_MS = 90
+private const val PUSH_FADE_IN_MS = 210
 private const val TAB_FADE_OUT_MS = 50
 private const val TAB_FADE_IN_MS = 100
 
@@ -511,7 +507,8 @@ private enum class Tab {
 /** The tab a destination belongs to. */
 private fun activeTab(destination: NavDestination?): Tab? =
     when {
-      destination.isAny(listOf(QuickAdd::class)) -> null
+      // The bell's page belongs to no tab: lighting الرئيسية there says the owner is home.
+      destination.isAny(listOf(QuickAdd::class, Notifications::class)) -> null
       destination.isAny(listOf(People::class, ContactDetail::class, ContactForm::class)) ->
           Tab.PEOPLE
       destination.isAny(listOf(Activity::class)) -> Tab.ACTIVITY
@@ -698,37 +695,19 @@ private data class BadgeLook(val fill: Color, val ink: Color, val glyph: Int, va
 @Composable
 private fun RecordItem(modifier: Modifier = Modifier, onClick: () -> Unit) {
   val description = stringResource(R.string.nav_record_description)
-  val primary = sadadPalette.primary
-  Box(
+  // An M3 FAB kept round (ticket 245): it sits in the bar's centre slot, not above the bar.
+  FloatingActionButton(
+      onClick = onClick,
       modifier =
           modifier
               .size(RecordSize)
-              .shadow(6.dp, CircleShape)
-              .clip(CircleShape)
-              .background(primary, CircleShape)
-              .clickable(role = Role.Button, onClick = onClick)
               .semantics { contentDescription = description }
               .testTag(ScreenTag.NAV_RECORD),
-      contentAlignment = Alignment.Center,
+      shape = CircleShape,
+      containerColor = sadadPalette.primary,
+      contentColor = Color.White,
   ) {
-    Canvas(Modifier.size(26.dp)) {
-      val stroke = 3.5.dp.toPx()
-      val arm = size.minDimension / 2f - stroke / 2f
-      drawLine(
-          Color.White,
-          Offset(center.x - arm, center.y),
-          Offset(center.x + arm, center.y),
-          stroke,
-          StrokeCap.Round,
-      )
-      drawLine(
-          Color.White,
-          Offset(center.x, center.y - arm),
-          Offset(center.x, center.y + arm),
-          stroke,
-          StrokeCap.Round,
-      )
-    }
+    Icon(painterResource(R.drawable.ic_record), null, Modifier.size(28.dp))
   }
 }
 

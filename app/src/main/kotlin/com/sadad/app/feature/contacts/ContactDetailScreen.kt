@@ -31,7 +31,6 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.OutlinedButton
@@ -61,11 +60,9 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
@@ -482,18 +479,13 @@ private fun Identity(state: ContactDetailState, supplier: Boolean) {
       )
       Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         val kind = listOf(type, state.category).filter { it.isNotBlank() }.joinToString(" · ")
-        Text(kind, color = scheme.onSurfaceVariant, fontSize = 13.sp, lineHeight = 20.sp)
+        Text(kind, color = scheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
         if (state.phone.isNotBlank()) {
-          Text("·", color = scheme.onSurfaceVariant, fontSize = 13.sp)
+          Text("·", color = scheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
           Text(
               state.phone,
               color = scheme.onSurfaceVariant,
-              style =
-                  TextStyle(
-                      fontSize = 13.sp,
-                      lineHeight = 20.sp,
-                      textDirection = TextDirection.Ltr,
-                  ),
+              style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Ltr),
           )
         }
       }
@@ -538,25 +530,17 @@ private fun InfoCard(state: ContactDetailState) {
           Text(
               stringResource(label),
               color = scheme.onSurfaceVariant,
-              fontSize = 13.sp,
-              lineHeight = 20.sp,
+              style = MaterialTheme.typography.bodyMedium,
               modifier = Modifier.width(72.dp),
           )
           Text(
               value.ifBlank { stringResource(R.string.contacts_info_none) },
               color = if (value.isBlank()) scheme.onSurfaceVariant else scheme.onSurface,
-              fontSize = 14.sp,
-              lineHeight = 21.sp,
               fontWeight = if (value.isBlank()) FontWeight.Normal else FontWeight.Medium,
               style =
-                  if (ltr && value.isNotBlank()) {
-                    LocalTextStyle.current.copy(
-                        textDirection = TextDirection.Ltr,
-                        fontSize = 14.sp,
-                        lineHeight = 21.sp,
-                    )
-                  } else {
-                    LocalTextStyle.current
+                  MaterialTheme.typography.bodyMedium.let {
+                    if (ltr && value.isNotBlank()) it.copy(textDirection = TextDirection.Ltr)
+                    else it
                   },
               modifier = Modifier.weight(1f),
           )

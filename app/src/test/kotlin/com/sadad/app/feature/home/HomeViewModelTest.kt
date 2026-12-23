@@ -218,6 +218,10 @@ class HomeViewModelTest {
       model.state.first { it.refreshing }
       status.emit(SyncStatus.Idle)
       assertFalse(model.state.first { !it.refreshing }.refreshing)
+
+      // The background pass that runs while the app is open never shows the pull spinner.
+      status.emit(SyncStatus.Running)
+      assertFalse(model.state.value.refreshing)
     }
   }
 

@@ -3,7 +3,6 @@ package com.sadad.app.feature.quickadd
 import android.content.Context
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
@@ -14,6 +13,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -27,8 +27,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -41,8 +39,9 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
-import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SearchBar
+import androidx.compose.material3.SearchBarDefaults
 import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -69,7 +68,6 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
@@ -87,12 +85,10 @@ import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
@@ -361,7 +357,7 @@ private fun PickerStep(state: QuickAddState, model: QuickAddViewModel) {
           Text(
               stringResource(R.string.quickadd_no_results),
               color = scheme.onSurfaceVariant,
-              fontSize = 13.sp,
+              style = MaterialTheme.typography.bodyMedium,
               modifier = Modifier.padding(vertical = 8.dp),
           )
         }
@@ -416,9 +412,10 @@ private fun EmptyPicker(
   }
 }
 
+/** The stock M3 search bar, as People has it, always collapsed: the list below is the results. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SearchField(query: String, onQuery: (String) -> Unit, onClear: () -> Unit) {
-  val scheme = MaterialTheme.colorScheme
   val hint = stringResource(R.string.quickadd_search_hint)
   val focus = remember { FocusRequester() }
   val keyboard = LocalSoftwareKeyboardController.current
@@ -431,57 +428,61 @@ private fun SearchField(query: String, onQuery: (String) -> Unit, onClear: () ->
     focus.requestFocus()
     keyboard?.show()
   }
-  Surface(
-      color = scheme.surfaceContainerHigh,
-      shape = CircleShape,
-      modifier = Modifier.fillMaxWidth().height(52.dp),
-  ) {
-    Row(
-        Modifier.fillMaxSize().padding(start = 16.dp, end = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-      Icon(painterResource(R.drawable.ic_search), null, tint = scheme.onSurfaceVariant)
-      BasicTextField(
-          value = text,
-          onValueChange = {
-            text = it
-            onQuery(it)
-          },
-          singleLine = true,
-          textStyle = LocalTextStyle.current.copy(fontSize = 15.sp, color = scheme.onSurface),
-          cursorBrush = SolidColor(scheme.primary),
-          keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
-          modifier =
-              Modifier.weight(1f).focusRequester(focus).testTag(QuickAddTags.SEARCH).semantics {
-                contentDescription = hint
-                this[SadadFieldHint] = hint
-              },
-          decorationBox = { inner ->
-            Box(Modifier.fillMaxWidth()) {
-              if (text.isEmpty()) Text(hint, color = scheme.onSurfaceVariant, fontSize = 15.sp)
-              inner()
-            }
-          },
-      )
-      if (text.isNotEmpty()) {
-        IconButton(
-            onClick = {
-              text = ""
-              onClear()
+  val container = MaterialTheme.colorScheme.surfaceContainerHigh
+  SearchBar(
+      inputField = {
+        SearchBarDefaults.InputField(
+            query = text,
+            onQueryChange = {
+              text = it
+              onQuery(it)
             },
-            modifier = Modifier.testTag(QuickAddTags.CLEAR),
-        ) {
-          Icon(
-              painterResource(R.drawable.ic_close),
-              stringResource(R.string.quickadd_clear_search),
-              tint = scheme.onSurfaceVariant,
-              modifier = Modifier.size(20.dp),
-          )
-        }
-      }
-    }
-  }
+            onSearch = {},
+            expanded = false,
+            onExpandedChange = {},
+            placeholder = { Text(hint, maxLines = 1) },
+            leadingIcon = {
+              Icon(painterResource(R.drawable.ic_search), contentDescription = null)
+            },
+            trailingIcon =
+                if (text.isEmpty()) null
+                else {
+                  {
+                    IconButton(
+                        onClick = {
+                          text = ""
+                          onClear()
+                        },
+                        modifier = Modifier.testTag(QuickAddTags.CLEAR),
+                    ) {
+                      Icon(
+                          painterResource(R.drawable.ic_close),
+                          stringResource(R.string.quickadd_clear_search),
+                      )
+                    }
+                  }
+                },
+            colors =
+                SearchBarDefaults.inputFieldColors(
+                    focusedContainerColor = container,
+                    unfocusedContainerColor = container,
+                ),
+            modifier =
+                Modifier.fillMaxWidth()
+                    .focusRequester(focus)
+                    .testTag(QuickAddTags.SEARCH)
+                    .semantics {
+                      contentDescription = hint
+                      this[SadadFieldHint] = hint
+                    },
+        )
+      },
+      expanded = false,
+      onExpandedChange = {},
+      colors = SearchBarDefaults.colors(containerColor = container),
+      windowInsets = WindowInsets(0),
+      modifier = Modifier.fillMaxWidth(),
+  ) {}
 }
 
 @Composable
@@ -489,7 +490,7 @@ private fun BlockedCard() {
   val scheme = MaterialTheme.colorScheme
   Surface(
       color = scheme.surfaceContainerHighest,
-      shape = RoundedCornerShape(12.dp),
+      shape = MaterialTheme.shapes.medium,
       modifier = Modifier.fillMaxWidth().testTag(QuickAddTags.BLOCKED),
   ) {
     Row(
@@ -499,13 +500,12 @@ private fun BlockedCard() {
       Column(Modifier.weight(1f)) {
         Text(
             stringResource(R.string.quickadd_blocked_title),
-            style = MaterialTheme.typography.titleSmall,
-            fontSize = 14.sp,
+            style = MaterialTheme.typography.bodyMedium,
             color = scheme.onSurface,
         )
         Text(
             stringResource(R.string.quickadd_blocked_body),
-            fontSize = 12.sp,
+            style = MaterialTheme.typography.bodySmall,
             color = scheme.onSurfaceVariant,
         )
       }
@@ -562,16 +562,14 @@ private fun AddNewRow(name: String, onClick: () -> Unit) {
   val scheme = MaterialTheme.colorScheme
   val link = scheme.primary
   Surface(
+      onClick = onClick,
       color = Color.Transparent,
-      shape = RoundedCornerShape(12.dp),
+      shape = MaterialTheme.shapes.medium,
       modifier =
           Modifier.fillMaxWidth()
               .heightIn(min = 64.dp)
               .dashedBorder(scheme.onSurfaceVariant, 12.dp)
-              .testTag(QuickAddTags.ADD_NEW)
-              .clip(RoundedCornerShape(12.dp))
-              .clickable(onClick = onClick)
-              .semantics { role = Role.Button },
+              .testTag(QuickAddTags.ADD_NEW),
   ) {
     Row(
         Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
@@ -586,8 +584,7 @@ private fun AddNewRow(name: String, onClick: () -> Unit) {
       }
       Text(
           stringResource(R.string.quickadd_new_result, name),
-          style = MaterialTheme.typography.titleSmall,
-          fontSize = 15.sp,
+          style = MaterialTheme.typography.titleMedium,
           color = link,
       )
     }
@@ -632,8 +629,7 @@ private fun AmountStep(
       Column(Modifier.weight(1f)) {
         Text(
             person?.name.orEmpty(),
-            style = MaterialTheme.typography.titleSmall,
-            fontSize = 16.sp,
+            style = MaterialTheme.typography.titleMedium,
             color = scheme.onSurface,
         )
         val balance = balanceSign(person?.net?.value ?: 0L, signChoice)
@@ -644,7 +640,7 @@ private fun AmountStep(
                       if (supplier == true) R.string.quickadd_supplier_badge
                       else R.string.quickadd_customer
                   ),
-              fontSize = 13.sp,
+              style = MaterialTheme.typography.bodyMedium,
               color = scheme.onSurfaceVariant,
           )
           if (balance.amount != null) {
@@ -675,13 +671,18 @@ private fun AmountStep(
       // The amount and the keypad read left to right, as the board draws them, inside an RTL page.
       CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         Row(verticalAlignment = Alignment.Bottom) {
-          Text(SHEKEL, fontSize = 26.sp, fontWeight = FontWeight.SemiBold, color = scheme.onSurface)
+          Text(
+              SHEKEL,
+              style = MaterialTheme.typography.headlineSmall,
+              fontWeight = FontWeight.SemiBold,
+              color = scheme.onSurface,
+          )
           Spacer(Modifier.width(8.dp))
           Text(
               text =
                   if (state.terms.isEmpty()) typedAmountLabel(state.amount)
                   else formatAmount(state.total),
-              fontSize = 52.sp,
+              style = MaterialTheme.typography.displayMedium,
               fontWeight = FontWeight.SemiBold,
               color =
                   if (state.terms.isEmpty() && state.amount.isEmpty())
@@ -699,7 +700,7 @@ private fun AmountStep(
                   (if (state.amount.isEmpty()) state.terms else state.terms + state.amount)
                       .joinToString(" + ")
                       .let { if (state.amount.isEmpty()) "$it +" else it },
-              fontSize = 16.sp,
+              style = MaterialTheme.typography.bodyLarge,
               color = scheme.onSurfaceVariant,
               maxLines = 1,
               modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
@@ -710,11 +711,11 @@ private fun AmountStep(
       val over = state.payment && amount > state.overBalance
       Surface(
           color = if (over) scheme.tertiaryContainer else Color.Transparent,
-          shape = RoundedCornerShape(12.dp),
+          shape = MaterialTheme.shapes.medium,
       ) {
         Text(
             text = model.preview(context),
-            fontSize = 14.sp,
+            style = MaterialTheme.typography.bodyMedium,
             color = if (over) scheme.onTertiaryContainer else scheme.onSurfaceVariant,
             modifier =
                 Modifier.padding(horizontal = 12.dp, vertical = 4.dp).testTag(QuickAddTags.PREVIEW),
@@ -783,7 +784,7 @@ private fun AmountStep(
     state.error?.let { message ->
       Text(
           text = message,
-          fontSize = 13.sp,
+          style = MaterialTheme.typography.bodyMedium,
           color = scheme.error,
           textAlign = TextAlign.Center,
           modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp).testTag(QuickAddTags.ERROR),

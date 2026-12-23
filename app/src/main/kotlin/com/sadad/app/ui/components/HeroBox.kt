@@ -11,6 +11,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import com.sadad.app.ui.theme.sadadBrand
 
 const val HERO_LABEL_TAG = "hero_label"
 const val HERO_FIGURE_TAG = "hero_figure"
@@ -26,6 +27,7 @@ fun HeroBox(label: String, figure: String, modifier: Modifier = Modifier, line: 
       modifier = modifier.fillMaxWidth(),
       shape = RoundedCornerShape(28.dp),
       color = MaterialTheme.colorScheme.primaryContainer,
+      contentColor = sadadBrand.onHero,
   ) {
     Column(Modifier.padding(24.dp)) {
       Text(

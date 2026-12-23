@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -23,6 +24,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.InputChip
 import androidx.compose.material3.InputChipDefaults
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SearchBar
 import androidx.compose.material3.SearchBarDefaults
@@ -340,6 +342,16 @@ private fun PeopleList(state: PeopleState, list: LazyListState, onOpenContact: (
       contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 0.dp, bottom = 88.dp),
       verticalArrangement = Arrangement.spacedBy(SegmentedGap),
   ) {
+    if (!state.loaded) {
+      item(key = "loading") {
+        // The people are still being read: a thin bar, not an empty list.
+        LinearProgressIndicator(
+            modifier = Modifier.fillMaxWidth().height(2.dp),
+            color = MaterialTheme.colorScheme.primary,
+            trackColor = MaterialTheme.colorScheme.outlineVariant,
+        )
+      }
+    }
     if (state.loaded && state.rows.isEmpty()) item { NoResults() }
     itemsIndexed(state.rows, key = { _, row -> row.id }) { index, row ->
       PeopleRowItem(row, index, state.rows.size, onOpenContact)

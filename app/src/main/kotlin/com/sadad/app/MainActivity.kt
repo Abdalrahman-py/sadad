@@ -37,6 +37,7 @@ import com.sadad.app.feature.updates.updateRoute
 import com.sadad.app.ui.RecentsPrivacy
 import com.sadad.app.ui.SadadApp
 import com.sadad.app.ui.theme.SadadTheme
+import com.sadad.app.ui.theme.ThemeCrossfade
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -84,20 +85,25 @@ class MainActivity : FragmentActivity() {
       val route = destination
       val choice by remember { ThemePreference.get(applicationContext).theme }.collectAsState(null)
       val systemDark = isSystemInDarkTheme()
-      val dark = choice?.isDark(systemDark) ?: systemDark
-      // The system bars follow the chosen theme, not the device's night mode.
-      DisposableEffect(dark) {
-        enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { dark },
-            navigationBarStyle = SystemBarStyle.auto(LIGHT_SCRIM, DARK_SCRIM) { dark },
-        )
-        onDispose {}
-      }
-      // Hold the splash until the saved theme is read, so a saved dark theme never flashes light.
-      if (route == null || choice == null) Splash(dark)
-      else {
-        SideEffect { ready = true }
-        key(route, request) { SadadApp(startDestination = route, dark = dark) }
+      var drawn by remember { mutableStateOf(false) }
+      ThemeCrossfade(choice?.isDark(systemDark) ?: systemDark, animate = drawn) { dark ->
+        // The system bars follow the chosen theme, not the device's night mode.
+        DisposableEffect(dark) {
+          enableEdgeToEdge(
+              statusBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { dark },
+              navigationBarStyle = SystemBarStyle.auto(LIGHT_SCRIM, DARK_SCRIM) { dark },
+          )
+          onDispose {}
+        }
+        // Hold the splash until the saved theme is read, so a saved dark theme never flashes light.
+        if (route == null || choice == null) Splash(dark)
+        else {
+          SideEffect {
+            ready = true
+            drawn = true
+          }
+          key(route, request) { SadadApp(startDestination = route, dark = dark) }
+        }
       }
     }
   }

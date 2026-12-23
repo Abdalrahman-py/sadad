@@ -364,6 +364,8 @@ class QuickAddFakeSourceTest {
       model.save(context)
       val payload = source.appended.await().single().payload() as DebtCreate
       assertEquals(Cents(4_250), payload.amountCents)
+      // The parts travel in the note, so the owner can read how the amount added up.
+      assertEquals("12+30.5", payload.note)
     }
   }
 
