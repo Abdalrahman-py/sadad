@@ -78,10 +78,12 @@ the installation private key is never exported.
 **Activity** — the latest 200 change events (`ChangeEvent` from `sadid_events`) kept on the device (no
 server routine). Not the «الحركات» tab: that is the Statement.
 
-**Balance sign** (`−` / `+`, or «مسدد» when nothing is open) — the sign an amount carries, from the
-owner's side, for every Contact kind. A Debt is red `−` and a Payment teal `+`. A balance the contact
-owes is red `−`; money the store holds or owes is teal `+`. It replaces the former Balance word
-(«عليه» / «له»).
+**Balance sign** (`−` / `+`) — the sign a movement's amount carries, from the owner's side, for every
+Contact kind: a Debt is red `−` and a Payment teal `+`.
+
+**Balance word** (`دين` / `رصيد` / `مسدد`) — how a Contact's balance reads: what they owe the store is
+«دين» and the amount with no sign, in red; money the store holds or owes is «رصيد» and a `+` amount,
+in blue (`tertiary`); zero is «مسدد» (`balanceWord`).
 _Avoid_: مدين / دائن, debtor / creditor.
 
 **Movement** (`حركة`) — one dated Debt or Payment as the owner sees it in a list.

@@ -331,16 +331,16 @@ class PeopleViewModelTest {
   fun aRowWithNoPhoneShowsOnlyTheCategory() {
     val found = row(phone = "")
     assertEquals("عميل دائم", found.identityLine)
-    assertEquals("عليه", found.balance.word)
+    assertEquals("دين", found.balance.word)
     assertEquals("₪ 85", found.balance.amount)
-    assertEquals("عليه 85 شيكل", found.balance.spoken)
+    assertEquals("دين 85 شيكل", found.balance.spoken)
   }
 
   @Test
   fun aRowWithNoCategoryHasNoIdentityLine() {
     val found = row(category = "")
     assertEquals("", found.identityLine)
-    assertEquals("عليه 85 شيكل", found.balance.spoken)
+    assertEquals("دين 85 شيكل", found.balance.spoken)
   }
 
   @Test
@@ -352,9 +352,9 @@ class PeopleViewModelTest {
   fun aSupplierRowCarriesItsCredit() {
     val found =
         row(name = "أبو رامي للخضار", phone = "0595118076", supplier = true, net = -124_000L)
-    assertEquals("له", found.balance.word)
-    assertEquals("₪ 1,240", found.balance.amount)
-    assertEquals("له 1,240 شيكل", found.balance.spoken)
+    assertEquals("رصيد", found.balance.word)
+    assertEquals("₪ +1,240", found.balance.amount)
+    assertEquals("رصيد +1,240 شيكل", found.balance.spoken)
   }
 
   @Test
@@ -368,27 +368,27 @@ class PeopleViewModelTest {
   @Test
   fun aRowInCreditNamesItsCredit() {
     val found = row(net = -15_000L)
-    assertEquals("له", found.balance.word)
-    assertEquals("₪ 150", found.balance.amount)
-    assertEquals("له 150 شيكل", found.balance.spoken)
+    assertEquals("رصيد", found.balance.word)
+    assertEquals("₪ +150", found.balance.amount)
+    assertEquals("رصيد +150 شيكل", found.balance.spoken)
   }
 
   @Test
   fun aLateRowSaysHowLateAndStillOwes() {
     val found = row(net = 112_000L, lateDays = 3, activity = "متأخر 3 أيام")
     assertEquals("متأخر 3 أيام", found.activity)
-    assertEquals("عليه", found.balance.word)
+    assertEquals("دين", found.balance.word)
     assertEquals("₪ 1,120", found.balance.amount)
-    assertEquals("عليه 1,120 شيكل", found.balance.spoken)
+    assertEquals("دين 1,120 شيكل", found.balance.spoken)
   }
 
   @Test
   fun theBoardRowsCarryTheirReadyMadeStrings() {
     val rows = state().rows.associateBy { it.name }
-    assertEquals("عليه 85 شيكل", rows.getValue("خالد يوسف").balance.spoken)
+    assertEquals("دين 85 شيكل", rows.getValue("خالد يوسف").balance.spoken)
     assertEquals("مسدد", rows.getValue("سارة محمود").balance.word)
     assertNull(rows.getValue("سارة محمود").balance.amount)
-    assertEquals("له 150 شيكل", rows.getValue("أحمد ناصر").balance.spoken)
+    assertEquals("رصيد +150 شيكل", rows.getValue("أحمد ناصر").balance.spoken)
     assertEquals("متأخر 3 أيام", rows.getValue("مريم حسن").activity)
   }
 

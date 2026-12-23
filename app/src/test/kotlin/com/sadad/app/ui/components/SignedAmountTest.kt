@@ -21,23 +21,4 @@ class SignedAmountTest {
     assertEquals("₪ −1,234.5", formatSignedAmount(Cents(-123_450)))
     assertEquals("₪ +0.05", formatSignedAmount(Cents(5)))
   }
-
-  @Test
-  fun aBalanceTheyOweIsRedMinusAndOneTheStoreHoldsIsTealPlus() {
-    val owes = balanceSign(25_000)
-    assertEquals("₪ −250", owes.amount)
-    assertEquals(BalanceTone.OWES, owes.tone)
-
-    val owed = balanceSign(-25_000)
-    assertEquals("₪ +250", owed.amount)
-    assertEquals(BalanceTone.CREDIT, owed.tone)
-  }
-
-  @Test
-  fun aSettledBalanceStaysSettled() {
-    val settled = balanceSign(0)
-    assertEquals(BalanceTone.SETTLED, settled.tone)
-    assertEquals(null, settled.amount)
-    assertEquals("مسدد", settled.spoken)
-  }
 }

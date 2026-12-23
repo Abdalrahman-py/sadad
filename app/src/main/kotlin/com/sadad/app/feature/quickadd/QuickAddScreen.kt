@@ -99,6 +99,7 @@ import androidx.navigation.NavBackStackEntry
 import com.sadad.app.R
 import com.sadad.app.feature.contactpicker.rememberPhoneContactPicker
 import com.sadad.app.requireGraph
+import com.sadad.app.ui.components.BalanceWord
 import com.sadad.app.ui.components.CentredEmpty
 import com.sadad.app.ui.components.Chip as ComponentChip
 import com.sadad.app.ui.components.ChipFlow
@@ -108,10 +109,9 @@ import com.sadad.app.ui.components.SHEKEL
 import com.sadad.app.ui.components.SadadFieldHint
 import com.sadad.app.ui.components.SadadTextField
 import com.sadad.app.ui.components.SegmentedGap
-import com.sadad.app.ui.components.balanceSign
+import com.sadad.app.ui.components.balanceWord
 import com.sadad.app.ui.components.formatAmount
 import com.sadad.app.ui.components.sadadPageBackground
-import com.sadad.app.ui.components.toneColor
 import com.sadad.ledger.ContactKind
 import com.sadad.ledger.PaymentMethod
 import java.time.Instant
@@ -524,7 +524,7 @@ private fun QuickAddPersonRow(
     SharedPersonRow(
         name = person.name,
         phone = person.phone,
-        balance = balanceSign(person.net.value),
+        balance = person.balance,
         index = index,
         count = count,
         supplier = person.kind == ContactKind.SUPPLIER,
@@ -630,8 +630,10 @@ private fun AmountStep(
             style = MaterialTheme.typography.titleMedium,
             color = scheme.onSurface,
         )
-        val balance = balanceSign(person?.net?.value ?: 0L)
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
           Text(
               text =
                   stringResource(
@@ -641,19 +643,7 @@ private fun AmountStep(
               style = MaterialTheme.typography.bodyMedium,
               color = scheme.onSurfaceVariant,
           )
-          if (balance.amount != null) {
-            Text(
-                balance.amount,
-                style = MaterialTheme.typography.titleSmall,
-                color = toneColor(balance.tone),
-            )
-          } else {
-            Text(
-                balance.word,
-                style = MaterialTheme.typography.titleSmall,
-                color = scheme.onSurfaceVariant,
-            )
-          }
+          BalanceWord(person?.balance ?: balanceWord(0L), inline = true)
         }
       }
     }

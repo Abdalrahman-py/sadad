@@ -180,17 +180,17 @@ class PersonSearchTest {
   @Test
   fun aPickerRowInCreditNamesItsCredit() {
     val found = person("أحمد ناصر", net = -15_000L)
-    assertEquals("له", found.balance.word)
-    assertEquals("₪ 150", found.balance.amount)
-    assertEquals("له 150 شيكل", found.balance.spoken)
+    assertEquals("رصيد", found.balance.word)
+    assertEquals("₪ +150", found.balance.amount)
+    assertEquals("رصيد +150 شيكل", found.balance.spoken)
   }
 
   @Test
   fun aPickerRowThatOwesNamesItsDebt() {
     val found = person("خالد يوسف", net = 25_000L)
-    assertEquals("عليه", found.balance.word)
+    assertEquals("دين", found.balance.word)
     assertEquals("₪ 250", found.balance.amount)
-    assertEquals("عليه 250 شيكل", found.balance.spoken)
+    assertEquals("دين 250 شيكل", found.balance.spoken)
   }
 
   @Test
@@ -205,9 +205,9 @@ class PersonSearchTest {
             lastActivity = null,
             asOf = now,
         )
-    assertEquals("له", found.balance.word)
-    assertEquals("₪ 1,240", found.balance.amount)
-    assertEquals("له 1,240 شيكل", found.balance.spoken)
+    assertEquals("رصيد", found.balance.word)
+    assertEquals("₪ +1,240", found.balance.amount)
+    assertEquals("رصيد +1,240 شيكل", found.balance.spoken)
     assertEquals("…076", found.detailLine)
   }
 

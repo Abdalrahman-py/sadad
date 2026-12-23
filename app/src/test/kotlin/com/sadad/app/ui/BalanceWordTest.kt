@@ -17,7 +17,7 @@ class BalanceWordTest {
   @Test
   fun aPositiveNetIsWhatThePersonOwesTheStore() {
     val word = balanceWord(25_000)
-    assertEquals("عليه", word.word)
+    assertEquals("دين", word.word)
     assertEquals(BalanceTone.OWES, word.tone)
     assertEquals("₪ 250", word.amount)
   }
@@ -25,9 +25,9 @@ class BalanceWordTest {
   @Test
   fun aNegativeNetIsTheirCredit() {
     val word = balanceWord(-25_000)
-    assertEquals("له", word.word)
+    assertEquals("رصيد", word.word)
     assertEquals(BalanceTone.CREDIT, word.tone)
-    assertEquals("₪ 250", word.amount)
+    assertEquals("₪ +250", word.amount)
   }
 
   @Test
@@ -43,12 +43,24 @@ class BalanceWordTest {
   fun theSpokenTextNamesTheShekelAndNeverSaysMinus() {
     val owes = balanceWord(25_000).spoken
     val credit = balanceWord(-25_000).spoken
-    assertEquals("عليه 250 شيكل", owes)
-    assertEquals("له 250 شيكل", credit)
+    assertEquals("دين 250 شيكل", owes)
+    assertEquals("رصيد +250 شيكل", credit)
     for (spoken in listOf(owes, credit)) {
       assertFalse(spoken, spoken.contains('-') || spoken.contains('−'))
       assertTrue(spoken, spoken.contains("شيكل"))
     }
+  }
+
+  @Test
+  fun aSentenceKeepsThePlusWithItsNumberOnTheArabicPage() {
+    assertEquals("رصيد \u2066+250\u2069 شيكل", balanceWord(-25_000).sentence)
+    assertEquals("دين 250 شيكل", balanceWord(25_000).sentence)
+  }
+
+  @Test
+  fun theFigureAloneIsSpokenWithoutTheWord() {
+    assertEquals("+250 شيكل", balanceWord(-25_000).figureSpoken)
+    assertEquals("250 شيكل", balanceWord(25_000).figureSpoken)
   }
 
   @Test

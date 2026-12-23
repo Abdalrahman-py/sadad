@@ -1,7 +1,10 @@
 package com.sadad.app.ui.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ColorScheme
@@ -26,79 +29,84 @@ enum class BalanceTone {
 }
 
 /**
- * A balance said from the owner's side: [word] «عليه / له / مسدد», the [tone] that colours it, the
- * [amount] in [formatShekels] (null when settled) and the [spoken] text a screen reader hears.
+ * A balance in the Contact page's words, the one definition every screen shows: owed to the store
+ * is «دين» with no sign, held for them «رصيد» with «+», zero «مسدد». [word] and [amount] (null when
+ * settled) are what is drawn, [tone] colours the amount and [spoken] is what a screen reader hears.
  */
 data class BalanceWordText(
     val word: String,
     val tone: BalanceTone,
     val amount: String?,
     val spoken: String,
-)
+) {
+  /** [spoken] without the word, for a figure that sits beside its word. */
+  val figureSpoken: String
+    get() = spoken.removePrefix("$word ")
+
+  /** [spoken] as drawn in a sentence: isolated, or the Arabic page moves «+» after its number. */
+  val sentence: String
+    get() = spoken.replace(SIGNED, "\u2066$0\u2069")
+}
+
+private val SIGNED = Regex("\\+\\S+")
 
 /** [netCents] `> 0` means the person owes the store. */
 fun balanceWord(netCents: Long): BalanceWordText {
   if (netCents == 0L) return BalanceWordText("مسدد", BalanceTone.SETTLED, null, "مسدد")
-  val word = if (netCents > 0) "عليه" else "له"
+  val owes = netCents > 0
+  val word = if (owes) "دين" else "رصيد"
   val size = Cents(Math.abs(netCents))
+  val sign = if (owes) "" else "+"
   return BalanceWordText(
       word = word,
-      tone = if (netCents > 0) BalanceTone.OWES else BalanceTone.CREDIT,
-      amount = formatShekels(size),
-      spoken = "$word ${spokenAmount(size)} شيكل",
+      tone = if (owes) BalanceTone.OWES else BalanceTone.CREDIT,
+      amount = if (owes) formatShekels(size) else formatSignedAmount(size),
+      spoken = "$word $sign${spokenAmount(size)} شيكل",
   )
 }
 
 /**
- * The balance as a signed amount: [netCents] `> 0` means the person owes the store, so x (what the
- * store owes them) is `-netCents`. Owed to the store is «−» and [BalanceTone.OWES] (red), owed by
- * the store is «+» and [BalanceTone.CREDIT] (teal), zero is [BalanceTone.SETTLED] «مسدد».
- */
-fun balanceSign(netCents: Long): BalanceWordText {
-  if (netCents == 0L) return BalanceWordText("مسدد", BalanceTone.SETTLED, null, "مسدد")
-  val x = Cents(-netCents)
-  val amount = formatSignedAmount(x)
-  val signChar = signOf(x)
-  return BalanceWordText(
-      word = amount,
-      tone = if (netCents > 0) BalanceTone.OWES else BalanceTone.CREDIT,
-      amount = amount,
-      spoken = "$signChar${spokenAmount(Cents(Math.abs(netCents)))} شيكل",
-  )
-}
-
-/**
- * The amount in its tone's colour; the row's [EntrySign] carries the ±. TalkBack hears the word.
+ * The word, neutral, and the amount in its tone's colour: stacked at the end of a person row, or
+ * [inline] with the word first. TalkBack hears [BalanceWordText.spoken] as one.
  */
 @Composable
-fun BalanceWord(netCents: Long, modifier: Modifier = Modifier) {
-  BalanceWord(balanceSign(netCents), modifier)
-}
-
-/** Ready-made [text]: the row already formatted its amount once, so nothing is formatted here. */
-@Composable
-fun BalanceWord(text: BalanceWordText, modifier: Modifier = Modifier) {
-  val color = toneColor(text.tone)
+fun BalanceWord(text: BalanceWordText, modifier: Modifier = Modifier, inline: Boolean = false) {
   val semantics = modifier.clearAndSetSemantics { contentDescription = text.spoken }
   val amount = text.amount
-  if (amount == null) {
+  val word: @Composable () -> Unit = {
     Text(
         text.word,
-        color = color,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
         style = MaterialTheme.typography.labelLarge,
-        modifier = semantics,
     )
+  }
+  val figure: @Composable () -> Unit = {
+    if (amount != null) {
+      MoneyText(
+          amount,
+          style = MaterialTheme.typography.titleMedium,
+          color = toneColor(text.tone),
+      )
+    }
+  }
+  if (inline) {
+    Row(
+        semantics,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+      word()
+      figure()
+    }
   } else {
-    MoneyText(
-        amount,
-        style = MaterialTheme.typography.titleMedium,
-        color = color,
-        modifier = semantics,
-    )
+    Column(semantics, horizontalAlignment = Alignment.End) {
+      word()
+      figure()
+    }
   }
 }
 
-/** «عليه» `error`, «له» `tertiary`, «مسدد» `onSurfaceVariant`. */
+/** «دين» `error`, «رصيد» `tertiary`, «مسدد» `onSurfaceVariant`. */
 fun BalanceTone.role(scheme: ColorScheme): Color =
     when (this) {
       BalanceTone.OWES -> scheme.error

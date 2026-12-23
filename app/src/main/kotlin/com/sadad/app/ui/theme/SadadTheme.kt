@@ -49,7 +49,7 @@ val sadadBrand: SadadBrand
 /*
  * Light and dark are Material Theme Builder's standard-contrast schemes from the Sadad greens
  * (source `#12512E`, tertiary `#005B66`), chosen 2026-12-20; docs/ui-theme.md has every value and
- * ratio. Money: «عليه» error, «له» tertiary, «مسدد» onSurfaceVariant.
+ * ratio. Money: «دين» error, «رصيد» tertiary, «مسدد» onSurfaceVariant.
  */
 val SadadLightColors =
     lightColorScheme(

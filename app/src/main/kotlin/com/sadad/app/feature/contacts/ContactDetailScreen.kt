@@ -92,13 +92,11 @@ import com.sadad.app.ui.components.SadadButton
 import com.sadad.app.ui.components.SadadButtonStyle
 import com.sadad.app.ui.components.SegmentedGap
 import com.sadad.app.ui.components.StickyActions
-import com.sadad.app.ui.components.balanceSign
+import com.sadad.app.ui.components.balanceWord
 import com.sadad.app.ui.components.formatAmount
 import com.sadad.app.ui.components.formatCents
 import com.sadad.app.ui.components.formatShekels
-import com.sadad.app.ui.components.formatSignedAmount
 import com.sadad.app.ui.components.formatTime
-import com.sadad.app.ui.components.spokenAmount
 import com.sadad.app.ui.components.toneColor
 import com.sadad.app.ui.theme.SETTLED_ALPHA
 import com.sadad.ledger.Cents
@@ -398,8 +396,8 @@ internal fun ContactDetailScreen(
             stringResource(
                 R.string.contacts_delete_entry_message,
                 formatCents(movement.amount),
-                ContactBalance(net).sentence,
-                ContactBalance(state.netAfterDeleting(movement)).sentence,
+                balanceWord(net).sentence,
+                balanceWord(state.netAfterDeleting(movement)).sentence,
             ),
         confirmText = stringResource(R.string.contacts_delete),
         dismissText = stringResource(R.string.contacts_cancel),
@@ -617,34 +615,10 @@ private fun Identity(state: ContactDetailState, supplier: Boolean) {
   }
 }
 
-/**
- * A balance in the Contact page's words: owed to the store is «دين» with no sign, held for them
- * «رصيد» with «+», zero «مسدد».
- */
-private class ContactBalance(net: Long) {
-  val word =
-      when {
-        net > 0 -> "دين"
-        net < 0 -> "رصيد"
-        else -> "مسدد"
-      }
-  val tone = balanceSign(net).tone
-  /** Null when settled. */
-  val amount =
-      when {
-        net > 0 -> formatShekels(Cents(net))
-        net < 0 -> formatSignedAmount(Cents(-net))
-        else -> null
-      }
-  val spoken = (if (net < 0) "+" else "") + "${spokenAmount(Cents(net))} شيكل"
-  /** The word and its amount, as the delete dialog says it. */
-  val sentence = if (amount == null) word else "$word $spoken"
-}
-
 /** The shared hero box, neutral with a coloured figure, and why a supplier's balance is theirs. */
 @Composable
 private fun Hero(net: Long, supplier: Boolean) {
-  val balance = ContactBalance(net)
+  val balance = balanceWord(net)
   HeroBox(
       label = balance.word,
       figure = balance.amount ?: formatShekels(Cents.ZERO),
@@ -800,7 +774,7 @@ private fun ContactMovementRow(
           else R.string.contacts_delete_payment_action
       )
   val scheme = MaterialTheme.colorScheme
-  val after = ContactBalance(afterNet)
+  val after = balanceWord(afterNet)
   val title =
       movement.note.ifBlank {
         stringResource(
@@ -889,7 +863,7 @@ private fun ContactMovementRow(
                       style = MaterialTheme.typography.titleSmall,
                       modifier =
                           Modifier.alignByBaseline().semantics {
-                            contentDescription = after.spoken
+                            contentDescription = after.figureSpoken
                           },
                   )
                 }

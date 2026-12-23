@@ -198,8 +198,8 @@ class PeopleScreenTest {
       compose.onNodeWithText(phone).assertIsDisplayed()
       compose.onAllNodesWithText("…", substring = true).assertCountEquals(0)
       compose.onNodeWithText("س").assertDoesNotExist()
-      // The balance speaks its sign and figure, so the row reads «−125 شيكل» aloud.
-      compose.onNodeWithContentDescription("−125 شيكل").assertIsDisplayed()
+      // The balance speaks the Contact page's words, so the row reads «دين 125 شيكل» aloud.
+      compose.onNodeWithContentDescription("دين 125 شيكل").assertIsDisplayed()
     }
   }
 
