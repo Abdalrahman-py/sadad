@@ -407,8 +407,12 @@ class ContactDetailScreenTest {
       compose
           .onNode(hasText("₪ 150") and hasAnyAncestor(hasTestTag(ContactsTag.MOVEMENTS)))
           .assertIsDisplayed()
-      compose.onNodeWithTag(ContactsTag.MOVEMENTS).performScrollToNode(hasText("مسدد"))
-      compose.onAllNodes(hasText("مسدد"))[0].assertIsDisplayed()
+      // The hero says «مسدد» too; exact text also keeps the «المسددة» header out.
+      val settledRow = hasText("مسدد") and !hasTestTag(HERO_LABEL_TAG)
+      compose.onNodeWithTag(ContactsTag.MOVEMENTS).performScrollToNode(settledRow)
+      compose
+          .onAllNodes(settledRow and hasAnyAncestor(hasTestTag(ContactsTag.MOVEMENTS)))[0]
+          .assertIsDisplayed()
     }
   }
 
