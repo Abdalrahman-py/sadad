@@ -1006,6 +1006,31 @@ class ContactDetailViewModelTest {
     }
   }
 
+  @Test
+  fun aPartlyPaidDebtCarriesWhatIsLeftAndEveryRowItsFullHistoryBalance() = runTest {
+    TestGraph.signedIn().use { fixture ->
+      val person = contact("سامي", contactId(1), minute = 0)
+      val first = debt(person.entityId, 10_000, id = contactId(11), minute = 1)
+      val second = debt(person.entityId, 5_000, id = contactId(12), minute = 2)
+      val whole = payment(first.entityId, 10_000, id = contactId(13), minute = 3)
+      val part = payment(second.entityId, 2_000, id = contactId(14), minute = 3)
+      fixture.seedCommands(listOf(person, first, second, whole, part))
+
+      val state = modelFor(fixture, person.entityId).state.first { it.movements.size == 3 }
+      val rows =
+          (state.timeline + state.settledTimeline)
+              .filterIsInstance<ContactTimelineRow.Movement>()
+              .associateBy { it.movement.id }
+      assertEquals(Cents(3_000), rows.getValue(second.entityId).movement.left)
+      assertNull(rows.getValue(first.entityId).movement.left)
+      assertNull(rows.getValue(whole.entityId).movement.left)
+      // The settled first Debt still counts in the open rows' balances.
+      assertEquals(10_000L, rows.getValue(first.entityId).balanceAfter)
+      assertEquals(15_000L, rows.getValue(second.entityId).balanceAfter)
+      assertEquals(3_000L, rows.getValue(whole.entityId).balanceAfter)
+    }
+  }
+
   private fun modelFor(fixture: TestGraph, id: String) =
       ContactDetailViewModel(fixture.graph.contactDetailSource(), id, context).also {
         fixture.closeWithStore(it.viewModelScope)

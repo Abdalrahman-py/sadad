@@ -58,6 +58,7 @@
 
     <!-- Credit: a payment above the debt, and a debt the credit paid for. -->
     <string name="contacts_row_settled_credit">سدّد %1$s، %2$s رصيد</string>
+    <string name="contacts_row_left">باقي %1$s من %2$s</string>
     <string name="contacts_row_offset">خُصم من الرصيد %1$s</string>
     <string name="contacts_delete_debt_title">حذف الدين؟</string>
     <string name="contacts_delete_payment_title">حذف الدفعة؟</string>

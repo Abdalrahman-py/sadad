@@ -49,6 +49,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -83,12 +84,14 @@ import com.sadad.app.ui.TopBarActions
 import com.sadad.app.ui.components.ConfirmDialog
 import com.sadad.app.ui.components.EmptyState
 import com.sadad.app.ui.components.HeroBox
+import com.sadad.app.ui.components.MoneyText
 import com.sadad.app.ui.components.MovementRow
 import com.sadad.app.ui.components.SadadButton
 import com.sadad.app.ui.components.SadadButtonStyle
 import com.sadad.app.ui.components.SegmentedGap
 import com.sadad.app.ui.components.StickyActions
 import com.sadad.app.ui.components.balanceSign
+import com.sadad.app.ui.components.formatAmount
 import com.sadad.app.ui.components.formatCents
 import com.sadad.app.ui.components.formatShekels
 import com.sadad.app.ui.components.formatTime
@@ -407,12 +410,14 @@ internal fun ContactBarActions(
     onArchive: () -> Unit,
 ) {
   var open by rememberSaveable { mutableStateOf(false) }
+  // As snapshot state: see [TopBarActions].
+  val current by rememberUpdatedState(state)
   TopBarActions {
-    if (state.missing || !state.loaded || state.syncFailure != null) return@TopBarActions
+    if (current.missing || !current.loaded || current.syncFailure != null) return@TopBarActions
     IconButton(onClick = onEdit) {
       Icon(painterResource(R.drawable.ic_pencil), stringResource(R.string.contacts_edit))
     }
-    if (!state.canDeleteContacts) return@TopBarActions
+    if (!current.canDeleteContacts) return@TopBarActions
     Box {
       IconButton(onClick = { open = true }, modifier = Modifier.testTag(ContactsTag.MENU)) {
         Icon(painterResource(R.drawable.ic_more), stringResource(R.string.contacts_more))
@@ -753,6 +758,16 @@ private fun ContactMovementRow(
                 style = MaterialTheme.typography.bodySmall,
             )
           }
+          movement.left?.let { left ->
+            Text(
+                stringResource(
+                    R.string.contacts_row_left,
+                    formatAmount(left),
+                    formatAmount(movement.amount),
+                ),
+                style = MaterialTheme.typography.bodySmall,
+            )
+          }
           movement.offsetted?.let { used ->
             Text(
                 stringResource(R.string.contacts_row_offset, formatCents(used)),
@@ -785,7 +800,8 @@ private fun ContactMovementRow(
           if (movement.pending) null
           else {
             {
-              Text(
+              // Left to right, or the Arabic page reorders ₪, the sign and the digits.
+              MoneyText(
                   afterWord.amount ?: afterWord.word,
                   color = toneColor(afterWord.tone),
                   style = MaterialTheme.typography.bodySmall,

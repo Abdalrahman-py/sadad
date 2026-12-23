@@ -63,6 +63,8 @@ data class ContactMovement(
     val credit: Cents? = null,
     /** The credit a later Debt took, on a Debt that was paid from credit. */
     val offsetted: Cents? = null,
+    /** What is still open on a partly paid Debt (ticket 429); null on every other row. */
+    val left: Cents? = null,
     /** Whether «حذف» may run on this row. */
     val canDelete: Boolean = false,
     /** Why it may not, when [canDelete] is false for a reason worth naming. */
@@ -521,6 +523,7 @@ class ContactDetailViewModel(
                   createdAt = debt.createdAt,
                   pending = pending,
                   offsetted = debt.offsetted.takeIf { it > Cents.ZERO },
+                  left = debt.remaining.takeIf { it > Cents.ZERO && it < debt.amount },
                   canDelete = allowedRecords && !pending && blocked == null,
                   blockedReason = blocked?.let(appContext::getString),
                   isSettled = debt.remaining == Cents.ZERO,
