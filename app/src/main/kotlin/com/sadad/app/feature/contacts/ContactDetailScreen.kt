@@ -737,7 +737,7 @@ private fun ContactMovementRow(
   val title =
       movement.note.ifBlank {
         stringResource(
-            if (movement.kind == MovementKind.DEBT) R.string.contacts_kind_debt
+            if (movement.kind == MovementKind.DEBT) R.string.quickadd_note_none
             else R.string.contacts_kind_payment
         )
       }

@@ -532,8 +532,8 @@ class ContactDetailScreenTest {
           .performScrollToNode(hasContentDescription("دفعة +"))
       compose.onNodeWithContentDescription("دفعة +").assertIsDisplayed()
       assertRowHasNoDot("دفعة +")
-      // Without a note the type word is the row's title; the balance after it says «دين».
-      for ((circle, title) in listOf("دين −" to "دين", "دفعة +" to "دفعة")) {
+      // Without a note a Debt says «بدون بيان», so «دين» is only the balance after it.
+      for ((circle, title) in listOf("دين −" to "بدون بيان", "دفعة +" to "دفعة")) {
         compose
             .onNodeWithTag(ContactsTag.MOVEMENTS)
             .performScrollToNode(hasContentDescription(circle))
