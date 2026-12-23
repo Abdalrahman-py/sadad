@@ -324,7 +324,11 @@ class ContactDetailViewModelTest {
       fixture.settleAll()
       val state =
           model.state.first {
-            it.loaded && it.balance == Cents.ZERO && it.movements.none { row -> row.pending }
+            // Not the empty list a sync can show between settling the queue and applying the page.
+            it.loaded &&
+                it.balance == Cents.ZERO &&
+                it.movements.any { row -> row.kind == MovementKind.PAYMENT } &&
+                it.movements.none { row -> row.pending }
           }
       val payments = state.movements.filter { it.kind == MovementKind.PAYMENT }
       assertEquals("one 150 payment, not separate 100 and 50 rows", 1, payments.size)
