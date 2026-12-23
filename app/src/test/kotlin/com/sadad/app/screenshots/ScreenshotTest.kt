@@ -143,6 +143,34 @@ open class ScreenshotTest {
     shot("13-empty-record", dark)
   }
 
+  // 10–13 are the four empty states; 71–73 are a picker and searches that found nobody.
+
+  @Test
+  fun emptyPaymentPicker() = both { dark ->
+    empty()
+    app(QuickAdd(payment = true), dark)
+    shot("71-empty-payment-picker", dark)
+  }
+
+  @Test
+  fun pickerNoMatch() = both { dark ->
+    seeded()
+    app(QuickAdd(), dark)
+    compose.onNode(hasTestTag(QuickAddTags.SEARCH)).performTextInput("زياد")
+    settle()
+    shot("72-picker-no-match", dark)
+  }
+
+  @Test
+  fun statementNoMatch() = both { dark ->
+    seeded()
+    app(Home, dark)
+    tab(ScreenTag.NAV_ACTIVITY)
+    compose.onNode(hasTestTag(HistoryTags.SEARCH) and hasSetTextAction()).performTextInput("زياد")
+    settle()
+    shot("73-statement-no-match", dark)
+  }
+
   @Test
   fun storeWithPeople() = both { dark ->
     val people = seeded()

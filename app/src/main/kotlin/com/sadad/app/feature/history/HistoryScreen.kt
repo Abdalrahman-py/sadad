@@ -62,9 +62,9 @@ import com.sadad.app.export.StatementFormat
 import com.sadad.app.feature.lock.AppLock
 import com.sadad.app.requireGraph
 import com.sadad.app.ui.ShowSnackbar
+import com.sadad.app.ui.components.CentredEmpty
 import com.sadad.app.ui.components.Chip
 import com.sadad.app.ui.components.ChipRow
-import com.sadad.app.ui.components.EmptyState
 import com.sadad.app.ui.components.MoneyText
 import com.sadad.app.ui.components.MovementRow
 import com.sadad.app.ui.components.SegmentedGap
@@ -179,10 +179,10 @@ fun HistoryContent(
         }
         if (state.loaded && state.movements.isEmpty()) {
           item(key = "empty") {
-            EmptyState(
+            // Most of the page under the filters, so the line sits near its middle, not at the top.
+            CentredEmpty(
                 stringResource(R.string.history_empty_title),
-                stringResource(R.string.history_empty_detail),
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().fillParentMaxHeight(0.6f),
             )
           }
         }

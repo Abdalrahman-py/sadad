@@ -7,10 +7,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.sadad.app.R
@@ -18,6 +21,7 @@ import com.sadad.app.feature.contactform.KindField
 import com.sadad.app.feature.contactform.PersonFields
 import com.sadad.app.ui.components.SadadButton
 import com.sadad.app.ui.components.SadadButtonStyle
+import com.sadad.app.ui.components.SegmentedRow
 
 /** Test tags of the new-person step and the picker's phone contacts. */
 object QuickAddNewPersonTags {
@@ -25,6 +29,7 @@ object QuickAddNewPersonTags {
   const val CONTINUE = "quickadd:new-person-continue"
   const val OPEN_RECORD = "quickadd:new-person-open-record"
   const val FROM_CONTACTS = "quickadd:from-contacts"
+  const val NEW_PERSON = "quickadd:new-person-row"
 }
 
 /**
@@ -65,4 +70,35 @@ internal fun NewPersonStep(state: QuickAddState, model: QuickAddViewModel) {
         modifier = Modifier.fillMaxWidth().testTag(QuickAddNewPersonTags.CONTINUE),
     )
   }
+}
+
+/**
+ * One of the picker's ways to someone not in the list («من جهات الاتصال», «شخص جديد»): a row of the
+ * same tonal kind as the people, with a tinted icon, the title alone and a chevron.
+ */
+@Composable
+internal fun PickerActionRow(
+    text: String,
+    icon: Int,
+    index: Int,
+    count: Int,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+  SegmentedRow(
+      index = index,
+      count = count,
+      headline = text,
+      headlineStyle = MaterialTheme.typography.titleMedium,
+      leading = { Icon(painterResource(icon), contentDescription = null) },
+      trailing = {
+        Icon(
+            painterResource(R.drawable.ic_chevron_start),
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+      },
+      onClick = onClick,
+      modifier = modifier,
+  )
 }

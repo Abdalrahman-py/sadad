@@ -37,6 +37,7 @@ import com.sadad.ledger.Direction
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import kotlin.math.abs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -193,11 +194,17 @@ class HomeScreenTest {
   }
 
   @Test
-  fun theEmptyStoreOffersTheFirstEntry() {
+  fun theEmptyStoreOffersTheFirstEntryInTheMiddleOfTheScreen() {
     show(HomeUiState(today = monday, empty = true))
 
     compose.onNodeWithText("دفترك جاهز").assertIsDisplayed()
-    compose.onNodeWithTag(HomeTags.EMPTY_CTA).performScrollTo().performClick()
+    val screen = compose.onNodeWithTag(HomeTags.SCREEN).fetchSemanticsNode().boundsInRoot
+    val block = compose.onNodeWithTag(HomeTags.EMPTY).fetchSemanticsNode().boundsInRoot
+    assertTrue(
+        "the block sits in the middle, not at the top: $block in $screen",
+        abs(block.center.y - screen.center.y) < screen.height * 0.05f,
+    )
+    compose.onNodeWithTag(HomeTags.EMPTY_CTA).assertTextEquals("سجّل أول دين").performClick()
 
     assertEquals(1, recorded)
     assertTrue("the hero is not drawn for a new store", absent(HomeTags.HERO))

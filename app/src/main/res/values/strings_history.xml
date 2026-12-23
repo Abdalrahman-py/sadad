@@ -23,7 +23,6 @@
     <string name="history_sheet_sort">الترتيب</string>
     <string name="history_month_net">الصافي</string>
     <string name="history_empty_title">السجل فارغ</string>
-    <string name="history_empty_detail">ستظهر الديون والدفعات هنا بعد تسجيلها.</string>
     <string name="history_person_remaining">المتبقي: %1$s</string>
     <string name="history_person_last_debt">آخر دين</string>
     <string name="history_person_no_debt">لا يوجد</string>

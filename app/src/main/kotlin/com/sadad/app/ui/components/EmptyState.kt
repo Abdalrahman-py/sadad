@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -42,18 +43,7 @@ fun EmptyState(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-      Box(
-          Modifier.size(72.dp)
-              .background(scheme.surfaceContainerHighest, RoundedCornerShape(24.dp)),
-          contentAlignment = Alignment.Center,
-      ) {
-        Icon(
-            painterResource(icon),
-            contentDescription = null,
-            tint = scheme.primary,
-            modifier = Modifier.size(36.dp),
-        )
-      }
+      EmptyIcon(icon)
       Text(
           text = title,
           style = MaterialTheme.typography.titleMedium,
@@ -68,5 +58,50 @@ fun EmptyState(
         )
       }
     }
+  }
+}
+
+/**
+ * A screen with nothing in it yet: the icon on its tile, one line, then the screen's actions (none,
+ * one, or the picker's two), all centred in the space [modifier] gives it.
+ */
+@Composable
+fun CentredEmpty(
+    line: String?,
+    modifier: Modifier = Modifier,
+    icon: Int = R.drawable.ic_ledger,
+    actions: @Composable ColumnScope.() -> Unit = {},
+) {
+  Column(
+      modifier,
+      horizontalAlignment = Alignment.CenterHorizontally,
+      verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
+  ) {
+    EmptyIcon(icon)
+    if (line != null) {
+      Text(
+          text = line,
+          style = MaterialTheme.typography.titleMedium,
+          textAlign = TextAlign.Center,
+      )
+    }
+    actions()
+  }
+}
+
+/** Decorative: the line under it says what is empty. */
+@Composable
+private fun EmptyIcon(icon: Int) {
+  val scheme = MaterialTheme.colorScheme
+  Box(
+      Modifier.size(72.dp).background(scheme.surfaceContainerHighest, RoundedCornerShape(24.dp)),
+      contentAlignment = Alignment.Center,
+  ) {
+    Icon(
+        painterResource(icon),
+        contentDescription = null,
+        tint = scheme.primary,
+        modifier = Modifier.size(36.dp),
+    )
   }
 }

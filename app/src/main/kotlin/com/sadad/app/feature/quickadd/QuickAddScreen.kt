@@ -101,7 +101,9 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.navigation.NavBackStackEntry
 import com.sadad.app.R
+import com.sadad.app.feature.contactpicker.rememberPhoneContactPicker
 import com.sadad.app.requireGraph
+import com.sadad.app.ui.components.CentredEmpty
 import com.sadad.app.ui.components.Chip as ComponentChip
 import com.sadad.app.ui.components.ChipFlow
 import com.sadad.app.ui.components.PersonAvatar
@@ -148,6 +150,7 @@ object QuickAddTags {
   const val ANOMALY = "quickadd:anomaly"
   const val RESTART = "quickadd:restart"
   const val NOW = "quickadd:now"
+  const val EMPTY = "quickadd:empty"
 
   fun person(id: String) = "quickadd:person-$id"
 
@@ -293,6 +296,27 @@ private fun quickAddViewModel(contactId: String?, payment: Boolean): QuickAddVie
 @Composable
 private fun PickerStep(state: QuickAddState, model: QuickAddViewModel) {
   val scheme = MaterialTheme.colorScheme
+  // Registered here, whichever branch shows the row: a launcher in a row that leaves composition
+  // while the system picker is up (the list scrolled, the empty block gone) drops the result.
+  val openContacts = rememberPhoneContactPicker { contact ->
+    contact?.let(model::pickPhoneContact)
+  }
+  val contactsRow: @Composable (Int, Int) -> Unit = { index, count ->
+    PickerActionRow(
+        text = stringResource(R.string.contactform_pick_contacts),
+        icon = R.drawable.ic_person_add,
+        index = index,
+        count = count,
+        onClick = openContacts,
+        modifier = Modifier.fillMaxWidth().testTag(QuickAddNewPersonTags.FROM_CONTACTS),
+    )
+  }
+  // A new person is someone to record a debt for; the payment flow has nobody new to pay.
+  val canAdd = !state.payment
+  if (state.loaded && state.people.isEmpty() && state.query.isBlank()) {
+    EmptyPicker(state, canAdd, contactsRow, onNewPerson = model::addNewPerson)
+    return
+  }
   Column(
       Modifier.fillMaxSize().imePadding().padding(horizontal = 16.dp),
       verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -308,6 +332,7 @@ private fun PickerStep(state: QuickAddState, model: QuickAddViewModel) {
         onQuery = model::onQueryChange,
         onClear = model::clearQuery,
     )
+    if (canAdd) contactsRow(0, 1)
     if (state.blocked) BlockedCard()
     state.error?.let {
       Text(
@@ -341,9 +366,51 @@ private fun PickerStep(state: QuickAddState, model: QuickAddViewModel) {
           )
         }
       }
-      // A new person is someone to record a debt for; the payment flow has nobody new to pay.
-      if (state.query.isNotBlank() && !state.payment) {
+      if (state.query.isNotBlank() && canAdd) {
         item { AddNewRow(name = state.query.trim(), onClick = model::addNewPerson) }
+      }
+    }
+  }
+}
+
+/**
+ * Nobody in the store yet: no search and no list heading, one centred block with the ways to
+ * someone new (a payment has nobody new to pay, so it shows the line alone).
+ */
+@Composable
+private fun EmptyPicker(
+    state: QuickAddState,
+    canAdd: Boolean,
+    contactsRow: @Composable (Int, Int) -> Unit,
+    onNewPerson: () -> Unit,
+) {
+  Column(
+      Modifier.fillMaxSize().padding(horizontal = 16.dp),
+      verticalArrangement = Arrangement.spacedBy(12.dp),
+  ) {
+    Text(
+        stringResource(R.string.quickadd_picker_title),
+        style = MaterialTheme.typography.titleLarge,
+        modifier = Modifier.padding(top = 8.dp),
+    )
+    if (state.blocked) BlockedCard()
+    CentredEmpty(
+        line = stringResource(R.string.quickadd_nobody),
+        icon = R.drawable.ic_people,
+        modifier = Modifier.fillMaxWidth().weight(1f).testTag(QuickAddTags.EMPTY),
+    ) {
+      if (canAdd) {
+        Column(verticalArrangement = Arrangement.spacedBy(SegmentedGap)) {
+          contactsRow(0, 2)
+          PickerActionRow(
+              text = stringResource(R.string.quickadd_new_person_title),
+              icon = R.drawable.ic_record,
+              index = 1,
+              count = 2,
+              onClick = onNewPerson,
+              modifier = Modifier.fillMaxWidth().testTag(QuickAddNewPersonTags.NEW_PERSON),
+          )
+        }
       }
     }
   }
