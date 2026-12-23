@@ -1,6 +1,7 @@
 package com.sadad.app.feature.settings
 
 import com.sadad.app.feature.history.PeriodPreset
+import com.sadad.app.ui.theme.PaletteChoice
 import com.sadad.ledger.Cents
 
 /** One saved store the card's switcher lists. */
@@ -130,6 +131,7 @@ data class DataSlice(
 data class AppearanceState(
     val theme: ThemeChoice = ThemeChoice.SYSTEM,
     val suppliers: Boolean = false,
+    val palette: PaletteChoice = PaletteChoice.DEFAULT,
 )
 
 /** The module slices side by side, plus what the modules share: dialogs, errors and outcomes. */
@@ -141,6 +143,7 @@ data class SettingsState(
     val data: DataSlice = DataSlice(),
     val theme: ThemeChoice = ThemeChoice.SYSTEM,
     val suppliers: Boolean = false,
+    val palette: PaletteChoice = PaletteChoice.DEFAULT,
     /** A document, sign-out or removal is running; the buttons wait for it. */
     val busy: Boolean = false,
     val pending: Pending? = null,

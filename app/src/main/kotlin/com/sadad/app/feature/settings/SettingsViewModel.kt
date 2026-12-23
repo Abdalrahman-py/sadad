@@ -55,6 +55,7 @@ class SettingsViewModel(
                 data = dataSlice,
                 theme = appearance.theme,
                 suppliers = appearance.suppliers,
+                palette = appearance.palette,
                 busy = shared.busy,
                 pending = shared.pending,
                 pinError = shared.pinError,

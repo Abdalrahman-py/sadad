@@ -32,6 +32,7 @@ import com.sadad.app.testing.TestGraph
 import com.sadad.app.testing.seedDebt
 import com.sadad.app.ui.UiTestApplication
 import com.sadad.app.ui.WithAppSnackbar
+import com.sadad.app.ui.theme.PaletteChoice
 import com.sadad.app.ui.theme.SadadTheme
 import com.sadad.ledger.Cents
 import kotlinx.coroutines.flow.first
@@ -191,6 +192,20 @@ class SettingsScreenTest {
       compose.onNodeWithTag(SettingsTags.SYNC_NOW).performClick()
 
       compose.onNodeWithText("جارٍ المزامنة…").assertIsDisplayed()
+    }
+  }
+
+  @Test
+  fun thePaletteControlChangesTheSavedChoice() {
+    show { kit, _, _ ->
+      scrollTo(hasText("الكلاسيكي"))
+      compose.onNodeWithText("الكلاسيكي").performClick()
+
+      compose.waitUntil(timeoutMillis = 10_000) {
+        compose.onAllNodes(hasText("الكلاسيكي") and isOn()).fetchSemanticsNodes().isNotEmpty()
+      }
+      assertEquals(PaletteChoice.CLASSIC, runBlocking { kit.preferences.palette.first() })
+      compose.onNodeWithText("الأساسي").assertIsOff()
     }
   }
 
