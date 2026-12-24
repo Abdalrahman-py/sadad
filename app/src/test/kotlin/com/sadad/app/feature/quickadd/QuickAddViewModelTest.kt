@@ -520,7 +520,12 @@ class QuickAddViewModelTest {
       model.pick(other)
 
       assertTrue(pending.undo(entry))
-      store.awaitOutbox(0)
+      // The rows are deleted from another coroutine.
+      val deadline = System.currentTimeMillis() + 5_000
+      while (store.outbox.snapshot().isNotEmpty() && System.currentTimeMillis() < deadline) {
+        Thread.sleep(10)
+      }
+      assertTrue(store.outbox.snapshot().isEmpty())
     }
   }
 
