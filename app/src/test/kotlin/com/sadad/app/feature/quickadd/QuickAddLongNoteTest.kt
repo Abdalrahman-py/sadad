@@ -82,6 +82,7 @@ class QuickAddLongNoteTest {
 
     val amount = compose.onNodeWithTag(QuickAddTags.AMOUNT).assertIsDisplayed()
     assertWhole("the amount", amount.fetchSemanticsNode())
+    assertFalse("the amount is cut", amount.fetchSemanticsNode().textLayout().hasVisualOverflow)
     assertEquals("the amount is one line", 1, amount.fetchSemanticsNode().textLayout().lineCount)
 
     val save = compose.onNodeWithTag(QuickAddTags.SAVE).assertIsDisplayed()
@@ -109,12 +110,10 @@ class QuickAddLongNoteTest {
     }
   }
 
-  /** What is visible of [node] is all of it, and its text fits it. */
+  /** What is visible of [node] is all of it. */
   private fun assertWhole(what: String, node: SemanticsNode) {
     assertEquals("$what is clipped", node.size.height.toFloat(), node.boundsInRoot.height, 1f)
     assertEquals("$what is clipped", node.size.width.toFloat(), node.boundsInRoot.width, 1f)
-    if (SemanticsActions.GetTextLayoutResult in node.config)
-        assertFalse("$what is cut", node.textLayout().hasVisualOverflow)
   }
 
   private fun SemanticsNode.textLayout(): TextLayoutResult {

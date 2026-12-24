@@ -13,6 +13,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
@@ -30,6 +31,7 @@ import com.sadad.app.feature.home.HomeTags
 import com.sadad.app.feature.notifications.DueReminders
 import com.sadad.app.feature.notifications.Reminder
 import com.sadad.app.feature.people.PeopleTags
+import com.sadad.app.feature.quickadd.FrequentItems
 import com.sadad.app.feature.quickadd.QuickAddTags
 import com.sadad.app.feature.settings.SettingsTags
 import com.sadad.app.feature.settings.ThemePreference
@@ -59,6 +61,7 @@ import com.sadad.ledger.PaymentMethod
 import java.io.File
 import java.time.Duration
 import java.time.Instant
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.After
@@ -586,28 +589,46 @@ open class ScreenshotTest {
     shot("87-debt-small-phone", dark)
   }
 
+  @Test
+  fun tempDialogAlone() {
+    compose.setContent {
+      androidx.compose.material3.AlertDialog(
+          onDismissRequest = {},
+          confirmButton = {},
+          text = { com.sadad.app.ui.components.SadadTextField("", {}, placeholder = "x") },
+      )
+    }
+    compose.waitForIdle()
+  }
+
+  @Test
+  fun tempDialogTextOnly() {
+    compose.setContent {
+      androidx.compose.material3.AlertDialog(
+          onDismissRequest = {},
+          confirmButton = {},
+          text = { androidx.compose.material3.Text("x") },
+      )
+    }
+    compose.waitForIdle()
+  }
+
   private fun longestNote(name: String, dark: Boolean) {
     val people = seeded()
     app(QuickAdd(people.first()), dark)
     type("4999")
-    // The open note dialog never goes idle under native graphics, so the clock is held over it.
-    compose.mainClock.autoAdvance = false
-    compose.onNode(hasTestTag(QuickAddTags.NOTE_CHIP)).performClick()
-    compose.mainClock.advanceTimeBy(1_000)
-    compose.onNode(hasSetTextAction()).performTextInput("خبز وحليب وسكر، ".repeat(20))
-    compose.mainClock.advanceTimeBy(1_000)
-    compose
-        .onNode(
-            hasText(
-                ApplicationProvider.getApplicationContext<SadadApplication>()
-                    .getString(R.string.quickadd_note_save)
-            )
-        )
-        .performClick()
-    compose.mainClock.advanceTimeBy(1_000)
-    compose.mainClock.autoAdvance = true
+    // The frequent items add up to a long note; the note dialog never goes idle in this suite.
+    val items = FrequentItems.get(ApplicationProvider.getApplicationContext())
+    val seed = runBlocking { items.items.first() }
+    val words = List(9) { "خبز وحليب وسكر رقم ${it + 1}" }
+    runBlocking { items.save(words).join() }
+    settle()
+    for (word in words) {
+      compose.onNode(hasTestTag(QuickAddTags.noteItem(word))).performScrollTo().performClick()
+    }
     settle()
     shot(name, dark)
+    runBlocking { items.save(seed).join() }
   }
 
   @Test
