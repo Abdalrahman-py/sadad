@@ -34,8 +34,6 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -57,6 +55,7 @@ import com.sadad.app.ui.components.formatTime
 import com.sadad.app.ui.components.sadadPageBackground
 import com.sadad.app.ui.components.segmentShape
 import com.sadad.app.ui.components.toneColor
+import com.sadad.app.ui.theme.bold
 import com.sadad.ledger.Cents
 import java.time.Instant
 import java.time.LocalDate
@@ -234,9 +233,7 @@ private fun Hero(state: HomeUiState) {
           modifier = Modifier.fillMaxWidth().testTag(HomeTags.HERO),
       ) {
         Column(
-            Modifier.padding(horizontal = 24.dp, vertical = 20.dp).testTag(HomeTags.OWED).semantics(
-                mergeDescendants = true
-            ) {}
+            Modifier.padding(24.dp).testTag(HomeTags.OWED).semantics(mergeDescendants = true) {}
         ) {
           Text(
               stringResource(R.string.home_owed_to_store),
@@ -246,7 +243,7 @@ private fun Hero(state: HomeUiState) {
         }
       }
       LabelAndAmount(
-          Modifier.padding(horizontal = 24.dp, vertical = 4.dp).testTag(HomeTags.OWES).semantics(
+          Modifier.padding(horizontal = 24.dp, vertical = 12.dp).testTag(HomeTags.OWES).semantics(
               mergeDescendants = true
           ) {}
       ) {
@@ -255,28 +252,26 @@ private fun Hero(state: HomeUiState) {
       }
     }
     // Under the card, not on it: the date belongs to today's figures, not to the balances.
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-      Text(
-          dayName(state.today),
-          style = type.titleLargeEmphasized.bold(),
-          modifier = Modifier.padding(start = 24.dp).testTag(HomeTags.DATE),
+    Text(
+        dayName(state.today),
+        style = type.titleLargeEmphasized.bold(),
+        modifier = Modifier.padding(start = 24.dp).testTag(HomeTags.DATE),
+    )
+    Column(verticalArrangement = Arrangement.spacedBy(SegmentedGap)) {
+      DayRow(
+          0,
+          MovementKind.DEBT,
+          state.debts,
+          stringResource(R.string.home_today_debts),
+          Modifier.testTag(HomeTags.DEBTS),
       )
-      Column(verticalArrangement = Arrangement.spacedBy(SegmentedGap)) {
-        DayRow(
-            0,
-            MovementKind.DEBT,
-            state.debts,
-            stringResource(R.string.home_today_debts),
-            Modifier.testTag(HomeTags.DEBTS),
-        )
-        DayRow(
-            1,
-            MovementKind.PAYMENT,
-            state.collected,
-            stringResource(R.string.home_today_collected),
-            Modifier.testTag(HomeTags.COLLECTED),
-        )
-      }
+      DayRow(
+          1,
+          MovementKind.PAYMENT,
+          state.collected,
+          stringResource(R.string.home_today_collected),
+          Modifier.testTag(HomeTags.COLLECTED),
+      )
     }
   }
 }
@@ -313,7 +308,7 @@ private fun DayRow(
       color = MaterialTheme.colorScheme.surfaceContainerHigh,
       modifier = modifier.fillMaxWidth().semantics(mergeDescendants = true) {},
   ) {
-    LabelAndAmount(Modifier.padding(horizontal = 24.dp, vertical = 12.dp)) {
+    LabelAndAmount(Modifier.padding(horizontal = 24.dp, vertical = 16.dp)) {
       Row(
           horizontalArrangement = Arrangement.spacedBy(8.dp),
           verticalAlignment = Alignment.CenterVertically,
@@ -336,9 +331,6 @@ private fun DayRow(
   }
 }
 
-// The Arabic face has no Medium, so the emphasized styles alone draw its labels Regular.
-private fun TextStyle.bold() = copy(fontWeight = FontWeight.Bold)
-
 /* ------------------------------------------------------------------ today */
 
 @Composable
@@ -349,7 +341,7 @@ private fun TodayHeader(
 ) {
   val quiet = state.movements.isEmpty()
   Row(
-      Modifier.fillMaxWidth().padding(start = 24.dp, bottom = 4.dp),
+      Modifier.fillMaxWidth().padding(start = 24.dp, bottom = 8.dp),
       horizontalArrangement = Arrangement.SpaceBetween,
       verticalAlignment = Alignment.CenterVertically,
   ) {
