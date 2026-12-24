@@ -777,24 +777,33 @@ class QuickAddViewModel(
     // The commands are built from a fresh read of the person, after anything of theirs still held
     // is queued: an older view would pay the same Debt twice. On the store's jobs, like the hold.
     saveJob?.cancel()
+    // From the tap on, not from the write: the app can die while the reads below still run.
+    val asked = entryId
+    val before = saved.get<ArrayList<String>>(SENT)
+    if (before == null) saved[SENT] = fingerprint(current)
+    // Nothing was written, so an edit from here on is still this entry.
+    fun notSent() {
+      if (asked == entryId) saved[SENT] = before
+    }
     saveJob =
         store.jobs.launch(Dispatchers.Main.immediate) {
           // A person created in this flow has no ledger yet.
           var view: LedgerView? = null
           if (current.newPerson == null) {
             if (!pending.settle(chosen.id)) {
+              notSent()
               mutable.update { it.copy(error = context.getString(R.string.quickadd_failed)) }
               return@launch
             }
             view = source.personView(chosen.id)
           }
           // Before any balance check: an earlier hold of this entry has already paid from it.
-          val asked = entryId
           val recorded = isRecorded(asked)
           if (asked != entryId) return@launch
           when (recorded) {
             true -> return@launch alreadyRecorded()
             null -> {
+              notSent()
               mutable.update { it.copy(error = null, notice = R.string.quickadd_unchecked) }
               return@launch
             }
@@ -808,37 +817,42 @@ class QuickAddViewModel(
                   now.payment == current.payment &&
                   now.canSave
           ) {
-            hold(context, store, now, view)
+            if (!hold(context, store, now, view, before)) notSent()
+          } else {
+            notSent()
           }
         }
   }
 
-  /** Writes the entry's commands held and starts its undo window. */
+  /**
+   * Writes the entry's commands held and starts its undo window; false when there was nothing to
+   * write. [before] is what an earlier save of this entry sent.
+   */
   private fun hold(
       context: Context,
       store: QuickAddStore,
       current: QuickAddState,
       view: LedgerView?,
-  ) {
-    val person = current.selected ?: return
+      before: ArrayList<String>?,
+  ): Boolean {
+    val person = current.selected ?: return false
     if (current.payment && person.kind == ContactKind.SUPPLIER && view != null) {
       // The balance on screen can be a moment older than the view.
       val open = PaymentAllocation.openBalance(view, person.id, person.kind.debtDirection)
       if (current.total > open) {
         mutable.update { it.copy(overBalance = open) }
-        return
+        return false
       }
     }
     val creditNote = context.getString(R.string.quickadd_credit_note)
     val commands = commandsFor(current, current.total, creditNote, view)
     if (commands.isEmpty()) {
       mutable.update { it.copy(error = context.getString(R.string.quickadd_failed)) }
-      return
+      return false
     }
     val sentence = sentence(context)
     val failed = context.getString(R.string.quickadd_failed)
     val id = entryId
-    val before = saved.get<ArrayList<String>>(SENT)
     saved[SENT] = fingerprint(current)
     mutable.update { it.copy(saving = true, notice = null) }
     // The hold runs on the store's jobs, not the screen's: a screen torn down mid-write still gets
@@ -856,8 +870,10 @@ class QuickAddViewModel(
                 withContext(Dispatchers.Main.immediate) {
                   if (id == entryId) {
                     saved[SENT] = before
-                    mutable.update { it.copy(saving = false, error = failed) }
+                    mutable.update { it.copy(saving = false) }
                   }
+                  // Said even after «+» began another entry: this one was not saved.
+                  mutable.update { it.copy(error = failed) }
                 }
                 return@launch
               }
@@ -866,7 +882,8 @@ class QuickAddViewModel(
             withContext(Dispatchers.Main.immediate) {
               holdJob = null
               if (id == entryId) {
-                saved[SENT] = before
+                // With no earlier save to compare, this one is what landed.
+                if (before != null) saved[SENT] = before
                 mutable.update { it.copy(saving = false) }
                 alreadyRecorded()
               }
@@ -893,6 +910,7 @@ class QuickAddViewModel(
             }
           }
         }
+    return true
   }
 
   fun confirmAnomaly() {
