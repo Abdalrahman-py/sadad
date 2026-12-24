@@ -83,6 +83,8 @@ class LoginViewModel(
 
 data class PasswordChangeState(
     val current: String = "",
+    /** False while the temporary password from sign-in is held: the screen hides its field. */
+    val asksCurrent: Boolean = true,
     val new: String = "",
     val confirm: String = "",
     val busy: Boolean = false,

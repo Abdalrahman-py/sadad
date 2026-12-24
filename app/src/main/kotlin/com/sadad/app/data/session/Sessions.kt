@@ -41,6 +41,16 @@ class Sessions(
   private val mutex = Mutex()
 
   /**
+   * The password a forced first sign-in just used, so the change screen need not ask for it again.
+   * Memory only: never saved state, disk, logs or Sentry.
+   */
+  @Volatile
+  var temporaryPassword: String? = null
+    private set
+
+  suspend fun holdTemporaryPassword(password: String) = Unit
+
+  /**
    * Signs in and creates the store's account on first sign-in. It returns once the session exists;
    * opening the store is the next route's job (`AppGraph.startRoute`), so a slow ledger never reads
    * as a slow password. A failed step leaves no token behind, and the previously open store is

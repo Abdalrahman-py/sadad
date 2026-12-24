@@ -97,6 +97,21 @@ class AuthScreensTest {
   }
 
   @Test
+  fun theForcedPasswordChangeShowsOnlyTheNewPasswordAndItsConfirmation() {
+    TestGraph.unsigned().use { fixture ->
+      runBlocking {
+        fixture.signIn(STORE_A, forcePasswordChange = true)
+        fixture.graph.sessions.holdTemporaryPassword("K7M2QX")
+      }
+      val model = PasswordChangeViewModel(fixture.graph.authSource(), context)
+      compose.setContent { PasswordChangeScreen(viewModel = model, onNavigate = {}) }
+
+      compose.onNodeWithTag(AuthTags.PASSWORD_CURRENT).assertDoesNotExist()
+      compose.onAllNodes(hasSetTextAction()).assertCountEquals(2)
+    }
+  }
+
+  @Test
   fun approvalShowsOneFieldPrefilledWithTheDeviceNameAndSavesItAsBothValues() {
     Settings.Global.putString(
         context.contentResolver,
