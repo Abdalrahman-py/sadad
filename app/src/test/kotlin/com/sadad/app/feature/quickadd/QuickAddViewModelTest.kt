@@ -208,7 +208,7 @@ class QuickAddViewModelTest {
         fixture ->
       val store = checkNotNull(fixture.graph.quickAddSource().open())
       val entry = Commands.contactCreate(Events.origin, Events.at(0), name = "خالد")
-      store.hold(listOf(entry))
+      store.hold(listOf(entry), entry.entityId)
       asked.clear()
 
       // The crash: the store closes with the row still held and nothing released it.
