@@ -167,6 +167,9 @@ object QuickAddTags {
  */
 const val QUICK_ADD_RESTART = "quickadd:restart-signal"
 
+/** In the back stack entry's handle: false while leaving this entry would lose nothing typed. */
+const val QUICK_ADD_TYPED = "quickadd:typed"
+
 /** Records for a saved person, or for a new one created inside the flow with their first debt. */
 @Composable
 fun QuickAddScreen(
@@ -230,7 +233,7 @@ fun QuickAddScreen(
                   stringResource(
                       R.string.quickadd_anomaly_sentence,
                       viewModel.sentence(context),
-                  ),
+                  )
               )
             }
           },

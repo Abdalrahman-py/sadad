@@ -77,6 +77,8 @@ class QuickAddNewPersonTest {
 
     override fun contactLimit() = limit
 
+    override suspend fun isRecorded(entryId: String) = held.any { it.entityId == entryId }
+
     override fun refusalText(code: String) = "refused:$code"
 
     override fun open(): QuickAddStore =

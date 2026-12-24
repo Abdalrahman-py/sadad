@@ -100,8 +100,15 @@ class QuickAddFakeSourceTest {
 
     override fun storeId() = openStore
 
-    override suspend fun isRecorded(entryId: String) =
-        store.holds.flatten().any { it.entityId == entryId }
+    /** Answers instead of the store's holds: a read that fails, or no open store. */
+    @Volatile var check: (() -> Boolean?)? = null
+
+    override suspend fun isRecorded(entryId: String): Boolean? {
+      check?.let {
+        return it()
+      }
+      return store.holds.flatten().any { it.entityId == entryId }
+    }
 
     override fun open(): QuickAddStore = store
   }
@@ -128,7 +135,12 @@ class QuickAddFakeSourceTest {
     override suspend fun hold(commands: List<LedgerCommand>) {
       holdError?.let { throw it }
       holdGate?.await()
-      holds += commands
+      // The outbox's unique index on operationId: a repeated batch is refused whole.
+      synchronized(holds) {
+        val taken = holds.flatten().mapTo(HashSet()) { it.operationId }
+        check(commands.none { it.operationId in taken }) { "operationId already held" }
+        holds += commands
+      }
     }
 
     override suspend fun release(operationIds: List<String>) {
@@ -407,9 +419,32 @@ class QuickAddFakeSourceTest {
         viewModels.add(it)
       }
 
-  /** What the system gives back after killing the process: the same values in a new handle. */
-  private fun SavedStateHandle.afterDeath() =
-      SavedStateHandle(keys().associateWith { key -> get<Any?>(key) })
+  /**
+   * What the system gives back after killing the process: the same values in a new handle. The app
+   * writes them on Main before the system can ask. The test's unconfined Main runs that write on
+   * whichever thread changed the state last, so it is waited for.
+   */
+  private suspend fun SavedStateHandle.afterDeath(model: QuickAddViewModel): SavedStateHandle {
+    while (!holds(model.state.value)) delay(1)
+    return SavedStateHandle(keys().associateWith { key -> get<Any?>(key) })
+  }
+
+  private fun SavedStateHandle.holds(state: QuickAddState): Boolean {
+    val person = state.newPerson?.let { listOf(it.name, it.prefix, it.phone, it.kind.name) }
+    return mapOf(
+            "step" to state.step.name,
+            "payment" to state.payment,
+            "from-contact" to state.fromContact,
+            "amount" to state.amount,
+            "terms" to state.terms.joinToString(","),
+            "note" to state.note,
+            "no-note" to state.noNote,
+            "due-date" to state.dueDate,
+            "method" to state.method.name,
+            "new-person" to person,
+        )
+        .all { (key, value) -> get<Any?>("quickadd:$key") == value }
+  }
 
   @Test
   fun aPaymentIsStillAPaymentAfterProcessDeathAndADebtADebt() = runBlocking {
@@ -421,7 +456,7 @@ class QuickAddFakeSourceTest {
       first.toPayment()
       first.onNoteChange("حوالة")
       first.press("5")
-      val again = opened(payment.afterDeath()).state.first { it.selected != null }
+      val again = opened(payment.afterDeath(first)).state.first { it.selected != null }
       assertTrue("a Payment came back as a Debt", again.payment)
       assertEquals("5", again.amount)
       assertEquals("حوالة", again.note)
@@ -432,7 +467,7 @@ class QuickAddFakeSourceTest {
       second.toDebt()
       second.press("7")
       val back =
-          opened(debt.afterDeath(), contactId = C1, payment = true).state.first {
+          opened(debt.afterDeath(second), contactId = C1, payment = true).state.first {
             it.selected != null
           }
       assertFalse("a Debt came back as a Payment", back.payment)
@@ -454,7 +489,8 @@ class QuickAddFakeSourceTest {
       model.onNoteChange("خبز")
       model.onDueDateChange("2026-12-31")
 
-      val again = opened(saved.afterDeath(), contactId = C1).state.first { it.selected != null }
+      val again =
+          opened(saved.afterDeath(model), contactId = C1).state.first { it.selected != null }
       assertEquals(C2, again.selected?.id)
       assertEquals(QuickAddStep.AMOUNT, again.step)
       assertEquals("30", again.amount)
@@ -475,7 +511,7 @@ class QuickAddFakeSourceTest {
       model.press("3")
       model.backToPicker()
 
-      val again = opened(saved.afterDeath(), contactId = C1).state.first { it.loaded }
+      val again = opened(saved.afterDeath(model), contactId = C1).state.first { it.loaded }
       assertEquals(QuickAddStep.PICKER, again.step)
       assertEquals(null, again.selected)
       assertEquals("", again.amount)
@@ -500,7 +536,7 @@ class QuickAddFakeSourceTest {
       val id = checkNotNull(model.state.value.selected).id
 
       val source = twoPeople()
-      val again = opened(saved.afterDeath(), contactId = C1, source = source)
+      val again = opened(saved.afterDeath(model), contactId = C1, source = source)
       again.state.first { it.loaded }
       assertEquals(id, again.state.value.selected?.id)
       again.save(context)
@@ -530,7 +566,7 @@ class QuickAddFakeSourceTest {
     model.press("4")
     model.chooseNoNote()
     model.save(context)
-    val left = saved.afterDeath()
+    val left = saved.afterDeath(model)
     gate.complete(Unit)
     model.state.first { it.step == QuickAddStep.PICKER }
 
@@ -590,12 +626,164 @@ class QuickAddFakeSourceTest {
       model.save(context)
 
       val source = twoPeople()
-      val again = opened(saved.afterDeath(), source = source)
+      val again = opened(saved.afterDeath(model), source = source)
       val state = again.state.first { it.selected != null }
       assertEquals(C2, state.selected?.id)
       assertEquals("4", state.amount)
       again.save(context)
       assertEquals(listOf(CommandType.DEBT_CREATE), source.appended.await().map { it.type })
+    }
+  }
+
+  /** A 4 for سارة, typed and not saved, as the next process gets it back. */
+  private suspend fun typedDraft(): SavedStateHandle {
+    val saved = SavedStateHandle()
+    val model = opened(saved)
+    model.state.first { it.loaded }
+    model.pick(C2)
+    model.press("4")
+    model.chooseNoNote()
+    return saved.afterDeath(model)
+  }
+
+  /** The draft restored while the store cannot be read: it stays, and cannot be saved yet. */
+  private suspend fun assertWaitsForTheCheck(
+      source: FakeSource,
+      recordedAfterwards: Boolean,
+  ) {
+    val again = opened(typedDraft(), source = source)
+    val state = again.state.first { it.selected != null }
+    assertEquals("4", state.amount)
+    assertFalse("it may already be saved", state.canSave)
+
+    source.check = { recordedAfterwards }
+    source.summaries.value = listOf(summary(C2, "سارة", net = 1, openReceivable = 1, atHours = 3))
+    if (recordedAfterwards) {
+      assertEquals("", again.state.first { it.step == QuickAddStep.PICKER }.amount)
+    } else {
+      assertEquals("4", again.state.first { it.canSave }.amount)
+    }
+  }
+
+  @Test
+  fun aFailedCheckKeepsTheDraftAndIsTriedAgain() = runBlocking {
+    withTimeout(5_000) {
+      for (recorded in listOf(false, true)) {
+        val source = twoPeople().apply { check = { throw IllegalStateException("unreadable") } }
+        assertWaitsForTheCheck(source, recorded)
+      }
+    }
+  }
+
+  @Test
+  fun withNoOpenStoreTheCheckWaitsForOne() = runBlocking {
+    withTimeout(5_000) {
+      for (recorded in listOf(false, true)) {
+        assertWaitsForTheCheck(twoPeople().apply { check = { null } }, recorded)
+      }
+    }
+  }
+
+  /**
+   * The screen is made again while a hold is still being written, and saved from once more.
+   * [landsFirst] is whether the first write lands before that second tap or during it.
+   */
+  private suspend fun assertRetrySavedOnce(landsFirst: Boolean) {
+    val source = twoPeople()
+    val gate = CompletableDeferred<Unit>()
+    source.store.holdGate = gate
+    val saved = SavedStateHandle()
+    val model = opened(saved, source = source)
+    model.state.first { it.loaded }
+    model.pick(C2)
+    model.press("4")
+    model.chooseNoNote()
+    model.save(context)
+
+    val again = opened(saved.afterDeath(model), source = source)
+    again.state.first { it.canSave }
+    if (landsFirst) {
+      gate.complete(Unit)
+      model.state.first { it.step == QuickAddStep.PICKER }
+      again.save(context)
+    } else {
+      again.save(context)
+      gate.complete(Unit)
+    }
+    val blank = again.state.first { it.step == QuickAddStep.PICKER }
+    assertEquals("", blank.amount)
+    assertEquals(null, blank.error)
+    assertEquals("the entry is recorded once", 1, source.store.holds.size)
+  }
+
+  @Test
+  fun aRetryAfterTheFirstWriteLandedRecordsNothingMore() = runBlocking {
+    withTimeout(5_000) { assertRetrySavedOnce(landsFirst = true) }
+  }
+
+  @Test
+  fun aRetryRacingTheFirstWriteRecordsNothingMore() = runBlocking {
+    withTimeout(5_000) { assertRetrySavedOnce(landsFirst = false) }
+  }
+
+  /** The commands [choose] and a save make from one draft, by one process and again by the next. */
+  private suspend fun savedTwice(
+      view: LedgerView,
+      amount: String,
+      choose: QuickAddViewModel.() -> Unit,
+  ): List<List<Pair<String, String>>> {
+    val dying = twoPeople().apply { person = view }
+    val gate = CompletableDeferred<Unit>()
+    dying.store.holdGate = gate
+    val saved = SavedStateHandle()
+    val model = opened(saved, source = dying)
+    model.state.first { it.loaded }
+    model.choose()
+    amount.forEach { model.press(it.toString()) }
+    model.chooseNoNote()
+    val left = saved.afterDeath(model)
+    val source = twoPeople().apply { person = view }
+    val again = opened(left, source = source)
+    again.state.first { it.canSave }
+    model.save(context)
+    again.save(context)
+    gate.complete(Unit)
+    return listOf(dying, source).map { each ->
+      while (each.store.holds.isEmpty()) delay(1)
+      each.store.holds.single().map { it.operationId to it.entityId }
+    }
+  }
+
+  @Test
+  fun aRepeatedBatchRepeatsEveryId() = runBlocking {
+    withTimeout(10_000) {
+      val owed = debt(C3, C1, 300, "2026-09-01T00:00:00Z")
+      val owing = ledger(contact(C1, "خالد"))
+      // Two payment parts and the credit.
+      val twoDebts = owing.copy(debts = listOf(owed, debt(C2, C1, 200, "2026-09-02T00:00:00Z")))
+      val payment =
+          savedTwice(twoDebts, "9") {
+            pick(C1)
+            toPayment()
+          }
+      assertEquals(3, payment[0].size)
+      assertEquals(payment[0], payment[1])
+
+      // A debt settled from the credit the person holds.
+      val credit = owing.copy(debts = listOf(owed.copy(direction = Direction.PAYABLE)))
+      val offset = savedTwice(credit, "9") { pick(C1) }
+      assertEquals(2, offset[0].size)
+      assertEquals(offset[0], offset[1])
+
+      val person =
+          savedTwice(owing, "9") {
+            onQueryChange("منى")
+            addNewPerson()
+            confirmNewPerson(context)
+          }
+      assertEquals(2, person[0].size)
+      assertEquals(person[0][1], person[1][1])
+      assertEquals("the new person's create", person[0][0].first, person[1][0].first)
     }
   }
 
@@ -1023,6 +1211,9 @@ class QuickAddFakeSourceTest {
       personGate?.await()
       return view(store)
     }
+
+    override suspend fun isRecorded(entryId: String) =
+        store.holds.flatten().any { it.entityId == entryId }
 
     override fun open(): QuickAddStore = store
   }

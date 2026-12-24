@@ -271,7 +271,7 @@ class QuickAddViewModel(
               saved[STORE] = store
             }
             if (restoredUnchecked && facts.loaded) {
-              if (source.isRecorded(entryId)) startOver()
+              if (source.isRecorded(entryId) == true) startOver()
               restoredUnchecked = false
             }
             // A closed store queues its held rows itself; its people are not the next store's.

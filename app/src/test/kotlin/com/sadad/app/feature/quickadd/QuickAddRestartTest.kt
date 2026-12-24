@@ -12,6 +12,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
+import androidx.navigation.NavHostController
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.test.core.app.ApplicationProvider
@@ -175,11 +176,14 @@ class QuickAddRestartTest {
                   PendingEntries(100),
               )
               .also { fixture.closeWithStore(it.viewModelScope) }
+      lateinit var nav: NavHostController
+      fun published() = nav.currentBackStackEntry?.savedStateHandle?.get<Boolean>(QUICK_ADD_TYPED)
       compose.setContent {
         SadadTheme {
           CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+            nav = rememberNavController()
             SadadShell(
-                navController = rememberNavController(),
+                navController = nav,
                 startDestination = QuickAdd(contact),
                 syncDot = SyncDot.NONE,
             ) {
@@ -198,10 +202,12 @@ class QuickAddRestartTest {
       compose.waitUntil(5_000) {
         compose.onAllNodesWithTag(QuickAddTags.KEYPAD).fetchSemanticsNodes().isNotEmpty()
       }
+      compose.runOnIdle { assertEquals(false, published()) }
       // The keypad scrolls on Robolectric's default 320x470 dp screen.
       compose.onNodeWithTag(QuickAddTags.key("1")).performScrollTo().performClick()
       compose.onNodeWithTag(QuickAddTags.key("2")).performScrollTo().performClick()
       compose.runOnIdle { assertEquals("12", model.state.value.amount) }
+      compose.runOnIdle { assertEquals(true, published()) }
 
       compose.onNodeWithTag(ScreenTag.NAV_RECORD).performClick()
       compose.onNodeWithTag(QuickAddTags.RESTART).assertExists()

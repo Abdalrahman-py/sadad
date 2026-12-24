@@ -390,6 +390,20 @@ class OutboxTest : LedgerTestCase() {
     )
   }
 
+  /** A retried save repeats its ids, with whatever the draft holds by then. */
+  @Test
+  fun aCommandHeldAgainUnderADiscardedIdIsReadAsWritten() = runTest {
+    val first = debtCommand(amount = 5_000, id = DEBT_ID)
+    outbox.hold(listOf(first))
+    assertEquals(listOf(first), outbox.snapshot().map { it.command })
+    outbox.discardHeld(listOf(first.operationId))
+
+    val second = debtCommand(amount = 6_000, id = DEBT_ID, operationId = first.operationId)
+    outbox.hold(listOf(second))
+
+    assertEquals(listOf(second), outbox.snapshot().map { it.command })
+  }
+
   @Test
   fun releaseAllHeldQueuesEveryHeldRowAndCountsThem() = runTest {
     val queued = contactCommand(name = "ليلى", id = OTHER_CONTACT_ID)

@@ -550,16 +550,16 @@ class QuickAddViewModelTest {
               Direction.RECEIVABLE,
               Cents(4_000),
           )
-      assertFalse(source.isRecorded(debt.entityId))
+      assertEquals(false, source.isRecorded(debt.entityId))
 
       store.outbox.hold(listOf(debt))
-      assertTrue("held", source.isRecorded(debt.entityId))
+      assertEquals("held", true, source.isRecorded(debt.entityId))
 
       store.outbox.release(listOf(debt.operationId))
       fixture.settleAll()
       store.outbox.compact(store.store::present)
       assertTrue(store.outbox.snapshot().isEmpty())
-      assertTrue("confirmed", source.isRecorded(debt.entityId))
+      assertEquals("confirmed", true, source.isRecorded(debt.entityId))
     }
   }
 
@@ -1045,6 +1045,8 @@ class QuickAddViewModelTest {
           override val summaryReady = MutableStateFlow(true)
           override val permissions = flowOf(emptyMap<String, Boolean>())
           override val blocked = flowOf(false)
+
+          override suspend fun isRecorded(entryId: String) = false
 
           override fun open(): QuickAddStore =
               object : QuickAddStore {

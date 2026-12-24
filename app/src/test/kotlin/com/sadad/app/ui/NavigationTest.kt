@@ -33,6 +33,7 @@ import com.sadad.app.feature.history.HistoryViewModel
 import com.sadad.app.feature.history.Latest
 import com.sadad.app.feature.history.PeriodBounds
 import com.sadad.app.feature.history.StatementSource
+import com.sadad.app.feature.quickadd.QUICK_ADD_TYPED
 import com.sadad.app.ui.theme.SadadTheme
 import com.sadad.ledger.LedgerView
 import kotlinx.coroutines.flow.Flow
@@ -362,6 +363,23 @@ class NavigationTest {
         assertEquals(amount, nav.currentBackStackEntry?.savedStateHandle?.get<String>("typed"))
       }
     }
+  }
+
+  @Test
+  fun aBlankQuickAddNeverReplacesAParkedTypedOne() {
+    showShell()
+    fun handle() = nav.currentBackStackEntry?.savedStateHandle
+    compose.onNodeWithTag(ScreenTag.NAV_RECORD).performClick()
+    compose.runOnIdle { handle()?.set("typed", "50") }
+    compose.onNodeWithTag(ScreenTag.NAV_PEOPLE).performClick()
+
+    // «تسجيل» on a Contact, then away again with nothing typed.
+    compose.runOnIdle { nav.navigate(QuickAdd("c1")) }
+    compose.runOnIdle { handle()?.set(QUICK_ADD_TYPED, false) }
+    compose.onNodeWithTag(ScreenTag.NAV_STORE).performClick()
+
+    compose.onNodeWithTag(ScreenTag.NAV_RECORD).performClick()
+    compose.runOnIdle { assertEquals("50", handle()?.get<String>("typed")) }
   }
 
   @Test

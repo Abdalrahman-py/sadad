@@ -61,7 +61,7 @@ interface QuickAddSource {
    * Whether the open store already has the entry [entryId], queued, held, answered or confirmed: a
    * draft restored after a process death may have been saved as the app died.
    */
-  suspend fun isRecorded(entryId: String): Boolean = false
+  suspend fun isRecorded(entryId: String): Boolean?
 
   /** The open store's person limit from its verified lease; null without one. */
   fun contactLimit(): Int? = null
@@ -136,7 +136,7 @@ fun AppGraph.quickAddSource(): QuickAddSource {
 
     override fun storeId(): String? = graph.current.value?.account?.storeUserId
 
-    override suspend fun isRecorded(entryId: String): Boolean =
+    override suspend fun isRecorded(entryId: String): Boolean? =
         graph.current.value?.let { scope ->
           // The outbox first: a confirmed row leaves it only once the ledger has the entry.
           scope.outbox.snapshot().any { it.entityId == entryId } ||
