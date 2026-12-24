@@ -11,7 +11,6 @@ import androidx.compose.ui.test.assertContentDescriptionContains
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
-import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
@@ -330,7 +329,8 @@ class NavigationTest {
     compose.onNodeWithTag(ScreenTag.NAV_PEOPLE).performClick()
     compose.onNodeWithTag(ScreenTag.NAV_ACTIVITY).performClick()
     compose.onNodeWithText("stub-activity").assertIsDisplayed()
-    compose.onNodeWithTag(HistoryTags.PERIOD).assertTextContains("اليوم")
+    // Today's Statement: no chip names another period.
+    compose.onNodeWithTag(HistoryTags.PERIOD).assertDoesNotExist()
     assertRecordBringsBack("30")
 
     // Two left behind one after the other: the last one typed comes back.
