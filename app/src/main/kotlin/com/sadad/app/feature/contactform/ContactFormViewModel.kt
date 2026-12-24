@@ -99,8 +99,9 @@ class ContactFormViewModel(
       val editing = contactId ?: return@launch
       val (contact, hasOpenDebt) =
           staff.observeEdited(editing).mapNotNull { it?.ledger?.contactAndDebts(editing) }.first()
-      if (!prefilled) prefillFrom(contact)
+      // First: no moment shows the person with the switch still free.
       if (hasOpenDebt) lockKind(contact.kind)
+      if (!prefilled) prefillFrom(contact)
     }
   }
 
