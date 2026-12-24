@@ -76,7 +76,7 @@ fun AppGraph.homeSource(): HomeSource {
           summaries.owesTotal(),
       ) { view, people, owed, owes ->
         val movements = historyMovements(view, bounds, newestFirst = true)
-        // Customers only, so «أعطيتها» and «استلمتها» stay true.
+        // The day's figures count customers only.
         val totals = monthTotals(movements)
         HomeRoomData(
             movements,

@@ -801,7 +801,7 @@ open class ScreenshotTest {
     awaiting {
       val graph = checkNotNull(fixture)
       val scope = checkNotNull(graph.graph.current.value)
-      scope.seedDebt(people[1], ContactKind.CUSTOMER.debtDirection, Cents(591_163_575))
+      scope.seedDebt(people[1], ContactKind.CUSTOMER.debtDirection, Cents(591_163_500))
       scope.seedDebt(people[4], ContactKind.SUPPLIER.debtDirection, Cents(787_776_400))
       graph.settleAll()
     }
