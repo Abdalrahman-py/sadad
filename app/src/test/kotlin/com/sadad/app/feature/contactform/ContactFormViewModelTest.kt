@@ -11,7 +11,10 @@ import com.sadad.app.feature.auth.MainDispatcherRule
 import com.sadad.app.feature.contactpicker.PickedContact
 import com.sadad.app.testing.STORE_A
 import com.sadad.app.testing.TestGraph
+import com.sadad.app.testing.seedDebt
+import com.sadad.app.testing.seedPayment
 import com.sadad.app.ui.UiTestApplication
+import com.sadad.ledger.Cents
 import com.sadad.ledger.CommandType
 import com.sadad.ledger.ContactCreate
 import com.sadad.ledger.ContactKind
@@ -513,6 +516,63 @@ class ContactFormViewModelTest {
 
       val update = fixture.rows().single { it.type == CommandType.CONTACT_UPDATE }
       assertEquals(ContactKind.SUPPLIER, (update.command.payload() as ContactUpdate).kind)
+    }
+  }
+
+  /** A supplier's Debts run the other way, so an open Debt would change sides with the kind. */
+  @Test
+  fun theKindIsLockedWhileADebtIsOpen() = runTest {
+    TestGraph.signedIn().use { fixture ->
+      var existing = ""
+      fixture.seed { existing = addContact("سامي", null, null, null, null).getOrThrow() }
+      fixture.settleAll()
+      val store = checkNotNull(fixture.graph.current.value)
+      val debt = store.seedDebt(existing, amount = Cents(5_000))
+      fixture.settleAll()
+
+      val model = fixture.model(contactId = existing)
+      model.state.first { it.name == "سامي" }
+      model.onKindChange(ContactKind.SUPPLIER)
+      assertEquals(ContactKind.CUSTOMER, model.state.value.kind)
+      model.onNameChange("سامي الجديد")
+      model.save()
+      model.state.first { it.savedContactId != null }
+      val update = fixture.rows().single { it.type == CommandType.CONTACT_UPDATE }
+      assertEquals(ContactKind.CUSTOMER, (update.command.payload() as ContactUpdate).kind)
+
+      // Paid in full, the kind may change again.
+      store.seedPayment(debt, Cents(5_000))
+      fixture.settleAll()
+      val again = fixture.model(contactId = existing)
+      again.state.first { it.name == "سامي الجديد" }
+      again.onKindChange(ContactKind.SUPPLIER)
+      assertEquals(ContactKind.SUPPLIER, again.state.value.kind)
+    }
+  }
+
+  /** The Contact page saves a new WhatsApp code; the form must not write the old one back. */
+  @Test
+  fun anEditKeepsAWhatsAppCodeThatHasNotSynced() = runTest {
+    TestGraph.signedIn().use { fixture ->
+      var existing = ""
+      fixture.seed {
+        existing =
+            addContact("سامي", "0599123456", null, null, null, whatsappCode = "970").getOrThrow()
+      }
+      fixture.settleAll()
+      fixture.seed {
+        updateContact(existing, "سامي", "0599123456", null, null, whatsappCode = "972").getOrThrow()
+      }
+
+      val model = fixture.model(contactId = existing)
+      model.state.first { it.name == "سامي" }
+      assertEquals("972", model.state.value.prefix)
+      model.onNameChange("سامي الجديد")
+      model.save()
+      model.state.first { it.savedContactId != null }
+
+      val last = fixture.rows().last { it.type == CommandType.CONTACT_UPDATE }
+      assertEquals("972", (last.command.payload() as ContactUpdate).whatsappCode)
     }
   }
 
