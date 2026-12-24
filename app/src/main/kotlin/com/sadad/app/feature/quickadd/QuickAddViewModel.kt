@@ -394,8 +394,7 @@ class QuickAddViewModel(
     // Once the new person is stored their fields leave the draft, so only the rest is compared.
     val now = fingerprint(current)
     if (sent?.take(now.size) == now || !current.typed) {
-      startOver()
-      mutable.update { it.copy(notice = R.string.quickadd_recorded) }
+      startOver(notice = R.string.quickadd_recorded)
       return
     }
     entryId = newId()
@@ -925,8 +924,9 @@ class QuickAddViewModel(
   /**
    * A new blank entry at the picker; the undo window of a saved one runs on in [pending]. After a
    * save, [recentId] is the person just recorded for: first and tagged «الآن» until «تراجع».
+   * [notice] says why the old entry went.
    */
-  private fun startOver(recentId: String? = null) {
+  private fun startOver(recentId: String? = null, notice: Int? = null) {
     anomalyApproved = null
     startId = null
     entryId = newId()
@@ -942,6 +942,7 @@ class QuickAddViewModel(
           restricted = it.restricted,
           people = withRecent(it.people, recentId, query = ""),
           recentId = recentId,
+          notice = notice,
       )
     }
     // The rows above may still be a search's.
