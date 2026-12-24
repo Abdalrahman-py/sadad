@@ -13,6 +13,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
@@ -27,7 +28,10 @@ import com.sadad.app.feature.contacts.contactId
 import com.sadad.app.feature.contacts.seedCommands
 import com.sadad.app.feature.history.HistoryTags
 import com.sadad.app.feature.home.HomeTags
+import com.sadad.app.feature.notifications.DueReminders
+import com.sadad.app.feature.notifications.Reminder
 import com.sadad.app.feature.people.PeopleTags
+import com.sadad.app.feature.quickadd.FrequentItems
 import com.sadad.app.feature.quickadd.QuickAddTags
 import com.sadad.app.feature.settings.SettingsTags
 import com.sadad.app.feature.settings.ThemePreference
@@ -57,6 +61,7 @@ import com.sadad.ledger.PaymentMethod
 import java.io.File
 import java.time.Duration
 import java.time.Instant
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.After
@@ -66,6 +71,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -540,6 +546,66 @@ open class ScreenshotTest {
     seeded()
     app(Notifications, dark)
     shot("50-notifications", dark)
+  }
+
+  @Test
+  fun notificationsFilled() = both { dark ->
+    seeded()
+    // One inbox per process: forgotten after, or the empty shot above would show it.
+    val reminders = DueReminders.get(ApplicationProvider.getApplicationContext<SadadApplication>())
+    fun reminder(id: String, name: String, cents: Long, stage: String, at: Long) =
+        Reminder(STORE_A, id, id, name, "المتجر", Cents(cents), "2026-12-25", stage, at)
+    awaiting {
+      reminders.record(reminder("d1", "مريم حسن", 112_000, "tomorrow", 1))
+      reminders.record(reminder("d2", "أحمد سالم", 25_050, "today", 2))
+    }
+    try {
+      app(Notifications, dark)
+      shot("84-notifications-filled", dark)
+    } finally {
+      awaiting { reminders.forget(STORE_A) }
+    }
+  }
+
+  @Test
+  @Config(qualifiers = "w360dp-h800dp-xhdpi")
+  fun debtWithTheLongestNote() = both { dark -> longestNote("85-debt-longest-note", dark) }
+
+  @Test
+  @Config(qualifiers = "w360dp-h800dp-xhdpi")
+  fun debtWithTheLongestNoteAtTheLargestFont() = both { dark ->
+    RuntimeEnvironment.setFontScale(2f)
+    longestNote("86-debt-longest-note-font-2", dark)
+  }
+
+  @Test
+  @Config(qualifiers = "w360dp-h800dp-xhdpi")
+  fun debtWithAShortNoteOnASmallPhone() = both { dark ->
+    val people = seeded()
+    app(QuickAdd(people.first()), dark)
+    type("250")
+    compose.onNode(hasTestTag(QuickAddTags.NOTE_NONE)).performClick()
+    settle()
+    shot("87-debt-small-phone", dark)
+  }
+
+  private fun longestNote(name: String, dark: Boolean) {
+    val people = seeded()
+    app(QuickAdd(people.first()), dark)
+    type("4999")
+    // The frequent items add up to a long note; a text field in a dialog never goes idle
+    // in this suite.
+    val items = FrequentItems.get(ApplicationProvider.getApplicationContext())
+    val seed = runBlocking { items.items.first() }
+    val words = List(9) { "خبز وحليب وسكر رقم ${it + 1}" }
+    runBlocking { items.save(words).join() }
+    settle()
+    for (word in words) {
+      compose.onNode(hasTestTag(QuickAddTags.noteItem(word))).performScrollTo().performClick()
+    }
+    settle()
+    shot(name, dark)
+    runBlocking { items.save(seed).join() }
   }
 
   @Test
