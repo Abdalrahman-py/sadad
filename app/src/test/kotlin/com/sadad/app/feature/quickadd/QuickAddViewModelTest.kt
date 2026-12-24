@@ -529,7 +529,7 @@ class QuickAddViewModelTest {
       val added = store.repository.addContact("منى", null, null, null, null).getOrThrow()
       store.store.reset()
 
-      val view = fixture.graph.quickAddSource().personView(added).first()
+      val view = fixture.graph.quickAddSource().personView(added)
       assertEquals(listOf(added), view?.contacts?.filter { it.pending }?.map { it.id })
     }
   }

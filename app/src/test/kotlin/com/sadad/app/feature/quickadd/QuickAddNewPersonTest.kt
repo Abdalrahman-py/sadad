@@ -24,7 +24,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
@@ -74,7 +73,7 @@ class QuickAddNewPersonTest {
     override val permissions = flowOf(emptyMap<String, Boolean>())
     override val blocked = flowOf(false)
 
-    override fun personView(contactId: String): Flow<LedgerView?> = flowOf(view)
+    override suspend fun personView(contactId: String): LedgerView? = view
 
     override fun contactLimit() = limit
 

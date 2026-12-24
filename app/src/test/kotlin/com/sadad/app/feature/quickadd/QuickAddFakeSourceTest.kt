@@ -33,7 +33,6 @@ import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
@@ -92,6 +91,10 @@ class QuickAddFakeSourceTest {
     override val summaryReady = MutableStateFlow(true)
     override val permissions = flowOf(emptyMap<String, Boolean>())
     override val blocked = flowOf(false)
+
+    @Volatile var openStore: String? = null
+
+    override fun storeId() = openStore
 
     override fun open(): QuickAddStore = store
   }
@@ -530,6 +533,26 @@ class QuickAddFakeSourceTest {
     }
   }
 
+  @Test
+  fun anEntryTypedInOneStoreIsNotCarriedIntoTheNext() = runBlocking {
+    withTimeout(5_000) {
+      val source = twoPeople().apply { openStore = "a" }
+      val model = opened(SavedStateHandle(), source = source)
+      model.state.first { it.loaded }
+      model.onQueryChange("منى")
+      model.addNewPerson()
+      model.confirmNewPerson(context)
+      model.press("4")
+
+      source.openStore = "b"
+      source.summaries.value = listOf(summary(C3, "سامي", net = 0, openReceivable = 0, atHours = 1))
+      val blank = model.state.first { it.step == QuickAddStep.PICKER }
+      assertEquals(null, blank.newPerson)
+      assertEquals(null, blank.selected)
+      assertEquals("", blank.amount)
+    }
+  }
+
   /**
    * A supplier is owed 100 and a first payment of 60 is held. The second 60 is tapped while the
    * screen still shows 100: the save reads the person again, finds 40, and refuses.
@@ -930,11 +953,10 @@ class QuickAddFakeSourceTest {
     override val permissions = flowOf(emptyMap<String, Boolean>())
     override val blocked = flowOf(false)
 
-    override fun personView(contactId: String): Flow<LedgerView?> =
-        kotlinx.coroutines.flow.flow {
-          personGate?.await()
-          emit(view(store))
-        }
+    override suspend fun personView(contactId: String): LedgerView? {
+      personGate?.await()
+      return view(store)
+    }
 
     override fun open(): QuickAddStore = store
   }

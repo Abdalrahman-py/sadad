@@ -99,6 +99,8 @@ class ContactFormViewModel(
     // Room holds the rows (ticket 168), so the person's own ledger flows it in; no whole store.
     viewModelScope.launch {
       val editing = contactId ?: return@launch
+      // A Debt still in its undo window locks the kind too. A failed write is retried by the save.
+      pending.settle(editing)
       val (contact, hasOpenDebt) =
           staff.observeEdited(editing).mapNotNull { it?.ledger?.contactAndDebts(editing) }.first()
       // First: no moment shows the person with the switch still free.
@@ -204,7 +206,13 @@ class ContactFormViewModel(
         val draft = validate() ?: return@launch
         mutable.update { it.copy(busy = true, message = null) }
         val editing = contactId
-        // Read again: a Debt may have opened since the form did.
+        // Read again: a Debt may have opened since the form did, or still be in its undo window.
+        if (editing != null && !pending.settle(editing)) {
+          mutable.update {
+            it.copy(busy = false, message = appContext.getString(R.string.contactform_failed))
+          }
+          return@launch
+        }
         val (contact, hasOpenDebt) =
             editing?.let { staff.observeEdited(it).first()?.ledger?.contactAndDebts(it) }
                 ?: (null to false)
