@@ -5,6 +5,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -21,6 +22,8 @@ import com.sadad.app.R
 import com.sadad.app.feature.auth.MainDispatcherRule
 import com.sadad.app.feature.contactform.ContactFormScreen
 import com.sadad.app.feature.contactform.ContactFormViewModel
+import com.sadad.app.feature.history.HistoryContent
+import com.sadad.app.feature.history.HistoryUiState
 import com.sadad.app.feature.people.PeopleContent
 import com.sadad.app.feature.people.PeopleState
 import com.sadad.app.feature.quickadd.FrequentItems
@@ -96,6 +99,25 @@ class FieldHintsTest {
   fun peopleSearchFieldHasAHint() {
     compose.showAt(NORMAL_FONT) { PeopleContent(PeopleState()) }
     assertEquals(1, assertEveryFieldShowsAHint())
+    assertTheSearchFieldHasItsOwnName()
+  }
+
+  @Test
+  fun statementSearchFieldHasAHint() {
+    compose.showAt(NORMAL_FONT) {
+      WithAppSnackbar {
+        HistoryContent(
+            state = HistoryUiState(loaded = true),
+            onNewestFirst = {},
+            onPresetSelected = {},
+            onCustomRange = { _, _ -> },
+            onOpenContact = {},
+            onSaveStatement = {},
+        )
+      }
+    }
+    assertEquals(1, assertEveryFieldShowsAHint())
+    assertTheSearchFieldHasItsOwnName()
   }
 
   @Test
@@ -123,13 +145,13 @@ class FieldHintsTest {
       QuickAddScreen(
           contactId = null,
           payment = false,
-          onOpenContact = {},
           onOpenTrash = {},
           viewModel = model,
           frequentItems = items,
       )
     }
     assertEquals(1, assertEveryFieldShowsAHint())
+    assertTheSearchFieldHasItsOwnName()
 
     compose.runOnIdle {
       model.onQueryChange("منى")
@@ -163,7 +185,6 @@ class FieldHintsTest {
       QuickAddScreen(
           contactId = contact,
           payment = false,
-          onOpenContact = {},
           onOpenTrash = {},
           viewModel = model,
           frequentItems = items,
@@ -231,6 +252,11 @@ class FieldHintsTest {
           assertEquals(2, assertEveryFieldShowsAHint())
         }
       }
+
+  /** TalkBack names the search; the example inside it is only the hint. */
+  private fun assertTheSearchFieldHasItsOwnName() {
+    compose.onNode(hasSetTextAction()).assertContentDescriptionEquals("البحث عن شخص")
+  }
 
   /** Each text field node must carry a non-blank example hint; returns how many fields it saw. */
   private fun assertEveryFieldShowsAHint(): Int {

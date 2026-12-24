@@ -17,7 +17,6 @@ import com.sadad.ledger.PaymentMethod
 import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
-import java.time.YearMonth
 import java.time.ZoneId
 import java.util.UUID
 import kotlinx.coroutines.flow.first
@@ -70,19 +69,11 @@ class HistoryViewModelTest {
   }
 
   @Test
-  fun aFirstOpenShowsTodayTheMonthArgumentShowsThisMonthAndASavedPeriodWins() = runTest {
+  fun aFirstOpenShowsTodayAndASavedPeriodWins() = runTest {
     TestGraph.signedIn().use { fixture ->
       val today = HistoryViewModel(fixture.graph.statementSource(), SavedStateHandle(), clock)
       fixture.closeWithStore(today.viewModelScope)
       assertEquals(Period.Day(LocalDate.of(2026, 10, 17)), today.state.first { it.loaded }.period)
-      val month =
-          HistoryViewModel(
-              fixture.graph.statementSource(),
-              SavedStateHandle(mapOf("period" to "month")),
-              clock,
-          )
-      fixture.closeWithStore(month.viewModelScope)
-      assertEquals(Period.Month(YearMonth.of(2026, 10)), month.state.first { it.loaded }.period)
       val saved = SavedStateHandle()
       model(fixture, saved, initial = Period.Day(LocalDate.of(2026, 10, 17)))
           .selectPreset(PeriodPreset.ALL)

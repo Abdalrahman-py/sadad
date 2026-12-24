@@ -4,9 +4,9 @@ Ticket 218 (#417). The app theme wraps `MaterialExpressiveTheme` (material3 1.5.
 
 ## Rules
 
-- **No colour literal outside the theme.** Every colour is a role of `MaterialTheme.colorScheme`. A hex value lives only in `SadadTheme.kt`.
+- **No colour literal outside the theme.** Every colour is a role of `MaterialTheme.colorScheme`. A hex value lives only in `ui/theme/`: the default palette and the sync dots in `SadadTheme.kt`, the owner's other palettes in `Palettes.kt`.
 - **`outline` ≥ 3:1** on `surface` and every surface container step, for field and switch borders. `outlineVariant` is weaker, for dividers and decorative lines only.
-- **Every `on*` pair ≥ 4.5:1.** `onSurface`, `onSurfaceVariant`, `primary`, `error` and `tertiary` are also ≥ 4.5:1 as text on every surface role.
+- **Contrast as built:** `onSurface` and `onSurfaceVariant` text is ≥ 7:1 on `surface` and every container step (≥ 4.5:1 on `surfaceVariant`, `surfaceBright` and `surfaceDim`); the colour roles (`primary`, `error`, `tertiary` as text, and every `on*` pair) are ≥ 4.5:1.
 - **Quick add keypad:** neutral keys (`surfaceContainerHigh`), digits in `onSurface`, «+» and «⌫» in `primary`. The save button is the only filled accent button; the checked debt/payment toggle is `secondaryContainer`.
 - `ThemeRolesTest` pins every value below and checks these thresholds.
 
@@ -14,8 +14,8 @@ Ticket 218 (#417). The app theme wraps `MaterialExpressiveTheme` (material3 1.5.
 
 | Meaning | Text | Fill |
 | --- | --- | --- |
-| «عليه» (the person owes the store) | `error` | `errorContainer` with `onErrorContainer` |
-| «له» (the store holds the person's money) | `tertiary` (teal) | `tertiaryContainer` with `onTertiaryContainer` |
+| «دين» (the person owes the store) | `error` | `errorContainer` with `onErrorContainer` |
+| «رصيد» (the store holds the person's money, drawn with «+») | `tertiary` (teal) | `tertiaryContainer` with `onTertiaryContainer` |
 | «مسدد» (settled) | `onSurfaceVariant` | none |
 
 A warning, such as the offline banner, never uses a money role.
@@ -23,7 +23,7 @@ A warning, such as the offline banner, never uses a money role.
 ## Shape, type, motion
 
 - Shapes: stock `Shapes()`. The components bring the Expressive shapes: pill buttons, 20dp cards, 28dp dialogs, 16dp FAB.
-- Type: stock M3 `Typography()` in the system face, all 30 styles, the Emphasized ones included, with `fontFeatureSettings = "tnum"`. Large money figures use `displayMedium`.
+- Type: stock M3 `Typography()` in the system face, all 30 styles, the Emphasized ones included, with `fontFeatureSettings = "tnum"`. The Quick Add amount uses `displayMedium`; Home's hero figure uses `displaySmall`, to fit one line.
 - Motion: `MotionScheme.expressive()`. Compose reads the system "remove animations" setting (animator duration scale) as a `MotionDurationScale`. At 0 the animations end at once (`MotionTest`).
 
 ## Roles

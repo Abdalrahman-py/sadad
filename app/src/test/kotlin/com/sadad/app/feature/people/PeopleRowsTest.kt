@@ -33,7 +33,6 @@ class PeopleRowsTest {
         summaryRowsFrom(
             summaries,
             listOf(rejectedCreate(id, "أحمد سالم", at.plusSeconds(3_600))),
-            zone,
             today,
         )
 
@@ -46,7 +45,7 @@ class PeopleRowsTest {
     val id = UUID.randomUUID().toString()
 
     val rows =
-        summaryRowsFrom(emptyList(), listOf(rejectedCreate(id, "شخص جديد", at(12, 0))), zone, today)
+        summaryRowsFrom(emptyList(), listOf(rejectedCreate(id, "شخص جديد", at(12, 0))), today)
 
     val row = rows.single { it.id == id }
     assertTrue(row.syncFailed)

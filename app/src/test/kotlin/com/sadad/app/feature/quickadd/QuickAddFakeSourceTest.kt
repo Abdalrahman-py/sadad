@@ -105,6 +105,7 @@ class QuickAddFakeSourceTest {
     val discards = ConcurrentLinkedQueue<List<String>>()
     val appended = CompletableDeferred<List<LedgerCommand>>()
     @Volatile var holdError: Exception? = null
+    @Volatile var releaseError: Exception? = null
 
     override fun origin() = Events.origin
 
@@ -116,6 +117,7 @@ class QuickAddFakeSourceTest {
     }
 
     override suspend fun release(operationIds: List<String>) {
+      releaseError?.let { throw it }
       releases += operationIds
       appended.complete(holds.flatten().filter { it.operationId in operationIds })
     }
@@ -259,6 +261,155 @@ class QuickAddFakeSourceTest {
       assertEquals(null, picker.selected)
       assertEquals(C1, picker.recentId)
       assertEquals(listOf(C1, C2), picker.people.map { it.id })
+    }
+  }
+
+  @Test
+  fun changingBetweenDebtAndPaymentClearsTheNote() = runBlocking {
+    withTimeout(5_000) {
+      val model = model(twoPeople())
+      model.state.first { it.loaded }
+      model.pick(C1)
+      model.tapFrequentItem("خبز")
+
+      // A tap on the mode already on changes nothing.
+      model.toDebt()
+      assertEquals("خبز", model.state.value.note)
+      model.toPayment()
+      assertEquals("a Debt's note does not follow to a Payment", "", model.state.value.note)
+
+      model.onNoteChange("حوالة")
+      model.toPayment()
+      assertEquals("حوالة", model.state.value.note)
+      model.toDebt()
+      assertEquals("", model.state.value.note)
+
+      model.chooseNoNote()
+      model.toPayment()
+      model.toDebt()
+      assertFalse(model.state.value.noNote)
+    }
+  }
+
+  @Test
+  fun anotherPersonStartsWithNoNoteAndNoDueDate() = runBlocking {
+    withTimeout(5_000) {
+      val saved = SavedStateHandle()
+      val model =
+          QuickAddViewModel(twoPeople(), null, false, saved, PendingEntries(100)).also {
+            viewModels.add(it)
+          }
+      model.state.first { it.loaded }
+      model.pick(C1)
+      model.tapFrequentItem("خبز")
+      model.onDueDateChange("2026-12-31")
+
+      model.backToPicker()
+      model.pick(C1)
+      assertEquals("the same person keeps their draft", "خبز", model.state.value.note)
+
+      model.backToPicker()
+      model.pick(C2)
+      assertEquals("", model.state.value.note)
+      assertEquals(null, model.state.value.dueDate)
+      assertEquals("", saved.get<String>("quickadd:note"))
+      assertEquals(null, saved.get<String>("quickadd:due-date"))
+
+      model.chooseNoNote()
+      model.backToPicker()
+      model.onQueryChange("منى")
+      model.addNewPerson()
+      model.confirmNewPerson(context)
+      assertFalse("a new person is another person", model.state.value.noNote)
+    }
+  }
+
+  @Test
+  fun aDiscardedEntryAfterASearchShowsEveryoneAgain() = runBlocking {
+    withTimeout(5_000) {
+      val model = model(twoPeople())
+      model.state.first { it.loaded }
+      model.onQueryChange("سارة")
+      model.state.first { it.people.size == 1 }
+      model.pick(C2)
+      model.press("5")
+
+      model.requestRestart()
+      model.confirmRestart()
+
+      val picker = model.state.first { it.people.size == 2 }
+      assertEquals("", picker.query)
+      assertEquals(QuickAddStep.PICKER, picker.step)
+    }
+  }
+
+  /** The picker shows a limited number of people; the one just saved is among them, first. */
+  @Test
+  fun aSavedPersonFoundBySearchIsFirstInAFullPicker() = runBlocking {
+    withTimeout(5_000) {
+      fun id(index: Int) = java.util.UUID.nameUUIDFromBytes("p$index".toByteArray()).toString()
+      val source =
+          FakeSource(
+              jobs,
+              (1..30).map {
+                summary(id(it), "زبون$it", net = 0, openReceivable = 0, atHours = 100 - it)
+              },
+          )
+      val model =
+          QuickAddViewModel(source, null, false, SavedStateHandle(), PendingEntries(60_000)).also {
+            viewModels.add(it)
+          }
+      val full = model.state.first { it.loaded }.people.size
+      model.onQueryChange("زبون30")
+      model.state.first { it.people.size == 1 }
+      model.pick(id(30))
+      model.press("5")
+      model.chooseNoNote()
+      model.save(context)
+
+      val picker = model.state.first { it.step == QuickAddStep.PICKER && it.people.size >= full }
+      assertEquals(id(30), picker.people.first().id)
+      assertEquals(id(1), picker.people[1].id)
+    }
+  }
+
+  private fun twoPeople() =
+      FakeSource(
+          jobs,
+          listOf(
+              summary(C1, "خالد", net = 0, openReceivable = 0, atHours = 2),
+              summary(C2, "سارة", net = 0, openReceivable = 0, atHours = 1),
+          ),
+      )
+
+  /**
+   * The first entry's rows stay held and the second stays on screen, so one more tap saves both.
+   */
+  @Test
+  fun aFailedReleaseDropsNeitherEntry() = runBlocking {
+    withTimeout(5_000) {
+      val pending = PendingEntries(60_000)
+      val (source, model) = savedDebt(pending)
+      val first = pending.current.first { it != null }
+      model.state.first { it.step == QuickAddStep.PICKER }
+      source.store.releaseError = IllegalStateException("disk full")
+      model.pick(C1)
+      model.press("4")
+      model.chooseNoNote()
+      model.save(context)
+
+      model.state.first { it.error != null }
+      assertEquals(QuickAddStep.AMOUNT, model.state.value.step)
+      assertEquals("4", model.state.value.amount)
+      assertEquals("the second is not written yet", 1, source.store.holds.size)
+      assertTrue(source.store.discards.isEmpty())
+
+      source.store.releaseError = null
+      model.save(context)
+      pending.current.first { it != null && it !== first }
+      val (a, b) = source.store.holds.toList()
+      assertEquals(a, source.appended.await())
+      assertTrue(b.isNotEmpty())
     }
   }
 

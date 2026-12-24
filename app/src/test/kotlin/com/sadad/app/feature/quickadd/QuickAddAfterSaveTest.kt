@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -80,7 +81,6 @@ class QuickAddAfterSaveTest {
                 QuickAddScreen(
                     contactId = null,
                     payment = false,
-                    onOpenContact = {},
                     onOpenTrash = {},
                     viewModel = model,
                 )
@@ -117,6 +117,8 @@ class QuickAddAfterSaveTest {
         compose.onAllNodesWithText("الآن").fetchSemanticsNodes().isNotEmpty()
       }
       compose.onNodeWithText("الآن").assertIsDisplayed()
+      // Part of the row's own node, so TalkBack reads it with the name.
+      compose.onNodeWithTag(QuickAddTags.person(chosen)).assertTextContains("الآن")
       val undo = context.getString(R.string.quickadd_undo)
       compose.waitUntil(5_000) {
         compose.onAllNodesWithText(undo).fetchSemanticsNodes().isNotEmpty()
@@ -132,6 +134,9 @@ class QuickAddAfterSaveTest {
         Thread.sleep(10)
       }
       compose.runOnIdle { assertEquals(QuickAddStep.PICKER, model.state.value.step) }
+      compose.waitUntil(5_000) {
+        compose.onAllNodesWithText("الآن").fetchSemanticsNodes().isEmpty()
+      }
       runBlocking {
         assertTrue(
             "undo discards the held entry",

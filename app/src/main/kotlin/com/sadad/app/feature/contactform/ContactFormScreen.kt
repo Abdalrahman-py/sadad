@@ -1,6 +1,5 @@
 package com.sadad.app.feature.contactform
 
-import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -220,17 +219,18 @@ private fun ContactsCard(onClick: () -> Unit, enabled: Boolean) {
   }
 }
 
-/** The edit-person form's only way to change the kind: «مورد», nothing else. */
+/** The edit-person form's only way to change the kind; an open Debt locks it, and it says so. */
 @Composable
 private fun SupplierSwitch(state: ContactFormState, onKindChange: (ContactKind) -> Unit) {
   val supplier = state.kind == ContactKind.SUPPLIER
+  val enabled = !state.busy && !state.kindLocked
   Row(
       Modifier.fillMaxWidth()
           .heightIn(min = 48.dp)
           .clip(MaterialTheme.shapes.medium)
           .toggleable(
               value = supplier,
-              enabled = !state.busy,
+              enabled = enabled,
               role = Role.Switch,
               onValueChange = {
                 onKindChange(if (it) ContactKind.SUPPLIER else ContactKind.CUSTOMER)
@@ -240,24 +240,23 @@ private fun SupplierSwitch(state: ContactFormState, onKindChange: (ContactKind) 
           .padding(horizontal = 4.dp),
       verticalAlignment = Alignment.CenterVertically,
   ) {
-    Text(
-        stringResource(R.string.contactform_kind_supplier),
-        style = MaterialTheme.typography.bodyLarge,
-        color = MaterialTheme.colorScheme.onSurface,
-        modifier = Modifier.weight(1f),
-    )
-    Switch(checked = supplier, onCheckedChange = null, enabled = !state.busy)
+    Column(Modifier.weight(1f)) {
+      Text(
+          stringResource(R.string.contactform_kind_supplier),
+          style = MaterialTheme.typography.bodyLarge,
+          color = MaterialTheme.colorScheme.onSurface,
+      )
+      if (state.kindLocked) {
+        Text(
+            stringResource(R.string.contactform_kind_locked),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+      }
+    }
+    Switch(checked = supplier, onCheckedChange = null, enabled = enabled)
   }
 }
-
-/** The categories offered for each kind; the first is what a new person starts with. */
-internal fun generalCategories(kind: ContactKind, context: Context): List<String> =
-    context.resources
-        .getStringArray(
-            if (kind == ContactKind.SUPPLIER) R.array.contactform_categories_supplier
-            else R.array.contactform_categories_customer
-        )
-        .toList()
 
 @Composable
 private fun contactFormViewModel(contactId: String?, initialName: String): ContactFormViewModel {

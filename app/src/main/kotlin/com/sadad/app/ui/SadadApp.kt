@@ -185,13 +185,7 @@ fun SadadApp(
             HomeScreen(
                 onOpenContact = { navController.navigate(ContactDetail(it)) },
                 onRecord = { navController.navigate(QuickAdd()) },
-                // Not navigateTab: a restored Statement entry keeps its old period.
-                onOpenYesterday = {
-                  navController.navigate(Activity(period = ROUTE_YESTERDAY)) {
-                    popUpTo(navController.graph.findStartDestination().id) { saveState = true }
-                    launchSingleTop = true
-                  }
-                },
+                onOpenYesterday = navController::openYesterday,
             )
           }
           composable<People> {
@@ -598,6 +592,21 @@ private fun activeTab(destination: NavDestination?): Tab? =
       else -> Tab.HOME
     }
 
+/** «عرض الأمس». Not navigateTab: a restored Statement entry keeps its old period. */
+internal fun NavHostController.openYesterday() =
+    navigate(Activity(period = ROUTE_YESTERDAY)) {
+      popUpTo(graph.findStartDestination().id) { saveState = true }
+      launchSingleTop = true
+    }
+
+/** Whether yesterday's Statement is open, alone or under a page opened from it. */
+private fun NavHostController.holdsYesterday(): Boolean =
+    try {
+      getBackStackEntry<Activity>().toRoute<Activity>().period == ROUTE_YESTERDAY
+    } catch (_: IllegalArgumentException) {
+      false // No Statement on the stack.
+    }
+
 /** Switching tabs restores their state; tapping the current section returns to its root. */
 private fun NavHostController.navigateTab(destination: Any) {
   val target =
@@ -608,11 +617,13 @@ private fun NavHostController.navigateTab(destination: Any) {
         Store -> Tab.STORE
         else -> null
       }
+  // Yesterday's Statement is Home's detour, not the tab's page: never kept, so the tab opens today.
+  val yesterday = holdsYesterday()
   // Already on this tab's own page: nothing to do. Navigating again rebuilt the page under the tap.
-  if (currentDestination?.hasRoute(destination::class) == true) return
+  if (currentDestination?.hasRoute(destination::class) == true && !yesterday) return
   val sameSection = activeTab(currentDestination) == target
   navigate(destination) {
-    popUpTo(graph.findStartDestination().id) { saveState = !sameSection }
+    popUpTo(graph.findStartDestination().id) { saveState = !sameSection && !yesterday }
     launchSingleTop = true
     restoreState = !sameSection && destination != Home
   }
@@ -824,11 +835,13 @@ private fun RecordItem(modifier: Modifier = Modifier, onClick: () -> Unit) {
               .semantics { contentDescription = description }
               .testTag(ScreenTag.NAV_RECORD),
       shape = CircleShape,
-      // The dark green in both themes, to hold the white «+».
+      // The dark green in both themes, to hold the light «+».
       containerColor =
           if (sadadBrand.isDark) MaterialTheme.colorScheme.inversePrimary
           else MaterialTheme.colorScheme.primary,
-      contentColor = Color.White,
+      contentColor =
+          if (sadadBrand.isDark) MaterialTheme.colorScheme.inverseSurface
+          else MaterialTheme.colorScheme.onPrimary,
   ) {
     Icon(painterResource(R.drawable.ic_record), null, Modifier.size(28.dp))
   }

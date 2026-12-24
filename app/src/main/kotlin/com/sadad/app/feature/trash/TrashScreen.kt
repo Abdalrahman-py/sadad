@@ -142,10 +142,10 @@ private fun TrashItem.detail(): String =
     when (this) {
       is TrashItem.Contact ->
           stringResource(R.string.trash_kind_contact) +
-              if (contact.phone.isBlank()) "" else " · ${contact.phone}"
+              if (contact.phone.isBlank()) "" else "، ${contact.phone}"
       is TrashItem.Notification ->
           stringResource(R.string.trash_kind_notification) +
-              " · ${formatCents(reminder.amountCents)} · ${reminder.dueDate}"
+              "، ${formatCents(reminder.amountCents)}، ${reminder.dueDate}"
     }
 
 @Composable

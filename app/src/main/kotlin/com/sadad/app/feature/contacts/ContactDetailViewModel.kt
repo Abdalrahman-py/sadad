@@ -12,6 +12,7 @@ import com.sadad.app.data.ledger.paymentMovements
 import com.sadad.app.export.MovementKind
 import com.sadad.app.export.StatementExport
 import com.sadad.app.export.StatementHeader
+import com.sadad.app.ui.components.formatShekels
 import com.sadad.ledger.Cents
 import com.sadad.ledger.Commands
 import com.sadad.ledger.ContactKind
@@ -444,6 +445,20 @@ class ContactDetailViewModel(
       return null
     }
     return number
+  }
+
+  /** What the reminder says: the Debt they owe. Null, so an empty chat, when they owe nothing. */
+  fun reminderText(): String? {
+    val current = mutable.value
+    val net = current.balance - current.payable
+    if (current.isSupplier || net <= Cents.ZERO) return null
+    return appContext.getString(
+        R.string.contacts_reminder_text,
+        current.name,
+        source.account()?.storeName?.ifBlank { null }
+            ?: appContext.getString(R.string.contacts_default_store),
+        formatShekels(net),
+    )
   }
 
   fun askCode() = dialogs.update { it.copy(codeQuestion = CodeQuestion.MENU) }

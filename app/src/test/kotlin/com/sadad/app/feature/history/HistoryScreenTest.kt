@@ -10,6 +10,9 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -251,6 +254,32 @@ class HistoryScreenTest {
       val texts = node.config.getOrNull(SemanticsProperties.Text)?.map { it.text }.orEmpty()
       assertTrue("row $id text $texts", texts.none { it.contains("·") })
     }
+  }
+
+  @Test
+  fun aMonthThatCollectedMoreThanItLentShowsAMinusNet() {
+    compose.setContent {
+      SadadTheme {
+        WithAppSnackbar {
+          HistoryContent(
+              state =
+                  HistoryUiState(
+                      period = Period.Month(java.time.YearMonth.of(2026, 10)),
+                      totals = MonthTotals(debts = Cents(1_000), collected = Cents(4_000)),
+                      loaded = true,
+                  ),
+              onNewestFirst = {},
+              onPresetSelected = {},
+              onCustomRange = { _, _ -> },
+              onOpenContact = {},
+              onSaveStatement = {},
+          )
+        }
+      }
+    }
+    // The shared signed form: the sign touches the digits.
+    val net = hasText("₪ −30") and hasAnyAncestor(hasTestTag(HistoryTags.TOTALS))
+    compose.onNode(net, useUnmergedTree = true).assertExists()
   }
 
   /** Asserts inside the fixture's lifetime: closing the store empties every state flow. */
