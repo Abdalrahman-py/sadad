@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -20,6 +21,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -563,6 +565,7 @@ private fun AddNewRow(name: String, onClick: () -> Unit) {
 /* ---------------------------------------------------------------- amount */
 
 @OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun AmountStep(
     state: QuickAddState,
@@ -575,6 +578,12 @@ private fun AmountStep(
   var writingNote by rememberSaveable { mutableStateOf(false) }
   val loadedItems by frequentItems.items.collectAsState(null)
   val suggestions = loadedItems.orEmpty()
+  // The picker's keyboard can still be opening when a person is chosen quickly; it covers the
+  // amount
+  // and the save button here. The dialogs have text fields of their own.
+  val keyboard = LocalSoftwareKeyboardController.current
+  val keyboardUp = WindowInsets.isImeVisible && !writingNote && !choosingDue
+  LaunchedEffect(keyboardUp) { if (keyboardUp) keyboard?.hide() }
   // The sentence grows with the note, so it takes at most half the height and scrolls past that.
   // The rest scrolls too when it does not fit, so neither squeezes the amount.
   val scroll = rememberScrollState()
@@ -1163,7 +1172,9 @@ private fun SaveButton(text: String, payment: Boolean, enabled: Boolean, onClick
   Button(
       onClick = onClick,
       enabled = enabled,
-      shapes = ButtonDefaults.shapes(),
+      // One line of text makes the usual pill; a tall pill's ends would cut the first and last
+      // lines.
+      shapes = ButtonDefaults.shapes(shape = MaterialTheme.shapes.extraLarge),
       colors =
           ButtonDefaults.buttonColors(
               containerColor = if (payment) scheme.primary else scheme.error,
