@@ -8,6 +8,7 @@ import com.sadad.app.R
 import com.sadad.app.data.net.ApiException
 import com.sadad.app.data.session.deviceName
 import com.sadad.app.data.sync.SyncStatus
+import com.sadad.app.ui.PasswordChange
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -22,7 +23,10 @@ data class LoginState(
     val busy: Boolean = false,
     val error: String? = null,
     val destination: Any? = null,
-)
+) {
+  // The generated one would print the password.
+  override fun toString(): String = "LoginState(redacted)"
+}
 
 class LoginViewModel(
     private val source: AuthSource,
@@ -52,7 +56,9 @@ class LoginViewModel(
         source.signIn(current.username.trim(), current.password.trim())
         // Only the route that shows the ledger (Home) opens the store here; approval and the
         // password change navigate on the token alone.
-        mutable.update { it.copy(busy = false, destination = source.startRoute()) }
+        val destination = source.startRoute()
+        if (destination == PasswordChange) source.holdTemporaryPassword(current.password.trim())
+        mutable.update { it.copy(busy = false, destination = destination) }
       } catch (refused: ApiException) {
         val text =
             if (refused.code == "invalid_credentials") {
@@ -90,13 +96,21 @@ data class PasswordChangeState(
     val busy: Boolean = false,
     val error: String? = null,
     val destination: Any? = null,
-)
+) {
+  // The generated one would print the passwords.
+  override fun toString(): String = "PasswordChangeState(redacted)"
+}
 
 class PasswordChangeViewModel(
     private val source: AuthSource,
     private val context: Context,
 ) : ViewModel() {
-  private val mutable = MutableStateFlow(PasswordChangeState())
+  private val mutable =
+      MutableStateFlow(
+          source.temporaryPassword().let {
+            PasswordChangeState(current = it.orEmpty(), asksCurrent = it == null)
+          }
+      )
   val state: StateFlow<PasswordChangeState> = mutable.asStateFlow()
 
   fun onCurrentChange(value: String) = mutable.update { it.copy(current = value, error = null) }
@@ -110,6 +124,7 @@ class PasswordChangeViewModel(
     val current = mutable.value
     val invalid =
         when {
+          current.current.isEmpty() -> context.getString(R.string.error_password_current_required)
           current.new.length !in PASSWORD_MIN..PASSWORD_MAX ->
               context.getString(R.string.error_password_length)
           current.new != current.confirm -> context.getString(R.string.error_password_mismatch)
@@ -125,9 +140,18 @@ class PasswordChangeViewModel(
       try {
         source.changePassword(current.current, current.new)
         source.enrollAfterPasswordChange()
-        mutable.update { it.copy(busy = false, destination = source.startRoute()) }
+        // A fresh state: no password stays behind once it is changed.
+        mutable.value = PasswordChangeState(destination = source.startRoute())
       } catch (refused: ApiException) {
-        mutable.update { it.copy(busy = false, error = source.errorText(refused.code)) }
+        val error = source.errorText(refused.code)
+        mutable.update {
+          if (!it.asksCurrent && refused.code == "current_password_incorrect") {
+            // The held password is no longer the current one: the owner has to type it.
+            it.copy(current = "", asksCurrent = true, busy = false, error = error)
+          } else {
+            it.copy(busy = false, error = error)
+          }
+        }
       } catch (_: IOException) {
         mutable.update {
           it.copy(busy = false, error = source.errorText("temporary_service_failure"))
