@@ -4,7 +4,6 @@
     <string name="people_add">إضافة</string>
     <string name="people_add_person">إضافة شخص</string>
     <string name="people_add_first">أضف أول شخص</string>
-    <string name="people_filter_clear">إزالة تصفية %1$s</string>
     <string name="people_search">مثال: مريم حسن</string>
     <string name="people_search_label">البحث عن شخص</string>
     <string name="people_filter_selected">تصفية: %1$s</string>

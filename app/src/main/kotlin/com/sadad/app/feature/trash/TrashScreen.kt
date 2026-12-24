@@ -3,7 +3,6 @@ package com.sadad.app.feature.trash
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.LazyColumn
@@ -27,6 +26,7 @@ import com.sadad.app.SadadApplication
 import com.sadad.app.feature.notifications.DueReminders
 import com.sadad.app.requireGraph
 import com.sadad.app.ui.ShowSnackbar
+import com.sadad.app.ui.components.ButtonsRow
 import com.sadad.app.ui.components.ConfirmDialog
 import com.sadad.app.ui.components.EmptyState
 import com.sadad.app.ui.components.SegmentedGap
@@ -93,7 +93,7 @@ fun TrashScreen(viewModel: TrashViewModel, modifier: Modifier = Modifier) {
   }
 }
 
-/** One archived item as a segmented row: «استعادة» and the destructive «حذف» at its end. */
+/** One archived item as a segmented row: «استعادة» and the destructive «حذف» under it. */
 @Composable
 private fun TrashRow(
     item: TrashItem,
@@ -111,8 +111,10 @@ private fun TrashRow(
       headline = title,
       supporting = item.detail(),
       leading = { Text(nameInitials(title), style = MaterialTheme.typography.titleMedium) },
-      trailing = {
-        Row {
+      // Their own line, so neither squeezes the name, and far enough apart that a near miss
+      // on one does not land on the other.
+      below = {
+        ButtonsRow(gap = 24.dp) {
           TextButton(onClick = onRestore, enabled = !restoring) {
             Text(stringResource(R.string.trash_restore))
           }

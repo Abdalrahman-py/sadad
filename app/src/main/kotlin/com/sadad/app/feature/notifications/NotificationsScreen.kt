@@ -15,7 +15,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -27,7 +26,9 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.sadad.app.R
@@ -149,9 +150,18 @@ private fun ReminderRow(
           Icon(painterResource(R.drawable.ic_notifications), null, Modifier.size(24.dp))
         }
       },
+      // The row does this one thing, and the snackbar offers undo.
       trailing = {
-        TextButton(onClick = onDone) { Text(stringResource(R.string.reminder_mark_done)) }
+        Text(
+            stringResource(R.string.reminder_mark_done),
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.primary,
+        )
       },
-      modifier = modifier.alpha(if (event.read) 0.6f else 1f).animateContentSize(),
+      onClick = onDone,
+      modifier =
+          modifier.alpha(if (event.read) 0.6f else 1f).animateContentSize().semantics {
+            role = Role.Button
+          },
   )
 }

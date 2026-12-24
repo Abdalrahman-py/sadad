@@ -22,7 +22,7 @@ import com.sadad.app.R
 import com.sadad.app.feature.lock.AppLock
 import java.io.IOException
 
-/** Shared by the account menu and the store-photo settings row. */
+/** Picks, frames and saves one of a store's photos. */
 @Composable
 fun PhotoEditor(
     storeUserId: String,

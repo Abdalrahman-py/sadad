@@ -95,6 +95,7 @@ import androidx.navigation.toRoute
 import com.sadad.app.BuildConfig
 import com.sadad.app.LocalGraph
 import com.sadad.app.R
+import com.sadad.app.export.MovementKind
 import com.sadad.app.feature.activity.ActivityScreen
 import com.sadad.app.feature.auth.AwaitingApprovalScreen
 import com.sadad.app.feature.auth.LoginScreen
@@ -189,6 +190,7 @@ fun SadadApp(
                 onOpenContact = { navController.navigate(ContactDetail(it)) },
                 onRecord = navController::record,
                 onOpenYesterday = navController::openYesterday,
+                onOpenToday = navController::openToday,
             )
           }
           composable<People> {
@@ -261,8 +263,9 @@ fun SadadApp(
           }
           composable<Activity> {
             val openContact: (String) -> Unit = { navController.navigate(ContactDetail(it)) }
-            if (it.toRoute<Activity>().period == ROUTE_YESTERDAY) {
-              HistoryScreen(onOpenContact = openContact, historyViewModel = yesterdayStatement())
+            val route = it.toRoute<Activity>()
+            if (route.isVisit) {
+              HistoryScreen(onOpenContact = openContact, historyViewModel = visitStatement(route))
             } else {
               ActivityScreen(onOpenContact = openContact)
             }
@@ -595,16 +598,26 @@ private fun activeTab(destination: NavDestination?): Tab? =
       else -> Tab.HOME
     }
 
-/** «عرض الأمس». Not navigateTab: a restored Statement entry keeps its old period. */
-internal fun NavHostController.openYesterday() =
-    navigate(Activity(period = ROUTE_YESTERDAY)) {
-      popUpTo(graph.findStartDestination().id) { saveState = true }
+/** «عرض الأمس». */
+internal fun NavHostController.openYesterday() = visit(Activity(period = ROUTE_YESTERDAY))
+
+/** One of Home's day rows: today's Movements of [kind] alone. */
+internal fun NavHostController.openToday(kind: MovementKind) = visit(Activity(kind = kind.name))
+
+/** Not navigateTab: a restored Statement entry keeps its old period and type. */
+private fun NavHostController.visit(route: Activity) =
+    navigate(route) {
+      // Nothing is saved: a second tap in one transition would keep the first visit.
+      popUpTo(graph.findStartDestination().id)
       launchSingleTop = true
     }
 
-/** Whether yesterday's Statement is open, alone or under a page opened from it. */
-private fun NavHostController.holdsYesterday(): Boolean =
-    entryOrNull<Activity>()?.toRoute<Activity>()?.period == ROUTE_YESTERDAY
+private val Activity.isVisit: Boolean
+  get() = period != null || kind != null
+
+/** Whether a visit from Home is open, alone or under a page opened from it. */
+private fun NavHostController.holdsVisit(): Boolean =
+    entryOrNull<Activity>()?.toRoute<Activity>()?.isVisit == true
 
 private inline fun <reified T : Any> NavHostController.entryOrNull(): NavBackStackEntry? =
     try {
@@ -623,10 +636,10 @@ private fun NavHostController.navigateTab(destination: Any) {
         Store -> Tab.STORE
         else -> null
       }
-  // Yesterday's Statement is Home's detour, not the tab's page: never kept, so the tab opens today.
-  val yesterday = holdsYesterday()
+  // A visit from Home is its detour, not the tab's page: never kept, so the tab opens today.
+  val visiting = holdsVisit()
   // Already on this tab's own page: nothing to do. Navigating again rebuilt the page under the tap.
-  if (currentDestination?.hasRoute(destination::class) == true && !yesterday) return
+  if (currentDestination?.hasRoute(destination::class) == true && !visiting) return
   val sameSection = activeTab(currentDestination) == target
   if (entryOrNull<QuickAdd>() != null) {
     // Kept on its own, not under the tab it was typed over, so «+» finds it from any page. The last
@@ -635,7 +648,7 @@ private fun NavHostController.navigateTab(destination: Any) {
     popBackStack<QuickAdd>(inclusive = true, saveState = true)
   }
   navigate(destination) {
-    popUpTo(graph.findStartDestination().id) { saveState = !sameSection && !yesterday }
+    popUpTo(graph.findStartDestination().id) { saveState = !sameSection && !visiting }
     launchSingleTop = true
     restoreState = !sameSection && destination != Home
   }
@@ -936,21 +949,25 @@ internal fun NavHostController.openFirstDebtRecording(id: String) {
 private const val ROUTE_YESTERDAY = "yesterday"
 
 /**
- * The Statement on yesterday. A one-day custom range, because the Statement names a [Period.Day]
- * «اليوم» whatever its date.
+ * The Statement as Home asked for it: today with one type, or yesterday. Yesterday is a one-day
+ * custom range, because the Statement names a [Period.Day] «اليوم» whatever its date.
  */
 @Composable
-private fun yesterdayStatement(): HistoryViewModel {
+private fun visitStatement(route: Activity): HistoryViewModel {
   val graph = requireGraph()
   return viewModel(
       factory =
           viewModelFactory {
             initializer {
-              val yesterday = LocalDate.now().minusDays(1)
+              val today = LocalDate.now()
+              val yesterday = today.minusDays(1)
               HistoryViewModel(
                   graph.statementSource(),
                   createSavedStateHandle(),
-                  initialPeriod = Period.Custom(yesterday, yesterday),
+                  initialPeriod =
+                      if (route.period == ROUTE_YESTERDAY) Period.Custom(yesterday, yesterday)
+                      else Period.Day(today),
+                  initialKind = route.kind?.let(MovementKind::valueOf),
               )
             }
           }

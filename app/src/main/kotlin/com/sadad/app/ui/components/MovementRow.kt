@@ -1,6 +1,7 @@
 package com.sadad.app.ui.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,11 +13,15 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.sadad.app.R
@@ -87,9 +92,9 @@ fun MovementRow(
   }
   val shapes = ListItemDefaults.shapes(shape = segmentShape(index, count))
   val colors = ListItemDefaults.segmentedColors(containerColor = scheme.surfaceContainerLow)
-  if (onClick != null || onLongClick != null) {
+  if (onClick != null) {
     SegmentedListItem(
-        onClick = onClick ?: {},
+        onClick = onClick,
         modifier = modifier,
         shapes = shapes,
         colors = colors,
@@ -101,8 +106,21 @@ fun MovementRow(
         content = headline,
     )
   } else {
+    // A hold with no tap is not a clickable row: no ripple, and TalkBack offers only the hold.
+    val hold =
+        if (onLongClick == null) Modifier
+        else {
+          val latest by rememberUpdatedState(onLongClick)
+          Modifier.pointerInput(Unit) { detectTapGestures(onLongPress = { latest() }) }
+              .semantics(mergeDescendants = true) {
+                onLongClick(onLongClickLabel) {
+                  latest()
+                  true
+                }
+              }
+        }
     SegmentedListItem(
-        modifier = modifier,
+        modifier = modifier.then(hold),
         shapes = shapes,
         colors = colors,
         leadingContent = leading,

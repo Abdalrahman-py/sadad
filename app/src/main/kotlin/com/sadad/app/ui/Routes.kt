@@ -24,8 +24,11 @@ import kotlinx.serialization.Serializable
 
 @Serializable data class QuickAdd(val contactId: String? = null, val payment: Boolean = false)
 
-/** The Statement. [period] `yesterday` is Home's «عرض الأمس»; null opens today. */
-@Serializable data class Activity(val period: String? = null)
+/**
+ * The Statement. Null opens today. [period] `yesterday` is Home's «عرض الأمس»; [kind], a
+ * `MovementKind` name, is one of Home's day rows: today with that type alone.
+ */
+@Serializable data class Activity(val period: String? = null, val kind: String? = null)
 
 @Serializable data object Store
 

@@ -3,7 +3,9 @@
     <!-- Store card -->
     <string name="settings_user_line">المستخدم: %1$s</string>
     <string name="settings_switcher">تبديل المتجر</string>
-    <string name="settings_edit_profile_description">تعديل اسم المتجر وصاحب المتجر</string>
+    <string name="settings_edit_profile_description">تعديل بيانات المتجر وصورته</string>
+    <string name="settings_stores_open">قائمة المتاجر مفتوحة</string>
+    <string name="settings_stores_closed">قائمة المتاجر مغلقة</string>
     <string name="settings_add_store">إضافة متجر</string>
     <string name="settings_default_store">متجري</string>
     <string name="settings_profile_title">بيانات المتجر</string>

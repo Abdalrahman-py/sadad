@@ -1,13 +1,19 @@
 package com.sadad.app.feature.settings
 
+import android.content.Context
+import android.graphics.Bitmap
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -16,16 +22,25 @@ import androidx.compose.ui.test.isOn
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.width
+import androidx.test.core.app.ApplicationProvider
+import com.sadad.app.R
 import com.sadad.app.data.session.StoredInstallation
 import com.sadad.app.feature.auth.MainDispatcherRule
 import com.sadad.app.feature.history.HistoryTags
+import com.sadad.app.feature.photo.PhotoKind
+import com.sadad.app.feature.photo.PhotoStore
 import com.sadad.app.testing.STORE_A
 import com.sadad.app.testing.STORE_B
 import com.sadad.app.testing.TestGraph
@@ -148,6 +163,87 @@ class SettingsScreenTest {
         compose.onAllNodesWithText("متجر سامي").fetchSemanticsNodes().isNotEmpty()
       }
     }
+  }
+
+  @Test
+  fun theWholeStoreCardOpensTheProfileAndThePhotoIsInsideIt() {
+    show { _, _, _ ->
+      scrollTo(hasTag(SettingsTags.PROFILE))
+      compose.onNodeWithTag(SettingsTags.PHOTO).assertDoesNotExist()
+      assertFillsTheList(SettingsTags.PROFILE)
+      // Inside the card's padding, at both ends.
+      for (x in listOf(0.02f, 0.98f)) {
+        compose.onNodeWithTag(SettingsTags.PROFILE).performTouchInput {
+          click(percentOffset(x, 0.5f))
+        }
+        compose.waitUntil(timeoutMillis = 10_000) {
+          compose
+              .onAllNodesWithTag(SettingsDialogTags.PROFILE_STORE)
+              .fetchSemanticsNodes()
+              .isNotEmpty()
+        }
+        compose.onNodeWithTag(SettingsTags.PHOTO).assertIsDisplayed().assertHasClickAction()
+        compose.onNodeWithText("إلغاء").performClick()
+        compose.waitUntil(timeoutMillis = 10_000) {
+          compose
+              .onAllNodesWithTag(SettingsDialogTags.PROFILE_STORE)
+              .fetchSemanticsNodes()
+              .isEmpty()
+        }
+      }
+    }
+  }
+
+  @Test
+  fun switchingStoresHasItsOwnFullWidthRow() {
+    show(twoStores = true) { _, _, _ ->
+      scrollTo(hasTag(SettingsTags.SWITCHER))
+      assertFillsTheList(SettingsTags.SWITCHER)
+    }
+  }
+
+  @Test
+  fun theWholeSyncRowSyncs() {
+    show { _, _, _ ->
+      scrollTo(hasTag(SettingsTags.SYNC_NOW))
+      assertFillsTheList(SettingsTags.SYNC_NOW)
+    }
+  }
+
+  @Test
+  fun typedProfileTextSurvivesOpeningThePhotoEditor() {
+    val app = ApplicationProvider.getApplicationContext<Context>()
+    val photo = Bitmap.createBitmap(96, 96, Bitmap.Config.ARGB_8888)
+    runBlocking { PhotoStore.get(app).save(STORE_A, PhotoKind.STORE, photo) }
+    show { _, _, _ ->
+      scrollTo(hasTag(SettingsTags.PROFILE))
+      compose.onNodeWithTag(SettingsTags.PROFILE).performClick()
+      compose.waitUntil(timeoutMillis = 10_000) {
+        compose
+            .onAllNodesWithTag(SettingsDialogTags.PROFILE_STORE)
+            .fetchSemanticsNodes()
+            .isNotEmpty()
+      }
+      compose.onNodeWithTag(SettingsDialogTags.PROFILE_STORE).performTextReplacement("متجر سامي")
+      compose.onNodeWithTag(SettingsTags.PHOTO).performClick()
+      val editor = app.getString(R.string.photo_title)
+      compose.waitUntil(timeoutMillis = 10_000) {
+        compose.onAllNodesWithText(editor).fetchSemanticsNodes().isNotEmpty()
+      }
+      // The editor's «إلغاء» is the last one: its window is on top of the profile dialog.
+      compose.onAllNodesWithText(app.getString(R.string.photo_cancel)).onLast().performClick()
+      compose.waitUntil(timeoutMillis = 10_000) {
+        compose.onAllNodesWithText(editor).fetchSemanticsNodes().isEmpty()
+      }
+      compose.onNodeWithTag(SettingsDialogTags.PROFILE_STORE).assertTextContains("متجر سامي")
+    }
+  }
+
+  /** The row is as wide as the list less its 16 dp margins. */
+  private fun assertFillsTheList(tag: String) {
+    val list = compose.onNodeWithTag(SettingsTags.LIST).getBoundsInRoot()
+    val row = compose.onNodeWithTag(tag).getBoundsInRoot()
+    assertEquals((list.width - 32.dp).value, row.width.value, 1f)
   }
 
   @Test

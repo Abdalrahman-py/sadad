@@ -36,4 +36,6 @@
     <string name="home_bell">الإشعارات</string>
     <string name="home_bell_new">الإشعارات، %1$d جديدة</string>
     <string name="home_default_store">متجري</string>
+    <string name="home_open_debts">عرض ديون اليوم</string>
+    <string name="home_open_collected">عرض دفعات اليوم</string>
 </resources>

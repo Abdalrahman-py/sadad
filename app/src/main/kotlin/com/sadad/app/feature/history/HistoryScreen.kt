@@ -19,8 +19,8 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -47,6 +47,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
@@ -57,10 +58,13 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.sadad.app.R
+import com.sadad.app.export.MovementKind
 import com.sadad.app.export.StatementFormat
 import com.sadad.app.feature.lock.AppLock
 import com.sadad.app.requireGraph
 import com.sadad.app.ui.ShowSnackbar
+import com.sadad.app.ui.components.ActiveFilterChip
+import com.sadad.app.ui.components.ButtonsRow
 import com.sadad.app.ui.components.CentredEmpty
 import com.sadad.app.ui.components.Chip
 import com.sadad.app.ui.components.ChipRow
@@ -68,7 +72,7 @@ import com.sadad.app.ui.components.MoneyText
 import com.sadad.app.ui.components.MovementRow
 import com.sadad.app.ui.components.SadadFieldHint
 import com.sadad.app.ui.components.SegmentedGap
-import com.sadad.app.ui.components.formatDate
+import com.sadad.app.ui.components.formatDayMonth
 import com.sadad.app.ui.components.formatShekels
 import com.sadad.app.ui.components.formatSignedAmount
 import com.sadad.app.ui.components.formatTime
@@ -82,8 +86,9 @@ import java.util.Locale
 object HistoryTags {
   const val SEARCH = "history:search"
   const val FILTER = "history:filter"
-  /** The small line under the search field; it opens the filter sheet. */
+  /** The chip naming a period other than today; tapping it goes back to today. */
   const val PERIOD = "history:period"
+  const val KIND = "history:kind"
   const val SORT_NEWEST = "history:sort:newest"
   const val SORT_OLDEST = "history:sort:oldest"
   const val TOTALS = "history:totals"
@@ -121,6 +126,7 @@ fun HistoryScreen(
   HistoryContent(
       state = state,
       onQuery = historyViewModel::setQuery,
+      onClearKind = historyViewModel::clearKind,
       onNewestFirst = historyViewModel::setNewestFirst,
       onPresetSelected = historyViewModel::selectPreset,
       onCustomRange = historyViewModel::selectCustom,
@@ -149,6 +155,7 @@ fun HistoryContent(
     modifier: Modifier = Modifier,
     onDismissExportResult: () -> Unit = {},
     onQuery: (String) -> Unit = {},
+    onClearKind: () -> Unit = {},
 ) {
   var choosingFormat by rememberSaveable { mutableStateOf(false) }
   ShowSnackbar(
@@ -166,7 +173,14 @@ fun HistoryContent(
           verticalArrangement = Arrangement.spacedBy(SegmentedGap),
       ) {
         item(key = "filters") {
-          HistoryFilters(state, onQuery, onNewestFirst, onPresetSelected, onCustomRange)
+          HistoryFilters(
+              state,
+              onQuery,
+              onClearKind,
+              onNewestFirst,
+              onPresetSelected,
+              onCustomRange,
+          )
         }
         if (state.totals != null) item(key = "totals") { MonthTotalsCard(state.totals) }
         if (!state.loaded && state.movements.isEmpty()) {
@@ -180,23 +194,27 @@ fun HistoryContent(
           }
         }
         if (state.loaded && state.movements.isEmpty()) {
+          // Nothing names the period at its default, so today's heading stays on an empty day.
+          if (state.period == Period.Day(state.today) && state.query.isEmpty()) {
+            item(key = "day:${state.today}") { DayHeading(state.today, state.today) }
+          }
           item(key = "empty") {
             // Most of the page under the filters, so the line sits near its middle, not at the top.
             CentredEmpty(
-                stringResource(R.string.history_empty_title),
+                stringResource(
+                    // A search that misses says nothing about the day's Debts or Payments.
+                    when (state.kind.takeIf { state.query.isBlank() }) {
+                      MovementKind.DEBT -> R.string.history_empty_debts
+                      MovementKind.PAYMENT -> R.string.history_empty_payments
+                      null -> R.string.history_empty_title
+                    }
+                ),
                 modifier = Modifier.fillMaxWidth().fillParentMaxHeight(0.6f),
             )
           }
         }
         for ((day, rows) in movementDays(state.movements)) {
-          item(key = "day:$day") {
-            Text(
-                formatDate(rows.first().createdAt),
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 12.dp, bottom = 4.dp).testTag("history:day:$day"),
-            )
-          }
+          item(key = "day:$day") { DayHeading(day, state.today) }
           itemsIndexed(rows, key = { _, it -> "${it.kind}:${it.id}" }) { index, movement ->
             HistoryMovementRow(movement, index, rows.size, onOpenContact)
           }
@@ -221,12 +239,29 @@ fun HistoryContent(
   }
 }
 
-/** The search field with its filter button, the chosen period under it, and the filter sheet. */
+/** A day group's one heading line; today's says so. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun DayHeading(day: LocalDate, today: LocalDate) {
+  Text(
+      if (day == today) stringResource(R.string.history_today_heading, formatDayMonth(day))
+      else DAY_FORMAT.format(day),
+      style = MaterialTheme.typography.titleMediumEmphasized,
+      color = MaterialTheme.colorScheme.onSurface,
+      modifier =
+          Modifier.padding(top = 12.dp, bottom = 4.dp).testTag("history:day:$day").semantics {
+            heading()
+          },
+  )
+}
+
+/** The search field with its filter button, a chip for a period other than today, and the sheet. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun HistoryFilters(
     state: HistoryUiState,
     onQuery: (String) -> Unit,
+    onClearKind: () -> Unit,
     onNewestFirst: (Boolean) -> Unit,
     onPreset: (PeriodPreset) -> Unit,
     onCustom: (LocalDate, LocalDate) -> Unit,
@@ -286,18 +321,30 @@ private fun HistoryFilters(
         windowInsets = WindowInsets(0),
         modifier = Modifier.fillMaxWidth(),
     ) {}
-    TextButton(
-        onClick = { sheet = true },
-        colors =
-            ButtonDefaults.textButtonColors(
-                contentColor = MaterialTheme.colorScheme.onSurfaceVariant
-            ),
-        modifier = Modifier.testTag(HistoryTags.PERIOD),
-    ) {
-      Text(
-          periodLabel(LocalContext.current, state.period),
-          style = MaterialTheme.typography.bodySmall,
-      )
+    val otherPeriod = state.period != Period.Day(state.today)
+    if (otherPeriod || state.kind != null) {
+      ButtonsRow {
+        if (otherPeriod) {
+          // [periodLabel] calls every day «اليوم», so another day is named by its date.
+          val period = state.period
+          ActiveFilterChip(
+              if (period is Period.Day) DAY_FORMAT.format(period.date)
+              else periodLabel(LocalContext.current, period),
+              onClear = { onPreset(PeriodPreset.DAY) },
+              modifier = Modifier.testTag(HistoryTags.PERIOD),
+          )
+        }
+        state.kind?.let { kind ->
+          ActiveFilterChip(
+              stringResource(
+                  if (kind == MovementKind.DEBT) R.string.home_today_debts
+                  else R.string.home_today_collected
+              ),
+              onClear = onClearKind,
+              modifier = Modifier.testTag(HistoryTags.KIND),
+          )
+        }
+      }
     }
   }
   if (sheet) {
@@ -469,7 +516,7 @@ private fun FormatDialog(onDismiss: () -> Unit, onChoose: (StatementFormat) -> U
         }
       },
       dismissButton = {
-        Row {
+        ButtonsRow {
           TextButton(onClick = onDismiss) { Text(stringResource(R.string.history_cancel)) }
           TextButton(onClick = { onChoose(StatementFormat.XLSX) }) {
             Text(stringResource(R.string.history_format_xlsx))
@@ -488,11 +535,13 @@ internal fun periodLabel(context: Context, period: Period): String =
       is Period.Year -> context.getString(R.string.history_period_year)
       Period.All -> context.getString(R.string.history_period_all)
       is Period.Custom ->
-          context.getString(
-              R.string.history_period_custom_range,
-              DAY_FORMAT.format(period.from),
-              DAY_FORMAT.format(period.to),
-          )
+          if (period.from == period.to) DAY_FORMAT.format(period.from)
+          else
+              context.getString(
+                  R.string.history_period_custom_range,
+                  DAY_FORMAT.format(period.from),
+                  DAY_FORMAT.format(period.to),
+              )
     }
 
 private val DAY_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("dd/MM/yyyy", Locale.US)

@@ -8,4 +8,5 @@
     <string name="brand_tagline">حسابات واضحة، وسجل مرتب، ومتابعة أسرع</string>
     <string name="common_delete">حذف</string>
     <string name="screen_contact_detail">تفاصيل الشخص</string>
+    <string name="filter_clear">إزالة تصفية %1$s</string>
 </resources>

@@ -1,6 +1,7 @@
 package com.sadad.app.feature.notifications
 
 import androidx.compose.ui.test.ComposeTimeoutException
+import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -111,7 +112,8 @@ class NotificationsScreenTest {
       val tree = compose.onRoot().printToString()
       throw AssertionError("stored=$stored\n$tree\n$threads", timeout)
     }
-    compose.onNodeWithText("تحديد الإشعار كمكتمل").performClick()
+    // The whole row does its one thing, not only the word.
+    compose.onNodeWithText("سامي").assertHasClickAction().performClick()
     compose.onNodeWithText("تم حذف الإشعار ونقله إلى المحذوفات.").assertIsDisplayed()
     compose.onNodeWithText("تراجع").performClick()
     compose.onNodeWithText("سامي").assertIsDisplayed()

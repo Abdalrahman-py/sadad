@@ -1,9 +1,14 @@
 package com.sadad.app.feature.settings
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -15,9 +20,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -49,9 +57,11 @@ internal fun SettingsDialogs(
     security: SecurityModule,
     account: AccountModule,
     ui: SettingsUi,
+    openStore: String?,
+    onOpenPhoto: () -> Unit,
 ) {
   when (val pending = state.pending) {
-    is Pending.Profile -> ProfileDialog(pending, store, ui)
+    is Pending.Profile -> ProfileDialog(pending, store, ui, openStore, onOpenPhoto)
     Pending.SetPin -> PinDialog(state.pinError, security, ui)
     is Pending.SignOut -> SignOutDialog(pending, state.busy, account, ui)
     is Pending.Remove -> RemoveDialog(pending, state.busy, account, ui)
@@ -60,7 +70,13 @@ internal fun SettingsDialogs(
 }
 
 @Composable
-private fun ProfileDialog(draft: Pending.Profile, store: StoreModule, ui: SettingsUi) {
+private fun ProfileDialog(
+    draft: Pending.Profile,
+    store: StoreModule,
+    ui: SettingsUi,
+    openStore: String?,
+    onOpenPhoto: () -> Unit,
+) {
   // The fields own their text: a value that makes a round trip through the view model state can
   // lag behind the keyboard and move the cursor. The view model gets every change for the saved
   // state.
@@ -72,7 +88,25 @@ private fun ProfileDialog(draft: Pending.Profile, store: StoreModule, ui: Settin
       onDismissRequest = ui::dismiss,
       title = { Text(stringResource(R.string.settings_profile_title)) },
       text = {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(
+            Modifier.verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+          Row(
+              Modifier.fillMaxWidth()
+                  .clip(MaterialTheme.shapes.medium)
+                  .clickable(enabled = openStore != null, role = Role.Button, onClick = onOpenPhoto)
+                  .testTag(SettingsTags.PHOTO)
+                  .padding(vertical = 8.dp),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(12.dp),
+          ) {
+            StorePhoto(openStore)
+            Text(
+                stringResource(R.string.photo_store_change),
+                style = MaterialTheme.typography.bodyLarge,
+            )
+          }
           Text(
               text = stringResource(R.string.settings_profile_note),
               style = MaterialTheme.typography.labelMedium,

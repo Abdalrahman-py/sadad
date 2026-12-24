@@ -32,7 +32,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -92,6 +95,7 @@ fun HomeScreen(
     onOpenContact: (String) -> Unit = {},
     onRecord: () -> Unit = {},
     onOpenYesterday: () -> Unit = {},
+    onOpenToday: (MovementKind) -> Unit = {},
     viewModel: HomeViewModel = homeViewModel(),
 ) {
   val state by viewModel.state.collectAsStateWithLifecycle()
@@ -104,6 +108,7 @@ fun HomeScreen(
       onOpenContact = onOpenContact,
       onRecord = onRecord,
       onOpenYesterday = onOpenYesterday,
+      onOpenToday = onOpenToday,
       onToggleExpanded = viewModel::toggleExpanded,
       onRefresh = viewModel::refresh,
   )
@@ -124,6 +129,7 @@ fun HomeContent(
     onOpenYesterday: () -> Unit = {},
     onToggleExpanded: () -> Unit = {},
     onRefresh: () -> Unit = {},
+    onOpenToday: (MovementKind) -> Unit = {},
 ) {
   Column(Modifier.fillMaxSize().sadadPageBackground().testTag(HomeTags.SCREEN)) {
     if (!state.loaded) {
@@ -148,7 +154,7 @@ fun HomeContent(
             // column's 28dp padding) to sit in its middle.
             EmptyStart(onRecord, Modifier.fillMaxWidth().heightIn(min = page - 28.dp))
           } else {
-            Hero(state)
+            Hero(state, onOpenToday)
             TodayList(state, onOpenContact, onOpenYesterday, onToggleExpanded)
           }
         }
@@ -222,7 +228,7 @@ private fun OfflineBanner(offline: HomeOffline) {
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun Hero(state: HomeUiState) {
+private fun Hero(state: HomeUiState, onOpenToday: (MovementKind) -> Unit) {
   val type = MaterialTheme.typography
   Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -264,6 +270,7 @@ private fun Hero(state: HomeUiState) {
           state.debts,
           stringResource(R.string.home_today_debts),
           Modifier.testTag(HomeTags.DEBTS),
+          onOpenToday,
       )
       DayRow(
           1,
@@ -271,6 +278,7 @@ private fun Hero(state: HomeUiState) {
           state.collected,
           stringResource(R.string.home_today_collected),
           Modifier.testTag(HomeTags.COLLECTED),
+          onOpenToday,
       )
     }
   }
@@ -300,13 +308,23 @@ private fun DayRow(
     amount: Cents,
     title: String,
     modifier: Modifier,
+    onOpen: (MovementKind) -> Unit,
 ) {
   val debt = kind == MovementKind.DEBT
+  val open = stringResource(if (debt) R.string.home_open_debts else R.string.home_open_collected)
   val tone = toneColor(if (debt) BalanceTone.OWES else BalanceTone.CREDIT)
   Surface(
+      onClick = { onOpen(kind) },
       shape = segmentShape(index, 2),
       color = MaterialTheme.colorScheme.surfaceContainerHigh,
-      modifier = modifier.fillMaxWidth().semantics(mergeDescendants = true) {},
+      modifier =
+          modifier.fillMaxWidth().semantics {
+            role = Role.Button
+            onClick(label = open) {
+              onOpen(kind)
+              true
+            }
+          },
   ) {
     LabelAndAmount(Modifier.padding(horizontal = 24.dp, vertical = 16.dp)) {
       Row(
