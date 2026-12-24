@@ -625,9 +625,9 @@ private fun NavHostController.navigateTab(destination: Any) {
   // Already on this tab's own page: nothing to do. Navigating again rebuilt the page under the tap.
   if (currentDestination?.hasRoute(destination::class) == true && !yesterday) return
   val sameSection = activeTab(currentDestination) == target
-  if (yesterday && entryOrNull<QuickAdd>() != null) {
-    // Only the Statement goes: an entry typed over it is kept for «+». The last one is kept, and
-    // Navigation would not replace an older one.
+  if (entryOrNull<QuickAdd>() != null) {
+    // Kept on its own, not under the tab it was typed over, so «+» finds it from any page. The last
+    // one is kept, and Navigation would not replace an older one.
     clearBackStack<QuickAdd>()
     popBackStack<QuickAdd>(inclusive = true, saveState = true)
   }

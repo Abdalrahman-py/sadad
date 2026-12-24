@@ -136,6 +136,13 @@ fun AppGraph.quickAddSource(): QuickAddSource {
 
     override fun storeId(): String? = graph.current.value?.account?.storeUserId
 
+    override suspend fun isRecorded(entryId: String): Boolean =
+        graph.current.value?.let { scope ->
+          // The outbox first: a confirmed row leaves it only once the ledger has the entry.
+          scope.outbox.snapshot().any { it.entityId == entryId } ||
+              entryId in scope.store.present(listOf(entryId)).all
+        } ?: false
+
     override fun contactLimit(): Int? =
         graph.current.value?.account?.let { graph.leaseFor(it.storeUserId).contactLimit(it) }
 

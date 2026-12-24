@@ -120,7 +120,8 @@ data class QuickAddState(
     get() {
       val value = total
       if (value <= Cents.ZERO) return false
-      if (blocked) return false
+      // Until the store is read, a restored entry may be one it already has.
+      if (!loaded || blocked) return false
       if (!payment && note.isBlank() && !noNote) return false
       if (payment && value > overBalance && selected?.kind != ContactKind.CUSTOMER) return false
       return true
@@ -178,6 +179,13 @@ class QuickAddViewModel(
 
   /** Everyone the store holds and everyone [held], before the picker's query narrows it. */
   @Volatile private var allPeople: List<QuickAddPerson> = emptyList()
+
+  /**
+   * The id the entry's Debt or first Payment will carry, kept with the draft: a restored one the
+   * store already has was saved as the app died.
+   */
+  private var entryId: String = saved.get<String>(ENTRY) ?: newId().also { saved[ENTRY] = it }
+  private var restoredUnchecked = saved.contains(STEP)
 
   /** The entity id the new person's contact.create will carry. */
   private var newPersonId: String =
@@ -261,6 +269,10 @@ class QuickAddViewModel(
             if (store != null) {
               if ((saved.get<String>(STORE) ?: store) != store) startOver()
               saved[STORE] = store
+            }
+            if (restoredUnchecked && facts.loaded) {
+              if (source.isRecorded(entryId)) startOver()
+              restoredUnchecked = false
             }
             // A closed store queues its held rows itself; its people are not the next store's.
             held = held.filter { entry ->
@@ -749,6 +761,8 @@ class QuickAddViewModel(
   private fun startOver(recentId: String? = null) {
     anomalyApproved = null
     startId = null
+    entryId = newId()
+    saved[ENTRY] = entryId
     saved[PERSON] = null
     recentEntry = null
     mutable.update {
@@ -892,7 +906,7 @@ class QuickAddViewModel(
             )
           }
       val payments =
-          allocation.parts.map { part ->
+          allocation.parts.mapIndexed { index, part ->
             Commands.paymentCreate(
                 origin,
                 at,
@@ -900,6 +914,7 @@ class QuickAddViewModel(
                 part.amount,
                 current.method,
                 note,
+                entityId = if (index == 0) entryId else newId(),
                 dependsOn = if (part.debtPending) listOf(part.debtOperationId) else emptyList(),
             )
           }
@@ -914,6 +929,7 @@ class QuickAddViewModel(
               // With no parts, the credit is the whole payment: it carries the owner's note.
               if (payments.isEmpty()) note ?: creditNote else creditNote,
               debtOrigin = DebtOrigin.OVERPAYMENT,
+              entityId = if (payments.isEmpty()) entryId else newId(),
           )
     }
     // A person created in this flow travels in the same batch, ahead of their first debt.
@@ -946,6 +962,7 @@ class QuickAddViewModel(
             amount,
             debtNote,
             if (person.kind == ContactKind.CUSTOMER) current.dueDate else null,
+            entityId = entryId,
             dependsOn = listOfNotNull(parent),
         )
     val credit =
@@ -1055,6 +1072,7 @@ class QuickAddViewModel(
     private const val MAX_INTEGER_DIGITS = 7
 
     private const val STORE = "quickadd:store"
+    private const val ENTRY = "quickadd:entry-id"
     private const val STEP = "quickadd:step"
     private const val PAYMENT = "quickadd:payment"
     private const val FROM_CONTACT = "quickadd:from-contact"
