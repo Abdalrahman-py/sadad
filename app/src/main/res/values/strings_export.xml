@@ -5,8 +5,6 @@
     <string name="export_owner">صاحب المتجر</string>
     <string name="export_contact">اسم الشخص</string>
     <string name="export_phone">الهاتف</string>
-    <string name="export_category">التصنيف</string>
-    <string name="export_contact_note">ملاحظات الشخص</string>
     <string name="export_period">الفترة</string>
     <string name="export_date">التاريخ</string>
     <string name="export_movement">الحركة</string>

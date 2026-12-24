@@ -396,8 +396,10 @@ class ContactFormViewModelTest {
       first.onPrefixChange("972")
       first.onPhoneChange("0501234567")
       first.onKindChange(ContactKind.SUPPLIER)
-      first.onCategoryChange("مورد")
-      first.onNoteChange("ملاحظة")
+
+      // No field shows these two; an edit carries them, so they are kept as well.
+      saved["category"] = "مورد"
+      saved["note"] = "ملاحظة"
 
       val second = fixture.model(saved = saved)
 

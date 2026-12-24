@@ -468,7 +468,6 @@ class QuickAddViewModel(
                         kind = fields.kind,
                         net = Cents.ZERO,
                         lastActivity = null,
-                        asOf = Instant.now(),
                     ),
                 amount = "",
                 terms = emptyList(),
@@ -977,7 +976,6 @@ class QuickAddViewModel(
     if (rows == null) return Facts(blocked = blocked, restricted = restricted)
     allContacts = rows.map { it.toContactView() }
     archivedPeople = archived
-    val now = Instant.now()
     val people = rows.map { row ->
       QuickAddPerson(
           id = row.contactId,
@@ -986,7 +984,6 @@ class QuickAddViewModel(
           kind = row.kind,
           net = Cents(row.net),
           lastActivity = row.lastEntryAt,
-          asOf = now,
       )
     }
     val open = rows.associate { row ->

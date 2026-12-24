@@ -10,8 +10,6 @@ enum class ExportLabel(@StringRes val resourceId: Int) {
   OWNER(R.string.export_owner),
   CONTACT(R.string.export_contact),
   PHONE(R.string.export_phone),
-  CATEGORY(R.string.export_category),
-  CONTACT_NOTE(R.string.export_contact_note),
   PERIOD(R.string.export_period),
   DATE(R.string.export_date),
   MOVEMENT(R.string.export_movement),

@@ -36,8 +36,6 @@
     <string name="contacts_default_store">متجري</string>
     <string name="contacts_all_periods">كل الفترات</string>
     <string name="contacts_session_closed">انتهت الجلسة، سجّل الدخول من جديد.</string>
-    <string name="contacts_kind_payable">بضاعة بالدين</string>
-    <string name="contacts_kind_outgoing_payment">دفع للمورد</string>
     <string name="contacts_delete_offline">اتصل بالإنترنت لحذف الزبون.</string>
     <string name="contacts_delete_failed">تعذّر حذف الزبون. حاول مرة أخرى.</string>
     <string name="contacts_share_failed">تعذّرت مشاركة الكشف. حاول مرة أخرى.</string>

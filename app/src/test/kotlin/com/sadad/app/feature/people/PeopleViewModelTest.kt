@@ -165,7 +165,7 @@ class PeopleViewModelTest {
 
     for (sort in PeopleSort.entries) {
       for (filter in PeopleFilter.entries) {
-        val fromSummary = peopleUiState(summaries, emptyList(), zone, today, "", filter, sort)
+        val fromSummary = peopleUiState(summaries, emptyList(), today, "", filter, sort)
         // The rows carry each person's own net and day from the stored summary.
         assertEquals(7, fromSummary.registered)
         val ids = fromSummary.rows.mapTo(HashSet()) { it.id }
@@ -183,7 +183,6 @@ class PeopleViewModelTest {
         peopleUiState(
             summaries,
             emptyList(),
-            zone,
             today,
             "احمد",
             PeopleFilter.ALL,
@@ -201,7 +200,6 @@ class PeopleViewModelTest {
         peopleUiState(
             summariesOf(diacritic),
             emptyList(),
-            zone,
             today,
             "محمد",
             PeopleFilter.ALL,
@@ -221,7 +219,6 @@ class PeopleViewModelTest {
         peopleUiState(
             summaries,
             listOf(sarah),
-            zone,
             today,
             "",
             PeopleFilter.ALL,
@@ -280,28 +277,10 @@ class PeopleViewModelTest {
   }
 
   @Test
-  fun theLateRowSaysHowLateInsteadOfWhenItLastMoved() {
+  fun theLateRowCarriesHowManyDaysItIsLate() {
     val row = state(filter = PeopleFilter.LATE).rows.single()
 
     assertEquals(3, row.lateDays)
-    assertEquals("متأخر 3 أيام", row.activity)
-  }
-
-  @Test
-  fun theActivityLineReadsAsTheBoardWritesIt() {
-    val rows = state().rows.associateBy { it.name }
-
-    assertEquals("اليوم 10:24", rows.getValue("خالد يوسف").activity)
-    assertEquals("أمس", rows.getValue("أحمد سالم").activity)
-    assertEquals("قبل 5 أيام", rows.getValue("أحمد ناصر").activity)
-    assertEquals("قبل أسبوع", rows.getValue("مخبز الأمل").activity)
-    assertEquals("قبل أسبوعين", rows.getValue("سارة محمود").activity)
-    assertEquals("الشهر الماضي", rows.getValue("أبو رامي للخضار").activity)
-    assertEquals(
-        "the tail is the last three digits the row shows after «…»",
-        "482",
-        rows.getValue("خالد يوسف").phoneTail,
-    )
   }
 
   /* ------------------------------------------------- row strings (ticket 176) */
@@ -313,7 +292,6 @@ class PeopleViewModelTest {
       net: Long = 8500L,
       category: String = "عميل دائم",
       lateDays: Int? = null,
-      activity: String = "اليوم 10:24",
   ): PeopleRow =
       PeopleRow(
           id = "row-1",
@@ -322,30 +300,16 @@ class PeopleViewModelTest {
           supplier = supplier,
           net = Cents(net),
           lastActiveAt = Instant.parse("2026-10-25T07:24:00Z"),
-          activity = activity,
           lateDays = lateDays,
           category = category,
       )
 
   @Test
-  fun aRowWithNoPhoneShowsOnlyTheCategory() {
+  fun aRowWithNoPhoneCarriesItsBalance() {
     val found = row(phone = "")
-    assertEquals("عميل دائم", found.identityLine)
     assertEquals("دين", found.balance.word)
     assertEquals("₪ 85", found.balance.amount)
     assertEquals("دين 85 شيكل", found.balance.spoken)
-  }
-
-  @Test
-  fun aRowWithNoCategoryHasNoIdentityLine() {
-    val found = row(category = "")
-    assertEquals("", found.identityLine)
-    assertEquals("دين 85 شيكل", found.balance.spoken)
-  }
-
-  @Test
-  fun aRowWithBlankCategoryHasNoIdentityLine() {
-    assertEquals("", row(category = "   ").identityLine)
   }
 
   @Test
@@ -374,9 +338,8 @@ class PeopleViewModelTest {
   }
 
   @Test
-  fun aLateRowSaysHowLateAndStillOwes() {
-    val found = row(net = 112_000L, lateDays = 3, activity = "متأخر 3 أيام")
-    assertEquals("متأخر 3 أيام", found.activity)
+  fun aLateRowStillOwes() {
+    val found = row(net = 112_000L, lateDays = 3)
     assertEquals("دين", found.balance.word)
     assertEquals("₪ 1,120", found.balance.amount)
     assertEquals("دين 1,120 شيكل", found.balance.spoken)
@@ -389,7 +352,7 @@ class PeopleViewModelTest {
     assertEquals("مسدد", rows.getValue("سارة محمود").balance.word)
     assertNull(rows.getValue("سارة محمود").balance.amount)
     assertEquals("رصيد +150 شيكل", rows.getValue("أحمد ناصر").balance.spoken)
-    assertEquals("متأخر 3 أيام", rows.getValue("مريم حسن").activity)
+    assertEquals(3, rows.getValue("مريم حسن").lateDays)
   }
 
   @Test
@@ -412,7 +375,6 @@ class PeopleViewModelTest {
       peopleUiState(
           summaries,
           emptyList(),
-          zone,
           today,
           "شخص",
           PeopleFilter.OWES,
@@ -424,7 +386,6 @@ class PeopleViewModelTest {
         peopleUiState(
             summaries,
             emptyList(),
-            zone,
             today,
             "شخص",
             PeopleFilter.OWES,
@@ -446,7 +407,6 @@ class PeopleViewModelTest {
       peopleUiState(
           summariesOf(board()),
           emptyList(),
-          zone,
           today,
           query,
           filter,

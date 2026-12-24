@@ -10,7 +10,6 @@ import com.sadad.app.feature.lock.AppLock
 import com.sadad.ledger.LedgerView
 import java.io.File
 import java.io.IOException
-import java.io.OutputStream
 import java.time.Instant
 import java.time.ZoneId
 import kotlinx.coroutines.Dispatchers
@@ -80,7 +79,10 @@ object StatementExport {
             val out =
                 context.contentResolver.openOutputStream(uri, "wt")
                     ?: throw IOException("Cannot open statement document")
-            out.use { write(format, labels, header, statements, it) }
+            out.use {
+              PdfWriter(labels)
+                  .write(statements, header.store, header.owner, header.periodLabel, it)
+            }
           }
         }
       }
@@ -125,7 +127,8 @@ object StatementExport {
                   )
             } else {
               val statements = statements(view, contactId, from, to)
-              write(StatementFormat.PDF, labels, header, statements, out)
+              PdfWriter(labels)
+                  .write(statements, header.store, header.owner, header.periodLabel, out)
             }
           }
           FileProvider.getUriForFile(context, "${context.packageName}.files", file)
@@ -186,20 +189,5 @@ object StatementExport {
       "No contacts to export"
     }
     return Statement.buildByDay(view, contactId, from, to, zone)
-  }
-
-  private fun write(
-      format: StatementFormat,
-      labels: ExportLabels,
-      header: StatementHeader,
-      statements: List<ContactStatement>,
-      out: OutputStream,
-  ) {
-    when (format) {
-      StatementFormat.PDF ->
-          PdfWriter(labels).write(statements, header.store, header.owner, header.periodLabel, out)
-      StatementFormat.XLSX ->
-          XlsxWriter(labels).write(statements, header.store, header.owner, header.periodLabel, out)
-    }
   }
 }

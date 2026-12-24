@@ -157,10 +157,6 @@ class ContactFormViewModel(
     if (!mutable.value.kindLocked) edit(KIND, value.name) { copy(kind = value) }
   }
 
-  fun onCategoryChange(value: String) = edit(CATEGORY, value) { copy(category = value) }
-
-  fun onNoteChange(value: String) = edit(NOTE, value) { copy(note = value) }
-
   fun dismissDuplicate() = mutable.update { it.copy(duplicate = null) }
 
   /**

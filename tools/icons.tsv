@@ -1,7 +1,6 @@
 drawable	symbol	fill	url
 ic_activity	history	0	https://raw.githubusercontent.com/google/material-design-icons/10ecc14790612ca8fd164e3f4ffe9c16fc50d5b7/symbols/android/history/materialsymbolsrounded/history_24px.xml
 ic_activity_fill	history	1	https://raw.githubusercontent.com/google/material-design-icons/10ecc14790612ca8fd164e3f4ffe9c16fc50d5b7/symbols/android/history/materialsymbolsrounded/history_fill1_24px.xml
-ic_add_circle_fill	add_circle	1	https://raw.githubusercontent.com/google/material-design-icons/10ecc14790612ca8fd164e3f4ffe9c16fc50d5b7/symbols/android/add_circle/materialsymbolsrounded/add_circle_fill1_24px.xml
 ic_alert	error	0	https://raw.githubusercontent.com/google/material-design-icons/10ecc14790612ca8fd164e3f4ffe9c16fc50d5b7/symbols/android/error/materialsymbolsrounded/error_24px.xml
 ic_archive	delete	0	https://raw.githubusercontent.com/google/material-design-icons/10ecc14790612ca8fd164e3f4ffe9c16fc50d5b7/symbols/android/delete/materialsymbolsrounded/delete_24px.xml
 ic_back	arrow_back	0	https://raw.githubusercontent.com/google/material-design-icons/10ecc14790612ca8fd164e3f4ffe9c16fc50d5b7/symbols/android/arrow_back/materialsymbolsrounded/arrow_back_24px.xml
@@ -25,7 +24,6 @@ ic_home_fill	home	1	https://raw.githubusercontent.com/google/material-design-ico
 ic_ledger	menu_book	0	https://raw.githubusercontent.com/google/material-design-icons/10ecc14790612ca8fd164e3f4ffe9c16fc50d5b7/symbols/android/menu_book/materialsymbolsrounded/menu_book_24px.xml
 ic_list	format_list_bulleted	0	https://raw.githubusercontent.com/google/material-design-icons/10ecc14790612ca8fd164e3f4ffe9c16fc50d5b7/symbols/android/format_list_bulleted/materialsymbolsrounded/format_list_bulleted_24px.xml
 ic_lock	lock	0	https://raw.githubusercontent.com/google/material-design-icons/10ecc14790612ca8fd164e3f4ffe9c16fc50d5b7/symbols/android/lock/materialsymbolsrounded/lock_24px.xml
-ic_mic	mic	0	https://raw.githubusercontent.com/google/material-design-icons/10ecc14790612ca8fd164e3f4ffe9c16fc50d5b7/symbols/android/mic/materialsymbolsrounded/mic_24px.xml
 ic_more	more_horiz	0	https://raw.githubusercontent.com/google/material-design-icons/10ecc14790612ca8fd164e3f4ffe9c16fc50d5b7/symbols/android/more_horiz/materialsymbolsrounded/more_horiz_24px.xml
 ic_notification	notifications	0	https://raw.githubusercontent.com/google/material-design-icons/10ecc14790612ca8fd164e3f4ffe9c16fc50d5b7/symbols/android/notifications/materialsymbolsrounded/notifications_24px.xml
 ic_notifications	notifications	0	https://raw.githubusercontent.com/google/material-design-icons/10ecc14790612ca8fd164e3f4ffe9c16fc50d5b7/symbols/android/notifications/materialsymbolsrounded/notifications_24px.xml
@@ -33,7 +31,6 @@ ic_payment_in	add_circle	0	https://raw.githubusercontent.com/google/material-des
 ic_payment_out	do_not_disturb_on	0	https://raw.githubusercontent.com/google/material-design-icons/10ecc14790612ca8fd164e3f4ffe9c16fc50d5b7/symbols/android/do_not_disturb_on/materialsymbolsrounded/do_not_disturb_on_24px.xml
 ic_people	group	0	https://raw.githubusercontent.com/google/material-design-icons/10ecc14790612ca8fd164e3f4ffe9c16fc50d5b7/symbols/android/group/materialsymbolsrounded/group_24px.xml
 ic_people_fill	group	1	https://raw.githubusercontent.com/google/material-design-icons/10ecc14790612ca8fd164e3f4ffe9c16fc50d5b7/symbols/android/group/materialsymbolsrounded/group_fill1_24px.xml
-ic_person	person	0	https://raw.githubusercontent.com/google/material-design-icons/10ecc14790612ca8fd164e3f4ffe9c16fc50d5b7/symbols/android/person/materialsymbolsrounded/person_24px.xml
 ic_person_add	person_add	0	https://raw.githubusercontent.com/google/material-design-icons/10ecc14790612ca8fd164e3f4ffe9c16fc50d5b7/symbols/android/person_add/materialsymbolsrounded/person_add_24px.xml
 ic_person_fill	person	1	https://raw.githubusercontent.com/google/material-design-icons/10ecc14790612ca8fd164e3f4ffe9c16fc50d5b7/symbols/android/person/materialsymbolsrounded/person_fill1_24px.xml
 ic_phone	smartphone	0	https://raw.githubusercontent.com/google/material-design-icons/10ecc14790612ca8fd164e3f4ffe9c16fc50d5b7/symbols/android/smartphone/materialsymbolsrounded/smartphone_24px.xml

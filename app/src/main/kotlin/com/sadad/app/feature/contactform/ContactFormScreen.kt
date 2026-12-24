@@ -1,6 +1,5 @@
 package com.sadad.app.feature.contactform
 
-import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -258,15 +257,6 @@ private fun SupplierSwitch(state: ContactFormState, onKindChange: (ContactKind) 
     Switch(checked = supplier, onCheckedChange = null, enabled = enabled)
   }
 }
-
-/** The categories offered for each kind; the first is what a new person starts with. */
-internal fun generalCategories(kind: ContactKind, context: Context): List<String> =
-    context.resources
-        .getStringArray(
-            if (kind == ContactKind.SUPPLIER) R.array.contactform_categories_supplier
-            else R.array.contactform_categories_customer
-        )
-        .toList()
 
 @Composable
 private fun contactFormViewModel(contactId: String?, initialName: String): ContactFormViewModel {
