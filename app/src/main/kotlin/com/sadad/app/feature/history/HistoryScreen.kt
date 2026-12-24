@@ -58,6 +58,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.sadad.app.R
+import com.sadad.app.export.MovementKind
 import com.sadad.app.export.StatementFormat
 import com.sadad.app.feature.lock.AppLock
 import com.sadad.app.requireGraph
@@ -87,6 +88,7 @@ object HistoryTags {
   const val FILTER = "history:filter"
   /** The chip naming a period other than today; tapping it goes back to today. */
   const val PERIOD = "history:period"
+  const val KIND = "history:kind"
   const val SORT_NEWEST = "history:sort:newest"
   const val SORT_OLDEST = "history:sort:oldest"
   const val TOTALS = "history:totals"
@@ -124,6 +126,7 @@ fun HistoryScreen(
   HistoryContent(
       state = state,
       onQuery = historyViewModel::setQuery,
+      onClearKind = historyViewModel::clearKind,
       onNewestFirst = historyViewModel::setNewestFirst,
       onPresetSelected = historyViewModel::selectPreset,
       onCustomRange = historyViewModel::selectCustom,
@@ -152,6 +155,7 @@ fun HistoryContent(
     modifier: Modifier = Modifier,
     onDismissExportResult: () -> Unit = {},
     onQuery: (String) -> Unit = {},
+    onClearKind: () -> Unit = {},
 ) {
   var choosingFormat by rememberSaveable { mutableStateOf(false) }
   ShowSnackbar(
@@ -169,7 +173,14 @@ fun HistoryContent(
           verticalArrangement = Arrangement.spacedBy(SegmentedGap),
       ) {
         item(key = "filters") {
-          HistoryFilters(state, onQuery, onNewestFirst, onPresetSelected, onCustomRange)
+          HistoryFilters(
+              state,
+              onQuery,
+              onClearKind,
+              onNewestFirst,
+              onPresetSelected,
+              onCustomRange,
+          )
         }
         if (state.totals != null) item(key = "totals") { MonthTotalsCard(state.totals) }
         if (!state.loaded && state.movements.isEmpty()) {
@@ -243,6 +254,7 @@ private fun DayHeading(day: LocalDate, today: LocalDate) {
 private fun HistoryFilters(
     state: HistoryUiState,
     onQuery: (String) -> Unit,
+    onClearKind: () -> Unit,
     onNewestFirst: (Boolean) -> Unit,
     onPreset: (PeriodPreset) -> Unit,
     onCustom: (LocalDate, LocalDate) -> Unit,
@@ -302,15 +314,30 @@ private fun HistoryFilters(
         windowInsets = WindowInsets(0),
         modifier = Modifier.fillMaxWidth(),
     ) {}
-    if (state.period != Period.Day(state.today)) {
-      // [periodLabel] calls every day «اليوم», so another day is named by its date.
-      val period = state.period
-      ActiveFilterChip(
-          if (period is Period.Day) DAY_FORMAT.format(period.date)
-          else periodLabel(LocalContext.current, period),
-          onClear = { onPreset(PeriodPreset.DAY) },
-          modifier = Modifier.testTag(HistoryTags.PERIOD),
-      )
+    val otherPeriod = state.period != Period.Day(state.today)
+    if (otherPeriod || state.kind != null) {
+      ButtonsRow {
+        if (otherPeriod) {
+          // [periodLabel] calls every day «اليوم», so another day is named by its date.
+          val period = state.period
+          ActiveFilterChip(
+              if (period is Period.Day) DAY_FORMAT.format(period.date)
+              else periodLabel(LocalContext.current, period),
+              onClear = { onPreset(PeriodPreset.DAY) },
+              modifier = Modifier.testTag(HistoryTags.PERIOD),
+          )
+        }
+        state.kind?.let { kind ->
+          ActiveFilterChip(
+              stringResource(
+                  if (kind == MovementKind.DEBT) R.string.home_today_debts
+                  else R.string.home_today_collected
+              ),
+              onClear = onClearKind,
+              modifier = Modifier.testTag(HistoryTags.KIND),
+          )
+        }
+      }
     }
   }
   if (sheet) {

@@ -90,6 +90,8 @@ class ShotApplication : SadadApplication() {
   }
 }
 
+private const val OWNER_PHONE = "w393dp-h873dp-440dpi"
+
 /**
  * Not a check: PNGs of every screen for a person to look at, light and dark, written to the folder
  * the `sadadScreenshots` Gradle property names. Without that property every test is skipped.
@@ -264,6 +266,34 @@ open class ScreenshotTest {
     seeded()
     app(Home, dark)
     shot("70-home-today-short-phone", dark)
+  }
+
+  // Home beside the approved design: the owner's phone size, then seven digits at the largest font.
+
+  @Test
+  @Config(qualifiers = OWNER_PHONE)
+  fun homeOnTheOwnersPhone() = both { dark ->
+    seeded()
+    app(Home, dark)
+    shot("66-home-owner-phone", dark)
+  }
+
+  @Test
+  @Config(qualifiers = OWNER_PHONE)
+  fun homeLongTotalsAtTheLargestFont() = both { dark ->
+    longTotals()
+    RuntimeEnvironment.setFontScale(2f)
+    app(Home, dark)
+    shot("65-home-long-totals-largest-font", dark)
+  }
+
+  @Test
+  @Config(qualifiers = "w320dp-h640dp-xhdpi")
+  fun bottomBarAtTheLargestFont() = both { dark ->
+    seeded()
+    RuntimeEnvironment.setFontScale(2f)
+    app(Home, dark)
+    shot("64-bottom-bar-320dp-largest-font", dark)
   }
 
   @Test
@@ -630,6 +660,20 @@ open class ScreenshotTest {
 
   @Test fun movementsPeriods() = both { dark -> movements("90", dark) }
 
+  @Test fun homeDayRowOpened() = both { dark -> dayRow("91", dark) }
+
+  @Test
+  @Config(qualifiers = "w320dp-h640dp-xhdpi", fontScale = 2f)
+  fun homeDayRowOpenedLargeFont() = both { dark -> dayRow("91-large", dark) }
+
+  private fun dayRow(name: String, dark: Boolean) {
+    seeded()
+    app(Home, dark)
+    compose.onNode(hasTestTag(HomeTags.DEBTS)).performScrollTo().performClick()
+    settle()
+    shot("$name-today-debts", dark)
+  }
+
   @Test
   @Config(qualifiers = "w320dp-h640dp-xhdpi", fontScale = 2f)
   fun movementsPeriodsLargeFont() = both { dark -> movements("90-large", dark) }
@@ -843,6 +887,18 @@ open class ScreenshotTest {
     scope.seedDebt(ids[1], ContactKind.CUSTOMER.debtDirection, Cents(25_000))
     graph.settleAll()
     ids
+  }
+
+  /** Both totals in seven digits, one with decimals. */
+  private fun longTotals() {
+    val people = seeded()
+    awaiting {
+      val graph = checkNotNull(fixture)
+      val scope = checkNotNull(graph.graph.current.value)
+      scope.seedDebt(people[1], ContactKind.CUSTOMER.debtDirection, Cents(591_163_500))
+      scope.seedDebt(people[4], ContactKind.SUPPLIER.debtDirection, Cents(787_776_400))
+      graph.settleAll()
+    }
   }
 
   // --- driving the app ---

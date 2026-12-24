@@ -115,6 +115,19 @@ class HistoryScreenTest {
     compose.onNodeWithTag("history:day:$today").assertTextEquals("اليوم · $date")
   }
 
+  @Test
+  fun aVisitFromHomeShowsOneTypeUntilItsChipIsCleared() {
+    show(seed = true, kind = MovementKind.PAYMENT) { history ->
+      assertEquals(listOf(MovementKind.PAYMENT), history.state.value.movements.map { it.kind })
+      compose
+          .onNodeWithTag(HistoryTags.KIND)
+          .assertContentDescriptionContains("دفعات", substring = true)
+          .performClick()
+      compose.waitUntil(10000) { history.state.value.movements.size == 3 }
+      compose.onNodeWithTag(HistoryTags.KIND).assertDoesNotExist()
+    }
+  }
+
   private fun showContent(state: () -> HistoryUiState, onPreset: (PeriodPreset) -> Unit = {}) {
     compose.setContent {
       SadadTheme {
@@ -367,6 +380,7 @@ class HistoryScreenTest {
   private fun show(
       seed: Boolean,
       onOpen: (String) -> Unit = {},
+      kind: MovementKind? = null,
       check: (HistoryViewModel) -> Unit,
   ) {
     runBlocking { TestGraph.signedIn() }
@@ -388,10 +402,12 @@ class HistoryScreenTest {
                   SavedStateHandle(),
                   clock,
                   Period.All,
+                  kind,
               )
           fixture.closeWithStore(history.viewModelScope)
           runBlocking {
-            history.state.first { it.loaded && (!seed || it.movements.size == 3) }
+            val rows = if (kind == null) 3 else 1
+            history.state.first { it.loaded && (!seed || it.movements.size == rows) }
           }
 
           compose.setContent {

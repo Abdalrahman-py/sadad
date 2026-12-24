@@ -58,6 +58,8 @@ data class HistoryUiState(
     val today: LocalDate = LocalDate.now(),
     val newestFirst: Boolean = true,
     val query: String = "",
+    /** The one type listed; null lists both. */
+    val kind: MovementKind? = null,
     /** Set while the period is a month, from every movement of it, not only the searched ones. */
     val totals: MonthTotals? = null,
     val movements: List<HistoryMovement> = emptyList(),
@@ -130,7 +132,16 @@ class HistoryViewModel(
      * tab switches.
      */
     initialPeriod: Period = Period.Day(LocalDate.now(clock)),
+    /** One type alone, as Home's day rows ask; its chip clears it. */
+    initialKind: MovementKind? = null,
 ) : ViewModel() {
+  // Blank once cleared, so a restored entry does not bring the type back.
+  private val kind =
+      MutableStateFlow(
+          (saved.get<String>(KIND) ?: initialKind?.name)
+              ?.takeUnless(String::isBlank)
+              ?.let(MovementKind::valueOf)
+      )
   private val newestFirst = MutableStateFlow(saved.get<Boolean>(NEWEST_FIRST) ?: true)
   private val period =
       MutableStateFlow(
@@ -145,12 +156,14 @@ class HistoryViewModel(
     source.view(period.bounds(clock.zone)).map { view -> period to view }
   }
 
+  private val narrowing = combine(query, kind, ::Pair)
+
   private val rows: StateFlow<HistoryUiState> =
-      combine(periodView, newestFirst, period, query, export) {
+      combine(periodView, newestFirst, period, narrowing, export) {
               (read, view),
               newestFirst,
               period,
-              query,
+              (query, kind),
               export ->
             val all =
                 if (view == null) emptyList()
@@ -164,8 +177,11 @@ class HistoryViewModel(
                 totals = if (read is Period.Month && view != null) monthTotals(all) else null,
                 // The last period's list stays up, not loaded, until the new one is read.
                 movements =
-                    if (needle.isEmpty()) all
-                    else all.filter { PersonSearch.normalize(it.name).contains(needle) },
+                    all.filter {
+                      (kind == null || it.kind == kind) &&
+                          (needle.isEmpty() || PersonSearch.normalize(it.name).contains(needle))
+                    },
+                kind = kind,
                 loaded = view != null && read == period,
                 saved = export.saved,
                 error = export.error,
@@ -180,6 +196,7 @@ class HistoryViewModel(
                   period = period.value,
                   today = LocalDate.now(clock),
                   query = query.value,
+                  kind = kind.value,
               ),
           )
 
@@ -188,6 +205,11 @@ class HistoryViewModel(
   fun setQuery(value: String) {
     saved[QUERY] = value
     query.value = value
+  }
+
+  fun clearKind() {
+    saved[KIND] = ""
+    kind.value = null
   }
 
   fun setNewestFirst(value: Boolean) {
@@ -267,5 +289,6 @@ class HistoryViewModel(
     private const val NEWEST_FIRST = "history:newest-first"
     private const val PERIOD = "history:period"
     private const val QUERY = "history:query"
+    private const val KIND = "history:kind"
   }
 }

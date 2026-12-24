@@ -13,6 +13,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasAnyAncestor
@@ -63,6 +64,7 @@ class HomeScreenTest {
   private var openedContact: String? = null
   private var recorded = 0
   private var openedYesterday = 0
+  private val openedToday = mutableListOf<MovementKind>()
   private var refreshed = 0
 
   private val monday = LocalDate.of(2026, 12, 14)
@@ -87,11 +89,34 @@ class HomeScreenTest {
   }
 
   @Test
-  fun theTwoTilesAreATitleAndTodaysAmount() {
+  fun onlyWhatPeopleOweIsInTheGreenCard() {
     show(state)
 
-    compose.onNodeWithTag(HomeTags.DEBTS).assertTextEquals("ديون أعطيتها اليوم", "₪ 2,406.25")
-    compose.onNodeWithTag(HomeTags.COLLECTED).assertTextEquals("دفعات استلمتها اليوم", "₪ 780")
+    compose
+        .onNode(hasTestTag(HomeTags.OWED) and hasAnyAncestor(hasTestTag(HomeTags.HERO)), true)
+        .assertExists()
+    compose
+        .onNode(hasTestTag(HomeTags.OWES) and hasAnyAncestor(hasTestTag(HomeTags.HERO)), true)
+        .assertDoesNotExist()
+    compose.onNodeWithTag(HomeTags.OWES).assertIsDisplayed()
+  }
+
+  @Test
+  fun theTwoDayRowsAreAWordAndTodaysAmount() {
+    show(state)
+
+    compose.onNodeWithTag(HomeTags.DEBTS).assertTextEquals("ديون", "₪ 2,406.25")
+    compose.onNodeWithTag(HomeTags.COLLECTED).assertTextEquals("دفعات", "₪ 780")
+  }
+
+  @Test
+  fun eachDayRowOpensTodaysMovementsOfItsType() {
+    show(state)
+
+    compose.onNodeWithTag(HomeTags.DEBTS).assertHasClickAction().performClick()
+    compose.onNodeWithTag(HomeTags.COLLECTED).assertHasClickAction().performClick()
+
+    assertEquals(listOf(MovementKind.DEBT, MovementKind.PAYMENT), openedToday)
   }
 
   @Test
@@ -183,7 +208,7 @@ class HomeScreenTest {
   fun aQuietDaySaysSoAndOffersYesterday() {
     show(state.copy(debts = Cents.ZERO, collected = Cents.ZERO, movements = emptyList()))
 
-    compose.onNodeWithTag(HomeTags.DEBTS).assertTextEquals("ديون أعطيتها اليوم", "₪ 0")
+    compose.onNodeWithTag(HomeTags.DEBTS).assertTextEquals("ديون", "₪ 0")
     compose.onNodeWithText("لا حركات اليوم").performScrollTo().assertIsDisplayed()
     assertTrue("no title over nothing", absentText("آخر حركات اليوم"))
     compose
@@ -277,6 +302,7 @@ class HomeScreenTest {
             onOpenContact = { openedContact = it },
             onRecord = { recorded++ },
             onOpenYesterday = { openedYesterday++ },
+            onOpenToday = { openedToday += it },
             onRefresh = { refreshed++ },
         )
       }

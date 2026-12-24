@@ -26,6 +26,7 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
+import com.sadad.app.export.MovementKind
 import com.sadad.app.feature.auth.navigateAuth
 import com.sadad.app.feature.history.HistoryScreen
 import com.sadad.app.feature.history.HistoryTags
@@ -64,11 +65,12 @@ class NavigationTest {
           SadadShell(navController = nav, startDestination = Home, syncDot = SyncDot.NONE) {
             composable<Home> { Text("stub-home") }
             composable<People> { Text("stub-people") }
-            composable<Activity> {
+            composable<Activity> { entry ->
               Text("stub-activity")
               // The real Statement, with no store: its period lives in the entry's saved state.
               val history = viewModel {
-                HistoryViewModel(NoStatement, createSavedStateHandle())
+                val kind = entry.toRoute<Activity>().kind?.let(MovementKind::valueOf)
+                HistoryViewModel(NoStatement, createSavedStateHandle(), initialKind = kind)
               }
               HistoryScreen(historyViewModel = history)
             }
@@ -305,6 +307,13 @@ class NavigationTest {
     openYesterdayFromHome()
     compose.runOnIdle { nav.navigate(QuickAdd()) }
     tapStatement()
+    // A Home day row is a visit too: the tab afterwards shows every type.
+    compose.onNodeWithTag(ScreenTag.NAV_HOME).performClick()
+    compose.runOnIdle { nav.openToday(MovementKind.DEBT) }
+    compose.onNodeWithTag(HistoryTags.KIND).assertIsDisplayed()
+    compose.onNodeWithTag(ScreenTag.NAV_PEOPLE).performClick()
+    tapStatement()
+    compose.onNodeWithTag(HistoryTags.KIND).assertDoesNotExist()
   }
 
   /** The typed amount lives in Quick Add's own entry, so the same entry must come back with «+». */
