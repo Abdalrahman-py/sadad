@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.DropdownMenu
@@ -53,6 +52,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.createSavedStateHandle
@@ -102,7 +102,15 @@ fun PeopleScreen(
       onQueryChange = viewModel::onQueryChange,
       onFilter = viewModel::onFilterChange,
       onAdd = onAdd,
+      position = viewModel(initializer = { PeopleListPosition() }),
   )
+}
+
+/** Where the list is scrolled. Held by the People entry, so the page and the pane share it. */
+class PeopleListPosition : ViewModel() {
+  val list = LazyListState()
+  /** The search, chip and order the position belongs to. */
+  var shown: Any? = null
 }
 
 @Composable
@@ -112,8 +120,9 @@ fun PeopleContent(
     onQueryChange: (String) -> Unit = {},
     onFilter: (PeopleFilter) -> Unit = {},
     onAdd: () -> Unit = {},
+    position: PeopleListPosition = remember { PeopleListPosition() },
 ) {
-  val list = rememberLazyListState()
+  val list = position.list
   // Nobody at all, not a search or chip that found nobody: one centred action, no search, no FAB.
   val nobody =
       state.loaded &&
@@ -168,7 +177,7 @@ fun PeopleContent(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
       }
-      PeopleList(state, list, onOpenContact)
+      PeopleList(state, position, onOpenContact)
     }
     AddPersonFab(
         expanded = !list.canScrollBackward,
@@ -336,10 +345,20 @@ private fun PeopleSearch(
 /* -------------------------------------------------------------------- list */
 
 @Composable
-private fun PeopleList(state: PeopleState, list: LazyListState, onOpenContact: (String) -> Unit) {
+private fun PeopleList(
+    state: PeopleState,
+    position: PeopleListPosition,
+    onOpenContact: (String) -> Unit,
+) {
+  val list = position.list
   // A keyed list keeps the first visible person in place when the rows change, so clearing a search
   // would leave everyone above them out of view; a new search, chip or order starts at the top.
-  LaunchedEffect(state.query, state.filter, state.sort) { list.scrollToItem(0) }
+  // Only a change does: coming back, resizing or rotating keeps the place.
+  LaunchedEffect(state.query, state.filter, state.sort) {
+    val shown = Triple(state.query, state.filter, state.sort)
+    if (position.shown != null && position.shown != shown) list.scrollToItem(0)
+    position.shown = shown
+  }
   LazyColumn(
       state = list,
       modifier = Modifier.fillMaxSize().testTag(PeopleTags.LIST),
@@ -422,7 +441,7 @@ private fun filterLabel(filter: PeopleFilter): String =
     )
 
 @Composable
-private fun peopleViewModel(): PeopleViewModel {
+internal fun peopleViewModel(): PeopleViewModel {
   val graph = requireGraph()
   val context = LocalContext.current.applicationContext
   return viewModel(
