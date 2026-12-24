@@ -20,7 +20,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -77,6 +76,7 @@ import com.sadad.app.ui.components.formatShekels
 import com.sadad.app.ui.components.formatSignedAmount
 import com.sadad.app.ui.components.formatTime
 import com.sadad.app.ui.components.sadadPageBackground
+import com.sadad.app.ui.theme.bold
 import com.sadad.ledger.Cents
 import java.time.LocalDate
 import java.time.ZoneId
@@ -240,13 +240,12 @@ fun HistoryContent(
 }
 
 /** A day group's one heading line; today's says so. */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun DayHeading(day: LocalDate, today: LocalDate) {
   Text(
       if (day == today) stringResource(R.string.history_today_heading, formatDayMonth(day))
       else DAY_FORMAT.format(day),
-      style = MaterialTheme.typography.titleMediumEmphasized,
+      style = MaterialTheme.typography.titleMedium.bold(),
       color = MaterialTheme.colorScheme.onSurface,
       modifier =
           Modifier.padding(top = 12.dp, bottom = 4.dp).testTag("history:day:$day").semantics {
