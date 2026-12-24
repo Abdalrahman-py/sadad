@@ -57,6 +57,12 @@ interface QuickAddSource {
   /** Which store is open, so an entry typed for another one is told apart; null when none is. */
   fun storeId(): String? = null
 
+  /**
+   * Whether the open store already has the entry [entryId], queued, held, answered or confirmed: a
+   * draft restored after a process death may have been saved as the app died.
+   */
+  suspend fun isRecorded(entryId: String): Boolean = false
+
   /** The open store's person limit from its verified lease; null without one. */
   fun contactLimit(): Int? = null
 

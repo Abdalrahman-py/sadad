@@ -94,7 +94,14 @@ class QuickAddFakeSourceTest {
 
     @Volatile var openStore: String? = null
 
+    @Volatile var person: LedgerView? = null
+
+    override suspend fun personView(contactId: String) = person
+
     override fun storeId() = openStore
+
+    override suspend fun isRecorded(entryId: String) =
+        store.holds.flatten().any { it.entityId == entryId }
 
     override fun open(): QuickAddStore = store
   }
@@ -109,6 +116,9 @@ class QuickAddFakeSourceTest {
     val discards = ConcurrentLinkedQueue<List<String>>()
     val appended = CompletableDeferred<List<LedgerCommand>>()
     @Volatile var holdError: Exception? = null
+
+    /** Keeps a hold from being written until it completes, for the app that dies meanwhile. */
+    @Volatile var holdGate: CompletableDeferred<Unit>? = null
     @Volatile var releaseError: Exception? = null
 
     override fun origin() = Events.origin
@@ -117,6 +127,7 @@ class QuickAddFakeSourceTest {
 
     override suspend fun hold(commands: List<LedgerCommand>) {
       holdError?.let { throw it }
+      holdGate?.await()
       holds += commands
     }
 
@@ -508,26 +519,81 @@ class QuickAddFakeSourceTest {
     }
   }
 
-  /** The save landed as the app died: the person is in the store, so nobody is created twice. */
+  /** The app dies between the tap and the reset, and the held write lands. */
+  private suspend fun assertSavedOnce(source: FakeSource, choose: QuickAddViewModel.() -> Unit) {
+    val gate = CompletableDeferred<Unit>()
+    source.store.holdGate = gate
+    val saved = SavedStateHandle()
+    val model = opened(saved, source = source)
+    model.state.first { it.loaded }
+    model.choose()
+    model.press("4")
+    model.chooseNoNote()
+    model.save(context)
+    val left = saved.afterDeath()
+    gate.complete(Unit)
+    model.state.first { it.step == QuickAddStep.PICKER }
+
+    val again = opened(left, source = source)
+    val state = again.state.first { it.loaded }
+    assertEquals(QuickAddStep.PICKER, state.step)
+    assertEquals(null, state.selected)
+    assertEquals(null, state.newPerson)
+    assertEquals("", state.amount)
+    again.save(context)
+    delay(200)
+    assertEquals("the entry is recorded once", 1, source.store.holds.size)
+  }
+
   @Test
-  fun aRestoredNewPersonTheStoreAlreadyHasIsNotCreatedAgain() = runBlocking {
+  fun aDebtSavedAsTheAppDiedDoesNotComeBackAsADraft() = runBlocking {
+    withTimeout(5_000) { assertSavedOnce(twoPeople()) { pick(C2) } }
+  }
+
+  @Test
+  fun aPaymentSavedAsTheAppDiedDoesNotComeBackAsADraft() = runBlocking {
+    withTimeout(10_000) {
+      val nothingOpen = ledger(contact(C1, "خالد"))
+      val threeOpen = nothingOpen.copy(debts = listOf(debt(C3, C1, 300, "2026-09-01T00:00:00Z")))
+      // The 4 is all credit, then a payment of 3 with 1 of credit.
+      for (view in listOf(nothingOpen, threeOpen)) {
+        assertSavedOnce(twoPeople().apply { person = view }) {
+          pick(C1)
+          toPayment()
+        }
+      }
+    }
+  }
+
+  @Test
+  fun aNewPersonsDebtSavedAsTheAppDiedDoesNotComeBackAsADraft() = runBlocking {
     withTimeout(5_000) {
+      assertSavedOnce(twoPeople()) {
+        onQueryChange("منى")
+        addNewPerson()
+        confirmNewPerson(context)
+      }
+    }
+  }
+
+  /** The app died before the write: the draft is all there is, and it saves once. */
+  @Test
+  fun aSaveThatWasNeverWrittenComesBackAsADraft() = runBlocking {
+    withTimeout(5_000) {
+      val dying = twoPeople().apply { store.holdGate = CompletableDeferred() }
       val saved = SavedStateHandle()
-      val model = opened(saved)
+      val model = opened(saved, source = dying)
       model.state.first { it.loaded }
-      model.onQueryChange("منى")
-      model.addNewPerson()
-      model.confirmNewPerson(context)
+      model.pick(C2)
       model.press("4")
       model.chooseNoNote()
-      val id = checkNotNull(model.state.value.selected).id
+      model.save(context)
 
-      val source =
-          FakeSource(jobs, listOf(summary(id, "منى", net = 0, openReceivable = 0, atHours = 1)))
+      val source = twoPeople()
       val again = opened(saved.afterDeath(), source = source)
-      val state = again.state.first { it.loaded }
-      assertEquals(id, state.selected?.id)
-      assertEquals(null, state.newPerson)
+      val state = again.state.first { it.selected != null }
+      assertEquals(C2, state.selected?.id)
+      assertEquals("4", state.amount)
       again.save(context)
       assertEquals(listOf(CommandType.DEBT_CREATE), source.appended.await().map { it.type })
     }

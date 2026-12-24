@@ -22,6 +22,7 @@ import com.sadad.ledger.DebtOrigin
 import com.sadad.ledger.Direction
 import com.sadad.ledger.PaymentCreate
 import com.sadad.ledger.PaymentMethod
+import java.time.Instant
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -531,6 +532,34 @@ class QuickAddViewModelTest {
 
       val view = fixture.graph.quickAddSource().personView(added)
       assertEquals(listOf(added), view?.contacts?.filter { it.pending }?.map { it.id })
+    }
+  }
+
+  /** A draft is dropped by this answer, from the held write until the server's page and after. */
+  @Test
+  fun anEntryIsRecordedFromItsHeldWriteOn() = runTest {
+    TestGraph.signedIn().use { fixture ->
+      val contact = fixture.settledContact("خالد")
+      val store = checkNotNull(fixture.graph.current.value)
+      val source = fixture.graph.quickAddSource()
+      val debt =
+          Commands.debtCreate(
+              checkNotNull(store.origin()),
+              Instant.now(),
+              contact,
+              Direction.RECEIVABLE,
+              Cents(4_000),
+          )
+      assertFalse(source.isRecorded(debt.entityId))
+
+      store.outbox.hold(listOf(debt))
+      assertTrue("held", source.isRecorded(debt.entityId))
+
+      store.outbox.release(listOf(debt.operationId))
+      fixture.settleAll()
+      store.outbox.compact(store.store::present)
+      assertTrue(store.outbox.snapshot().isEmpty())
+      assertTrue("confirmed", source.isRecorded(debt.entityId))
     }
   }
 

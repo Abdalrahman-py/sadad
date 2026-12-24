@@ -335,6 +335,35 @@ class NavigationTest {
     assertRecordBringsBack("50")
   }
 
+  /** One unfinished entry: «+» finds it from any page, and the tab it was typed over does not. */
+  @Test
+  fun recordBringsBackTheEntryTypedOverAnotherTab() {
+    showShell()
+    for ((amount, tab, stub) in
+        listOf(
+            Triple("30", ScreenTag.NAV_PEOPLE, "stub-people"),
+            Triple("40", ScreenTag.NAV_ACTIVITY, "stub-activity"),
+        )) {
+      compose.onNodeWithTag(tab).performClick()
+      compose.runOnIdle { nav.navigate(QuickAdd("c1")) }
+      compose.runOnIdle { nav.currentBackStackEntry?.savedStateHandle?.set("typed", amount) }
+
+      compose.onNodeWithTag(ScreenTag.NAV_STORE).performClick()
+      compose.onNodeWithTag(ScreenTag.NAV_RECORD).performClick()
+      compose.onNodeWithText("stub-quick-add").assertIsDisplayed()
+      compose.runOnIdle {
+        assertEquals(amount, nav.currentBackStackEntry?.savedStateHandle?.get<String>("typed"))
+      }
+
+      compose.onNodeWithTag(tab).performClick()
+      compose.onNodeWithText(stub).assertIsDisplayed()
+      compose.onNodeWithTag(ScreenTag.NAV_RECORD).performClick()
+      compose.runOnIdle {
+        assertEquals(amount, nav.currentBackStackEntry?.savedStateHandle?.get<String>("typed"))
+      }
+    }
+  }
+
   @Test
   fun aQuickAddFromAContactLeavesBackToThatContactNotASecondCopy() {
     showShell()
