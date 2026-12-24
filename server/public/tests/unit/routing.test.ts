@@ -30,6 +30,18 @@ describe("hash routing", () => {
       id: 12,
       tab: "overview",
     });
+    // The old الإعدادات tab is gone; its route lands on the overview.
+    expect(parseHash("#/stores/12/settings")).toEqual({
+      screen: "store",
+      id: 12,
+      tab: "overview",
+    });
+  });
+
+  it("opens the rare tools by route", () => {
+    for (const tab of ["permissions", "ledger", "activity"] as const) {
+      expect(parseHash(`#/stores/12/${tab}`)).toEqual({ screen: "store", id: 12, tab });
+    }
   });
 
   it("ignores a store id that is not a number", () => {
