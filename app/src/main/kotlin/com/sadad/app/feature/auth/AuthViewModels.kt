@@ -8,6 +8,8 @@ import com.sadad.app.R
 import com.sadad.app.data.net.ApiException
 import com.sadad.app.data.session.deviceName
 import com.sadad.app.data.sync.SyncStatus
+import com.sadad.app.ui.Login
+import com.sadad.app.ui.PasswordChange
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -22,7 +24,10 @@ data class LoginState(
     val busy: Boolean = false,
     val error: String? = null,
     val destination: Any? = null,
-)
+) {
+  // The generated one would print the password.
+  override fun toString(): String = "LoginState(redacted)"
+}
 
 class LoginViewModel(
     private val source: AuthSource,
@@ -52,7 +57,9 @@ class LoginViewModel(
         source.signIn(current.username.trim(), current.password.trim())
         // Only the route that shows the ledger (Home) opens the store here; approval and the
         // password change navigate on the token alone.
-        mutable.update { it.copy(busy = false, destination = source.startRoute()) }
+        val destination = source.startRoute()
+        if (destination == PasswordChange) source.holdTemporaryPassword(current.password.trim())
+        mutable.update { it.copy(busy = false, destination = destination) }
       } catch (refused: ApiException) {
         val text =
             if (refused.code == "invalid_credentials") {
@@ -83,18 +90,28 @@ class LoginViewModel(
 
 data class PasswordChangeState(
     val current: String = "",
+    /** False while the temporary password from sign-in is held: the screen hides its field. */
+    val asksCurrent: Boolean = true,
     val new: String = "",
     val confirm: String = "",
     val busy: Boolean = false,
     val error: String? = null,
     val destination: Any? = null,
-)
+) {
+  // The generated one would print the passwords.
+  override fun toString(): String = "PasswordChangeState(redacted)"
+}
 
 class PasswordChangeViewModel(
     private val source: AuthSource,
     private val context: Context,
 ) : ViewModel() {
-  private val mutable = MutableStateFlow(PasswordChangeState())
+  private val mutable =
+      MutableStateFlow(
+          source.temporaryPassword().let {
+            PasswordChangeState(current = it.orEmpty(), asksCurrent = it == null)
+          }
+      )
   val state: StateFlow<PasswordChangeState> = mutable.asStateFlow()
 
   fun onCurrentChange(value: String) = mutable.update { it.copy(current = value, error = null) }
@@ -108,6 +125,7 @@ class PasswordChangeViewModel(
     val current = mutable.value
     val invalid =
         when {
+          current.current.isEmpty() -> context.getString(R.string.error_password_current_required)
           current.new.length !in PASSWORD_MIN..PASSWORD_MAX ->
               context.getString(R.string.error_password_length)
           current.new != current.confirm -> context.getString(R.string.error_password_mismatch)
@@ -123,13 +141,30 @@ class PasswordChangeViewModel(
       try {
         source.changePassword(current.current, current.new)
         source.enrollAfterPasswordChange()
-        mutable.update { it.copy(busy = false, destination = source.startRoute()) }
+        // A fresh state: no password stays behind once it is changed.
+        mutable.value = PasswordChangeState(destination = source.startRoute())
       } catch (refused: ApiException) {
-        mutable.update { it.copy(busy = false, error = source.errorText(refused.code)) }
-      } catch (_: IOException) {
-        mutable.update {
-          it.copy(busy = false, error = source.errorText("temporary_service_failure"))
+        // The session ended while this screen was open: no retry here can succeed.
+        if (refused.code == "authorization_required" && source.startRoute() == Login) {
+          mutable.value = PasswordChangeState(destination = Login)
+        } else {
+          failed(refused.code)
         }
+      } catch (_: IOException) {
+        failed("temporary_service_failure")
+      }
+    }
+  }
+
+  private fun failed(code: String) {
+    val error = source.errorText(code)
+    // Refused, or changed before the new sign-in failed: the owner has to type the current one.
+    val heldIsGone = source.temporaryPassword() == null
+    mutable.update {
+      if (!it.asksCurrent && heldIsGone) {
+        it.copy(current = "", asksCurrent = true, busy = false, error = error)
+      } else {
+        it.copy(busy = false, error = error)
       }
     }
   }
