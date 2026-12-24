@@ -296,6 +296,10 @@ class NavigationTest {
     compose.runOnIdle { nav.navigate(ContactDetail("c1")) }
     compose.onNodeWithTag(ScreenTag.NAV_STORE).performClick()
     tapStatement()
+    // After «+» from yesterday's list.
+    openYesterdayFromHome()
+    compose.runOnIdle { nav.navigate(QuickAdd()) }
+    tapStatement()
   }
 
   @Test
