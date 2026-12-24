@@ -89,8 +89,9 @@ class QuickAddNewPersonTest {
 
           override fun isOnline() = true
 
-          override suspend fun hold(commands: List<LedgerCommand>) {
+          override suspend fun hold(commands: List<LedgerCommand>, entryId: String): Boolean {
             held += commands
+            return true
           }
 
           override suspend fun release(operationIds: List<String>) {

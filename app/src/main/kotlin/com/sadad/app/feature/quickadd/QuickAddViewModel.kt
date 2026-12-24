@@ -2,6 +2,7 @@ package com.sadad.app.feature.quickadd
 
 import android.content.Context
 import android.util.Log
+import androidx.annotation.StringRes
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -65,6 +66,10 @@ data class QuickAddState(
     val loaded: Boolean = false,
     /** A restored draft that may already be saved: nothing is saved until the store answers. */
     val unchecked: Boolean = false,
+    /** What became of an earlier save of the draft, said where [error] is. */
+    @StringRes val notice: Int? = null,
+    /** A save is being written, so this entry is no longer a draft to keep. */
+    val saving: Boolean = false,
     /** The device is not approved, so it may not write. A lapsed offline lease never blocks. */
     val blocked: Boolean = false,
     /** The installation may not register payments, so payment mode is not offered at all. */
@@ -114,10 +119,19 @@ data class QuickAddState(
   val entry: String
     get() = (terms + amount).joinToString("+")
 
-  /** A typed amount, running total, note or due date: what a blank entry would lose. */
+  /**
+   * A typed amount, running total, note, due date or new person's name or phone: what a blank entry
+   * would lose.
+   */
   val typed: Boolean
     get() =
-        amount.isNotEmpty() || terms.isNotEmpty() || note.isNotBlank() || noNote || dueDate != null
+        !saving &&
+            (amount.isNotEmpty() ||
+                terms.isNotEmpty() ||
+                note.isNotBlank() ||
+                noNote ||
+                dueDate != null ||
+                newPerson?.let { it.name.isNotBlank() || it.phone.isNotBlank() } == true)
 
   /**
    * Whether the amount on screen may be saved: a positive amount, a Debt with a note or a
@@ -277,13 +291,7 @@ class QuickAddViewModel(
               if ((saved.get<String>(STORE) ?: store) != store) startOver()
               saved[STORE] = store
             }
-            if (mutable.value.unchecked && facts.loaded) {
-              val asked = entryId
-              val recorded = isRecorded(asked)
-              // A restart during the read already began another entry.
-              if (recorded == true && asked == entryId) startOver()
-              if (recorded == false) mutable.update { it.copy(unchecked = false) }
-            }
+            if (facts.loaded) check()
             // A closed store queues its held rows itself; its people are not the next store's.
             held = held.filter { entry ->
               entry.store.jobs.isActive && facts.people.none { it.id == entry.contactId }
@@ -304,7 +312,9 @@ class QuickAddViewModel(
                   stored
                       // A new person is not in the store until the batch commits; keep them
                       // selected.
-                      ?: current.selected?.takeIf { current.newPerson != null }
+                      ?: current.selected?.takeIf {
+                        current.newPerson != null || it.id == newPersonId
+                      }
                       ?: started
               // The rows were found off the main thread for the query as it stood then; if it moved
               // since, the queries collector finds the new rows.
@@ -330,6 +340,61 @@ class QuickAddViewModel(
             // The rows found upstream know only the store's people.
             if (mutable.value.query != facts.searchedQuery || held.isNotEmpty()) findRows()
           }
+    }
+  }
+
+  /** Asks whether a restored draft was already saved; an unknown answer leaves it unchecked. */
+  private suspend fun check() {
+    if (!mutable.value.unchecked) return
+    val asked = entryId
+    val recorded = isRecorded(asked)
+    // A restart or another check during the read already answered.
+    if (asked != entryId || !mutable.value.unchecked) return
+    if (recorded == true) alreadyRecorded()
+    if (recorded == false) mutable.update { it.copy(unchecked = false, notice = null) }
+  }
+
+  /** The screen resumed: an unanswered check is asked again. */
+  fun recheck() {
+    if (mutable.value.loaded) viewModelScope.launch { check() }
+  }
+
+  /** What a save of [state] sends; the person comes first. */
+  private fun fingerprint(state: QuickAddState): ArrayList<String> =
+      arrayListOf(
+          saved.get<String>(PERSON).orEmpty(),
+          state.payment.toString(),
+          state.entry,
+          state.note.trim(),
+          state.dueDate.orEmpty(),
+          state.method.name,
+      )
+
+  /**
+   * The entry's id is recorded. A draft unchanged since it was sent, or blank, gives way to the
+   * picker; an edited one stays as another entry, not saved yet.
+   */
+  private fun alreadyRecorded() {
+    val current = mutable.value
+    val sent = saved.get<ArrayList<String>>(SENT)
+    if (sent == fingerprint(current) || !current.typed) {
+      startOver()
+      mutable.update { it.copy(notice = R.string.quickadd_recorded) }
+      return
+    }
+    entryId = newId()
+    saved[ENTRY] = entryId
+    saved[SENT] = null
+    // A new person the earlier save created is now a saved one: creating them again is refused.
+    val created = current.newPerson?.takeIf { sent?.first() == newPersonId }
+    mutable.update {
+      it.copy(
+          unchecked = false,
+          notice = R.string.quickadd_recorded_edited,
+          newPerson = if (created == null) it.newPerson else null,
+          selected = created?.toQuickAddPerson(newPersonId) ?: it.selected,
+          step = if (created == null) it.step else QuickAddStep.AMOUNT,
+      )
     }
   }
 
@@ -408,7 +473,7 @@ class QuickAddViewModel(
       allContacts + held.mapNotNull { it.newPerson?.toContactView() }
 
   fun onQueryChange(value: String) {
-    mutable.update { it.copy(query = value, error = null) }
+    mutable.update { it.copy(query = value, error = null, notice = null) }
     findRows()
   }
 
@@ -454,6 +519,7 @@ class QuickAddViewModel(
           overBalance = openBalances[personId] ?: Cents.ZERO,
           anomaly = null,
           error = null,
+          notice = null,
       )
     }
     saveJob?.cancel()
@@ -674,6 +740,12 @@ class QuickAddViewModel(
     // Saving is the amount step's action; a second tap while the hold runs saves nothing.
     if (current.step != QuickAddStep.AMOUNT || holdJob?.isActive == true) return
     val amount = current.total
+    if (current.unchecked) {
+      // Say why nothing is saved, and ask again.
+      mutable.update { it.copy(notice = R.string.quickadd_unchecked) }
+      recheck()
+      return
+    }
     if (!current.canSave) return
     if (amount >= ANOMALY_LIMIT && anomalyApproved != current.entry) {
       mutable.update { it.copy(anomaly = amount) }
@@ -698,6 +770,18 @@ class QuickAddViewModel(
               return@launch
             }
             view = source.personView(chosen.id)
+          }
+          // Before any balance check: an earlier hold of this entry has already paid from it.
+          val asked = entryId
+          val recorded = isRecorded(asked)
+          if (asked != entryId) return@launch
+          when (recorded) {
+            true -> return@launch alreadyRecorded()
+            null -> {
+              mutable.update { it.copy(notice = R.string.quickadd_unchecked) }
+              return@launch
+            }
+            false -> {}
           }
           // Save what was tapped: an edit made while reading needs its own tap.
           val now = mutable.value
@@ -737,32 +821,32 @@ class QuickAddViewModel(
     val sentence = sentence(context)
     val failed = context.getString(R.string.quickadd_failed)
     val id = entryId
+    val before = saved.get<ArrayList<String>>(SENT)
+    saved[SENT] = fingerprint(current)
+    mutable.update { it.copy(saving = true, notice = null) }
     // The hold runs on the store's jobs, not the screen's: a screen torn down mid-write still gets
     // its window. A store closed mid-write leaves the row held; the next open queues it.
     holdJob =
         store.jobs.launch {
-          // A screen made again during an earlier hold repeats this entry's ids, so ask first.
-          var recorded = isRecorded(id)
-          var written = false
-          if (recorded == false) {
-            try {
-              traced("save_debt") { store.hold(commands) }
-              written = true
-            } catch (error: CancellationException) {
-              throw error
-            } catch (error: Exception) {
-              // Refused, perhaps because the earlier hold landed first.
-              recorded = isRecorded(id)
-            }
-          }
-          if (!written) {
-            if (recorded == true) {
-              withContext(Dispatchers.Main.immediate) {
-                holdJob = null
-                if (id == entryId) startOver()
+          val written =
+              try {
+                traced("save_debt") { store.hold(commands, id) }
+              } catch (error: CancellationException) {
+                throw error
+              } catch (error: Exception) {
+                saved[SENT] = before
+                mutable.update { it.copy(saving = false, error = failed) }
+                return@launch
               }
-            } else {
-              mutable.update { it.copy(error = failed) }
+          if (!written) {
+            // A screen made again during an earlier hold: that one landed.
+            withContext(Dispatchers.Main.immediate) {
+              holdJob = null
+              if (id == entryId) {
+                saved[SENT] = before
+                mutable.update { it.copy(saving = false) }
+                alreadyRecorded()
+              }
             }
             return@launch
           }
@@ -779,8 +863,11 @@ class QuickAddViewModel(
             // Written: from here a tap is the next entry's, even before this job ends.
             holdJob = null
             keepHeld(entry)
-            startOver(person.id)
-            recentEntry = entry
+            // A «+» during the write already began another entry: it is not wiped.
+            if (id == entryId) {
+              startOver(person.id)
+              recentEntry = entry
+            }
           }
         }
   }
@@ -804,6 +891,7 @@ class QuickAddViewModel(
     entryId = newId()
     saved[ENTRY] = entryId
     saved[PERSON] = null
+    saved[SENT] = null
     recentEntry = null
     mutable.update {
       QuickAddState(
@@ -949,7 +1037,6 @@ class QuickAddViewModel(
                 current.method,
                 note,
                 entityId = if (index == 0) entryId else derivedId("payment-$index"),
-                operationId = derivedId(if (index == 0) "op" else "payment-op-$index"),
                 dependsOn = if (part.debtPending) listOf(part.debtOperationId) else emptyList(),
             )
           }
@@ -965,7 +1052,6 @@ class QuickAddViewModel(
               if (payments.isEmpty()) note ?: creditNote else creditNote,
               debtOrigin = DebtOrigin.OVERPAYMENT,
               entityId = if (payments.isEmpty()) entryId else derivedId("credit"),
-              operationId = derivedId(if (payments.isEmpty()) "op" else "credit-op"),
           )
     }
     // A person created in this flow travels in the same batch, ahead of their first debt.
@@ -979,7 +1065,6 @@ class QuickAddViewModel(
           kind = person.kind,
           whatsappCode = it.prefix,
           entityId = person.id,
-          operationId = derivedId("contact-op"),
       )
     }
     // A Debt on a Contact the server has not confirmed must name the command that creates it.
@@ -1000,7 +1085,6 @@ class QuickAddViewModel(
             debtNote,
             if (person.kind == ContactKind.CUSTOMER) current.dueDate else null,
             entityId = entryId,
-            operationId = derivedId("op"),
             dependsOn = listOfNotNull(parent),
         )
     val credit =
@@ -1017,7 +1101,6 @@ class QuickAddViewModel(
           payableDebtId = part.debtId,
           amount = part.amount,
           entityId = derivedId("offset-$index"),
-          operationId = derivedId("offset-op-$index"),
           dependsOn =
               listOfNotNull(debt.operationId) +
                   if (part.debtPending) listOf(part.debtOperationId) else emptyList(),
@@ -1027,8 +1110,8 @@ class QuickAddViewModel(
   }
 
   /**
-   * Every id of a save's batch comes from [entryId], so saving it again repeats them and the outbox
-   * and the server refuse the repeat whole.
+   * The entity ids of a save's batch come from [entryId], so a repeat of one the server has is
+   * refused row by row. Operation ids stay random: a seen one with another body stops the batch.
    */
   private fun derivedId(name: String): String =
       UUID.nameUUIDFromBytes("$entryId:$name".toByteArray()).toString()
@@ -1132,6 +1215,7 @@ class QuickAddViewModel(
     private const val NO_NOTE = "quickadd:no-note"
     private const val PERSON = "quickadd:person"
     private const val DUE = "quickadd:due-date"
+    private const val SENT = "quickadd:sent"
   }
 }
 

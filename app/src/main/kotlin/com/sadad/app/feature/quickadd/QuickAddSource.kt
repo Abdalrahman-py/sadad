@@ -1,7 +1,9 @@
 package com.sadad.app.feature.quickadd
 
+import androidx.room.withTransaction
 import com.sadad.app.AppGraph
 import com.sadad.app.data.db.ContactSummaryEntity
+import com.sadad.app.data.session.StoreScope
 import com.sadad.app.permissions
 import com.sadad.ledger.ContactView
 import com.sadad.ledger.LedgerCommand
@@ -58,9 +60,9 @@ interface QuickAddSource {
   fun storeId(): String? = null
 
   /**
-   * Whether the open store already has the entry [entryId], queued, held, answered or confirmed: a
-   * draft restored after a process death may have been saved as the app died. Null when no store is
-   * open to ask: unknown, not «no».
+   * Whether the open store already has the entry [entryId], queued, held, accepted or confirmed,
+   * not rejected or cancelled: a draft restored after a process death may have been saved as the
+   * app died. Null when no store is open to ask: unknown, not «no».
    */
   suspend fun isRecorded(entryId: String): Boolean?
 
@@ -82,8 +84,11 @@ interface QuickAddStore {
   /** Whether the device has a network now; a save without one waits in the outbox. */
   fun isOnline(): Boolean
 
-  /** Stores [commands] held: written, but not sent or shown until [release]. */
-  suspend fun hold(commands: List<LedgerCommand>)
+  /**
+   * Stores [commands] held: written, but not sent or shown until [release]. False, with nothing
+   * written, when [entryId], the batch's main entity id, is already recorded.
+   */
+  suspend fun hold(commands: List<LedgerCommand>, entryId: String): Boolean
 
   /** Queues the held rows [operationIds] names and asks for a sync. */
   suspend fun release(operationIds: List<String>)
@@ -91,6 +96,10 @@ interface QuickAddStore {
   /** Deletes the held rows [operationIds] names: the undo. */
   suspend fun discard(operationIds: List<String>)
 }
+
+/** The outbox first: a confirmed row leaves it only once the ledger has the entry. */
+private suspend fun StoreScope.records(entryId: String): Boolean =
+    outbox.has(entryId) || entryId in store.present(listOf(entryId)).all
 
 @OptIn(ExperimentalCoroutinesApi::class)
 fun AppGraph.quickAddSource(): QuickAddSource {
@@ -138,10 +147,7 @@ fun AppGraph.quickAddSource(): QuickAddSource {
     override fun storeId(): String? = graph.current.value?.account?.storeUserId
 
     override suspend fun isRecorded(entryId: String): Boolean? =
-        graph.current.value?.let { scope ->
-          // The outbox first: a confirmed row leaves it only once the ledger has the entry.
-          scope.outbox.has(entryId) || entryId in scope.store.present(listOf(entryId)).all
-        }
+        graph.current.value?.records(entryId)
 
     override fun contactLimit(): Int? =
         graph.current.value?.account?.let { graph.leaseFor(it.storeUserId).contactLimit(it) }
@@ -157,7 +163,16 @@ fun AppGraph.quickAddSource(): QuickAddSource {
 
             override fun isOnline() = scope.isOnline()
 
-            override suspend fun hold(commands: List<LedgerCommand>) = scope.outbox.hold(commands)
+            // One transaction, so no other writer gets between the check and the write.
+            override suspend fun hold(commands: List<LedgerCommand>, entryId: String) =
+                scope.database.withTransaction {
+                  if (scope.records(entryId)) {
+                    false
+                  } else {
+                    scope.outbox.hold(commands)
+                    true
+                  }
+                }
 
             override suspend fun release(operationIds: List<String>) {
               scope.outbox.release(operationIds)
