@@ -589,35 +589,12 @@ open class ScreenshotTest {
     shot("87-debt-small-phone", dark)
   }
 
-  @Test
-  fun tempDialogAlone() {
-    compose.setContent {
-      androidx.compose.material3.AlertDialog(
-          onDismissRequest = {},
-          confirmButton = {},
-          text = { com.sadad.app.ui.components.SadadTextField("", {}, placeholder = "x") },
-      )
-    }
-    compose.waitForIdle()
-  }
-
-  @Test
-  fun tempDialogTextOnly() {
-    compose.setContent {
-      androidx.compose.material3.AlertDialog(
-          onDismissRequest = {},
-          confirmButton = {},
-          text = { androidx.compose.material3.Text("x") },
-      )
-    }
-    compose.waitForIdle()
-  }
-
   private fun longestNote(name: String, dark: Boolean) {
     val people = seeded()
     app(QuickAdd(people.first()), dark)
     type("4999")
-    // The frequent items add up to a long note; the note dialog never goes idle in this suite.
+    // The frequent items add up to a long note; a text field in a dialog never goes idle
+    // in this suite.
     val items = FrequentItems.get(ApplicationProvider.getApplicationContext())
     val seed = runBlocking { items.items.first() }
     val words = List(9) { "خبز وحليب وسكر رقم ${it + 1}" }
