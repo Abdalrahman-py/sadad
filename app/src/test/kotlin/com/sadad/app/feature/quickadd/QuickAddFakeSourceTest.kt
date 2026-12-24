@@ -25,6 +25,7 @@ import java.time.Instant
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -744,14 +745,14 @@ class QuickAddFakeSourceTest {
     }
   }
 
-  private suspend fun retry(): Retry {
+  private suspend fun retry(choose: QuickAddViewModel.() -> Unit = { pick(C2) }): Retry {
     val source = twoPeople()
     val gate = CompletableDeferred<Unit>()
     source.store.holdGate = gate
     val saved = SavedStateHandle()
     val first = opened(saved, source = source)
     first.state.first { it.loaded }
-    first.pick(C2)
+    first.choose()
     first.press("4")
     first.chooseNoNote()
     first.save(context)
@@ -847,11 +848,74 @@ class QuickAddFakeSourceTest {
       first.state.first { it.step == QuickAddStep.PICKER }
 
       source.person = view(4_000)
-      again.save(context)
+      // The balance drops under the repeat's 60: the button is off, so the new row itself asks.
+      source.summaries.value =
+          listOf(
+              summary(C1, "مخبز الأمل", net = -4_000, openReceivable = 0, atHours = 2)
+                  .copy(kind = ContactKind.SUPPLIER, openPayable = 4_000)
+          )
 
       val blank = again.state.first { it.step == QuickAddStep.PICKER }
       assertEquals(R.string.quickadd_recorded, blank.notice)
       assertEquals(1, source.store.holds.size)
+    }
+  }
+
+  @Test
+  fun aNewPersonsChangedNameMakesARepeatAnEditedOne() = runBlocking {
+    withTimeout(5_000) {
+      with(
+          retry {
+            onQueryChange("منى")
+            addNewPerson()
+            confirmNewPerson(context)
+          }
+      ) {
+        again.backToPicker()
+        again.onNewPersonName("منى علي")
+        again.confirmNewPerson(context)
+        again.press("4")
+        landFirst()
+        again.save(context)
+
+        val kept = again.state.first { it.notice == R.string.quickadd_recorded_edited }
+        assertEquals("4", kept.amount)
+        assertEquals(1, source.store.holds.size)
+      }
+    }
+  }
+
+  @Test
+  fun aWriteCancelledByAClosingStoreLeavesTheEntryTyped() = runBlocking {
+    withTimeout(5_000) {
+      val source = twoPeople().apply { store.holdError = CancellationException("closed") }
+      val model = opened(SavedStateHandle(), source = source)
+      model.state.first { it.loaded }
+      model.pick(C2)
+      model.press("4")
+      model.chooseNoNote()
+      model.save(context)
+
+      assertTrue(model.state.first { !it.saving }.typed)
+    }
+  }
+
+  @Test
+  fun anOldFailureDoesNotHideALaterNotice() = runBlocking {
+    withTimeout(5_000) {
+      val source = twoPeople().apply { store.holdError = IllegalStateException("disk full") }
+      val model = opened(SavedStateHandle(), source = source)
+      model.state.first { it.loaded }
+      model.pick(C2)
+      model.press("4")
+      model.chooseNoNote()
+      model.save(context)
+      model.state.first { it.error != null }
+
+      source.check = { null }
+      model.save(context)
+      val state = model.state.first { it.notice == R.string.quickadd_unchecked }
+      assertEquals(null, state.error)
     }
   }
 

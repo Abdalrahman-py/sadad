@@ -343,32 +343,46 @@ class QuickAddViewModel(
     }
   }
 
-  /** Asks whether a restored draft was already saved; an unknown answer leaves it unchecked. */
+  /**
+   * Asks whether the draft was already saved: a restored one, or one sent before whose write may
+   * have landed since. An unknown answer changes nothing, so a restored one stays unchecked.
+   */
   private suspend fun check() {
-    if (!mutable.value.unchecked) return
+    if (!mayBeRecorded()) return
     val asked = entryId
     val recorded = isRecorded(asked)
     // A restart or another check during the read already answered.
-    if (asked != entryId || !mutable.value.unchecked) return
+    if (asked != entryId || !mayBeRecorded()) return
     if (recorded == true) alreadyRecorded()
-    if (recorded == false) mutable.update { it.copy(unchecked = false, notice = null) }
+    if (recorded == false && mutable.value.unchecked) {
+      mutable.update { it.copy(unchecked = false, notice = null) }
+    }
   }
+
+  private fun mayBeRecorded(): Boolean =
+      mutable.value.unchecked || (!mutable.value.saving && saved.get<Any>(SENT) != null)
 
   /** The screen resumed: an unanswered check is asked again. */
   fun recheck() {
     if (mutable.value.loaded) viewModelScope.launch { check() }
   }
 
-  /** What a save of [state] sends; the person comes first. */
-  private fun fingerprint(state: QuickAddState): ArrayList<String> =
-      arrayListOf(
-          saved.get<String>(PERSON).orEmpty(),
-          state.payment.toString(),
-          state.entry,
-          state.note.trim(),
-          state.dueDate.orEmpty(),
-          state.method.name,
-      )
+  /** What a save of [state] sends; the person comes first, a new person's fields last. */
+  private fun fingerprint(state: QuickAddState): ArrayList<String> {
+    val sent =
+        arrayListOf(
+            saved.get<String>(PERSON).orEmpty(),
+            state.payment.toString(),
+            state.entry,
+            state.note.trim(),
+            state.dueDate.orEmpty(),
+            state.method.name,
+        )
+    state.newPerson?.let {
+      sent.addAll(listOf(it.name.trim(), it.prefix, it.phone.trim(), it.kind.name))
+    }
+    return sent
+  }
 
   /**
    * The entry's id is recorded. A draft unchanged since it was sent, or blank, gives way to the
@@ -377,7 +391,9 @@ class QuickAddViewModel(
   private fun alreadyRecorded() {
     val current = mutable.value
     val sent = saved.get<ArrayList<String>>(SENT)
-    if (sent == fingerprint(current) || !current.typed) {
+    // Once the new person is stored their fields leave the draft, so only the rest is compared.
+    val now = fingerprint(current)
+    if (sent?.take(now.size) == now || !current.typed) {
       startOver()
       mutable.update { it.copy(notice = R.string.quickadd_recorded) }
       return
@@ -390,6 +406,7 @@ class QuickAddViewModel(
     mutable.update {
       it.copy(
           unchecked = false,
+          error = null,
           notice = R.string.quickadd_recorded_edited,
           newPerson = if (created == null) it.newPerson else null,
           selected = created?.toQuickAddPerson(newPersonId) ?: it.selected,
@@ -742,7 +759,7 @@ class QuickAddViewModel(
     val amount = current.total
     if (current.unchecked) {
       // Say why nothing is saved, and ask again.
-      mutable.update { it.copy(notice = R.string.quickadd_unchecked) }
+      mutable.update { it.copy(error = null, notice = R.string.quickadd_unchecked) }
       recheck()
       return
     }
@@ -778,7 +795,7 @@ class QuickAddViewModel(
           when (recorded) {
             true -> return@launch alreadyRecorded()
             null -> {
-              mutable.update { it.copy(notice = R.string.quickadd_unchecked) }
+              mutable.update { it.copy(error = null, notice = R.string.quickadd_unchecked) }
               return@launch
             }
             false -> {}
@@ -832,10 +849,16 @@ class QuickAddViewModel(
               try {
                 traced("save_debt") { store.hold(commands, id) }
               } catch (error: CancellationException) {
+                // The store closed mid-write: the entry is a draft again.
+                mutable.update { it.copy(saving = false) }
                 throw error
               } catch (error: Exception) {
-                saved[SENT] = before
-                mutable.update { it.copy(saving = false, error = failed) }
+                withContext(Dispatchers.Main.immediate) {
+                  if (id == entryId) {
+                    saved[SENT] = before
+                    mutable.update { it.copy(saving = false, error = failed) }
+                  }
+                }
                 return@launch
               }
           if (!written) {
