@@ -1,6 +1,7 @@
 package com.sadad.app.feature.contacts
 
 import android.content.Context
+import android.content.SharedPreferences
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.sadad.app.R
@@ -39,6 +40,7 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** [StatementExport.sharePdf]'s shape: the statement share seam of the contact page. */
 typealias StatementShareCall =
@@ -185,7 +187,13 @@ class ContactDetailViewModel(
    * chose. shortcut: per phone, so another phone asks once more; a ledger field would need the
    * server.
    */
-  private val pickedCodes = appContext.getSharedPreferences("whatsapp_codes", Context.MODE_PRIVATE)
+  private suspend fun <T> pickedCodes(use: (SharedPreferences) -> T): T =
+      withContext(Dispatchers.IO) {
+        use(appContext.getSharedPreferences("whatsapp_codes", Context.MODE_PRIVATE))
+      }
+
+  /** Read before the page counts as loaded, so [remind] never waits for the disk. */
+  private var codePicked = false
 
   private var undoJob: Job? = null
   private var undoMovementJob: Job? = null
@@ -194,6 +202,7 @@ class ContactDetailViewModel(
 
   init {
     viewModelScope.launch {
+      codePicked = pickedCodes { it.getBoolean(contactId, false) }
       combine(
               source.records(contactId),
               source.summary(contactId),
@@ -438,9 +447,7 @@ class ContactDetailViewModel(
     val number = whatsAppNumber()
     if (number == null) {
       reportError(appContext.getString(R.string.contacts_whatsapp_invalid))
-    } else if (
-        mutable.value.whatsappCode == DEFAULT_CODE && !pickedCodes.getBoolean(contactId, false)
-    ) {
+    } else if (mutable.value.whatsappCode == DEFAULT_CODE && !codePicked) {
       dialogs.update { it.copy(codeQuestion = CodeQuestion.REMINDER) }
       return null
     }
@@ -483,7 +490,8 @@ class ContactDetailViewModel(
         return null
       }
     }
-    pickedCodes.edit().putBoolean(contactId, true).apply()
+    codePicked = true
+    pickedCodes { it.edit().putBoolean(contactId, true).apply() }
     return if (question == CodeQuestion.REMINDER) WhatsAppPhone.waNumber(contact.phone, code)
     else null
   }
