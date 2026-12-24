@@ -88,7 +88,7 @@ class TrashScreenTest {
           }
 
           val restore = compose.onNodeWithText("استعادة").fetchSemanticsNode().touchBoundsInRoot
-          val delete = compose.onNodeWithText("حذف").fetchSemanticsNode().touchBoundsInRoot
+          val delete = compose.onNodeWithText("حذف نهائي").fetchSemanticsNode().touchBoundsInRoot
           val across = max(restore.left - delete.right, delete.left - restore.right)
           val down = max(restore.top - delete.bottom, delete.top - restore.bottom)
           val gap = with(compose.density) { 8.dp.toPx() }
