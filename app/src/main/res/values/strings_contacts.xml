@@ -45,7 +45,8 @@
     <string name="contacts_pay_supplier">دفع للمورد</string>
     <string name="contacts_more">خيارات أخرى</string>
     <string name="contacts_back">رجوع إلى الأشخاص</string>
-    <string name="contacts_type_supplier">مورّد</string>
+    <string name="contacts_type_supplier">مورد</string>
+    <string name="contacts_reminder_text">مرحبًا %1$s، معك %2$s. تذكير ودّي: عليك دين %3$s.</string>
     <string name="contacts_supplier_explain">ما عليك لهذا المورد. يقل حين تدفع له.</string>
 
     <!-- Credit: a payment above the debt, and a debt the credit paid for. -->

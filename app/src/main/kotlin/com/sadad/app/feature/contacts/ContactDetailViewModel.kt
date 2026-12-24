@@ -446,6 +446,20 @@ class ContactDetailViewModel(
     return number
   }
 
+  /** What the reminder says: the Debt they owe. Null, so an empty chat, when they owe nothing. */
+  fun reminderText(): String? {
+    val current = mutable.value
+    val net = current.balance - current.payable
+    if (current.isSupplier || net <= Cents.ZERO) return null
+    return appContext.getString(
+        R.string.contacts_reminder_text,
+        current.name,
+        source.account()?.storeName?.ifBlank { null }
+            ?: appContext.getString(R.string.contacts_default_store),
+        formatShekels(net),
+    )
+  }
+
   fun askCode() = dialogs.update { it.copy(codeQuestion = CodeQuestion.MENU) }
 
   fun dismissCode() = dialogs.update { it.copy(codeQuestion = null) }

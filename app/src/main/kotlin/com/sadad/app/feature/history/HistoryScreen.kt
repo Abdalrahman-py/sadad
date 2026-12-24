@@ -66,8 +66,11 @@ import com.sadad.app.ui.components.Chip
 import com.sadad.app.ui.components.ChipRow
 import com.sadad.app.ui.components.MoneyText
 import com.sadad.app.ui.components.MovementRow
+import com.sadad.app.ui.components.SadadFieldHint
 import com.sadad.app.ui.components.SegmentedGap
 import com.sadad.app.ui.components.formatDate
+import com.sadad.app.ui.components.formatShekels
+import com.sadad.app.ui.components.formatSignedAmount
 import com.sadad.app.ui.components.formatTime
 import com.sadad.app.ui.components.sadadPageBackground
 import com.sadad.ledger.Cents
@@ -231,6 +234,7 @@ private fun HistoryFilters(
   var sheet by rememberSaveable { mutableStateOf(false) }
   var picking by rememberSaveable { mutableStateOf(false) }
   val hint = stringResource(R.string.people_search)
+  val label = stringResource(R.string.people_search_label)
   val container = MaterialTheme.colorScheme.surfaceContainerHigh
   // The field owns its text: a value that comes back through the view model arrives late, and the
   // cursor jumps while the owner types. Only a reset to empty flows back in.
@@ -253,12 +257,12 @@ private fun HistoryFilters(
                 Icon(painterResource(R.drawable.ic_search), contentDescription = null)
               },
               trailingIcon = {
-                val label = stringResource(R.string.history_filter_open)
+                val filter = stringResource(R.string.history_filter_open)
                 IconButton(
                     onClick = { sheet = true },
                     modifier =
                         Modifier.testTag(HistoryTags.FILTER).semantics {
-                          contentDescription = label
+                          contentDescription = filter
                         },
                 ) {
                   Icon(painterResource(R.drawable.ic_filter_alt), contentDescription = null)
@@ -271,7 +275,8 @@ private fun HistoryFilters(
                   ),
               modifier =
                   Modifier.fillMaxWidth().testTag(HistoryTags.SEARCH).semantics {
-                    contentDescription = hint
+                    contentDescription = label
+                    this[SadadFieldHint] = hint
                   },
           )
         },
@@ -365,7 +370,7 @@ private fun SheetHeading(title: Int) {
   )
 }
 
-/** The month's receivable Debts, collected Payments and net: plain amounts, no sign. */
+/** The month's receivable Debts, collected Payments and net: only a net below zero has a sign. */
 @Composable
 private fun MonthTotalsCard(totals: MonthTotals) {
   Row(
@@ -391,7 +396,10 @@ private fun TotalTile(label: Int, cents: Cents, modifier: Modifier) {
           style = MaterialTheme.typography.labelLarge,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
       )
-      MoneyText(cents, style = MaterialTheme.typography.titleMedium)
+      MoneyText(
+          if (cents < Cents.ZERO) formatSignedAmount(cents) else formatShekels(cents),
+          style = MaterialTheme.typography.titleMedium,
+      )
     }
   }
 }
