@@ -4,13 +4,13 @@
     <string name="home_month_debts">ديون</string>
     <string name="home_month_collection">تحصيل</string>
 
-    <!-- The green card: everything still unpaid, both ways. -->
+    <!-- Everything still unpaid: the first in the green card, the second in a row under it. -->
     <string name="home_owed_to_store">لك عند الناس</string>
     <string name="home_store_owes">عليك للناس</string>
 
-    <!-- The titles of today's two tiles. -->
-    <string name="home_today_debts">ديون أعطيتها اليوم</string>
-    <string name="home_today_collected">دفعات استلمتها اليوم</string>
+    <!-- The titles of today's two rows. -->
+    <string name="home_today_debts">ديون</string>
+    <string name="home_today_collected">دفعات</string>
 
     <!-- Today's Movements: five, then the whole day in place. -->
     <string name="home_today_title">آخر حركات اليوم</string>

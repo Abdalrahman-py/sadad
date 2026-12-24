@@ -87,11 +87,24 @@ class HomeScreenTest {
   }
 
   @Test
-  fun theTwoTilesAreATitleAndTodaysAmount() {
+  fun onlyWhatPeopleOweIsInTheGreenCard() {
     show(state)
 
-    compose.onNodeWithTag(HomeTags.DEBTS).assertTextEquals("ديون أعطيتها اليوم", "₪ 2,406.25")
-    compose.onNodeWithTag(HomeTags.COLLECTED).assertTextEquals("دفعات استلمتها اليوم", "₪ 780")
+    compose
+        .onNode(hasTestTag(HomeTags.OWED) and hasAnyAncestor(hasTestTag(HomeTags.HERO)), true)
+        .assertExists()
+    compose
+        .onNode(hasTestTag(HomeTags.OWES) and hasAnyAncestor(hasTestTag(HomeTags.HERO)), true)
+        .assertDoesNotExist()
+    compose.onNodeWithTag(HomeTags.OWES).assertIsDisplayed()
+  }
+
+  @Test
+  fun theTwoDayRowsAreAWordAndTodaysAmount() {
+    show(state)
+
+    compose.onNodeWithTag(HomeTags.DEBTS).assertTextEquals("ديون", "₪ 2,406.25")
+    compose.onNodeWithTag(HomeTags.COLLECTED).assertTextEquals("دفعات", "₪ 780")
   }
 
   @Test
@@ -183,7 +196,7 @@ class HomeScreenTest {
   fun aQuietDaySaysSoAndOffersYesterday() {
     show(state.copy(debts = Cents.ZERO, collected = Cents.ZERO, movements = emptyList()))
 
-    compose.onNodeWithTag(HomeTags.DEBTS).assertTextEquals("ديون أعطيتها اليوم", "₪ 0")
+    compose.onNodeWithTag(HomeTags.DEBTS).assertTextEquals("ديون", "₪ 0")
     compose.onNodeWithText("لا حركات اليوم").performScrollTo().assertIsDisplayed()
     assertTrue("no title over nothing", absentText("آخر حركات اليوم"))
     compose

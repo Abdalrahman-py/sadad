@@ -16,6 +16,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.TextUnit
 
 /**
@@ -175,6 +176,9 @@ val SadadTypography =
           labelSmallEmphasized = labelSmallEmphasized.tnum(),
       )
     }
+
+/** For Home's labels: the Arabic face has no Medium, so the emphasized styles draw it Regular. */
+internal fun TextStyle.bold() = copy(fontWeight = FontWeight.Bold)
 
 /** How faded a finished row is drawn: a Contact's settled Debts and Payments (ticket 428). */
 internal const val SETTLED_ALPHA = 0.6f
