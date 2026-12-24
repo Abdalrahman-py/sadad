@@ -4,61 +4,11 @@ import { vi } from "vitest";
 import { App } from "../../src/App";
 import type { Api } from "../../src/api";
 import { Controller } from "../../src/controller";
-import type { Actions, LedgerState, Model } from "../../src/model";
+import type { LedgerState, Model } from "../../src/model";
 import { initialModel } from "../../src/model";
 import { ControllerProvider } from "../../src/react/controller-context";
 import { callerFromJwt, type SessionPort } from "../../src/session";
 import { auditEvent, detail, jwtFor, overview, pending, STORE_ID, storeRow } from "../data";
-
-const noop = () => undefined;
-
-/** Every action is a no-op; a name the views do not have, or a missing one, fails `tsc`. */
-export const noActions: Actions = {
-  signIn: noop,
-  signOut: noop,
-  refresh: noop,
-  dismissNotice: noop,
-  setStoreFilter: noop,
-  searchStores: noop,
-  quickApprove: noop,
-  quickReject: noop,
-  raiseLimitAndApprove: noop,
-  quickExtend: noop,
-  approveDevice: noop,
-  revokeDevice: noop,
-  reactivateDevice: noop,
-  saveSettings: noop,
-  setStatus: noop,
-  storeAction: noop,
-  resetPassword: noop,
-  saveSubscription: noop,
-  dismissSecret: noop,
-  setName: noop,
-  setUsername: noop,
-  setPlan: noop,
-  setPaused: noop,
-  setAllowedDevices: noop,
-  setDebtorLimit: noop,
-  createStore: noop,
-  restartCreate: noop,
-  setRecovery: noop,
-  loadManifestFile: noop,
-  approveRecovery: noop,
-  openLedger: noop,
-  setLedgerKind: noop,
-  searchLedger: noop,
-  pageLedger: noop,
-  downloadLedger: noop,
-  searchAudit: noop,
-  setAuditSource: noop,
-  pageAudit: noop,
-  setStoreAuditSource: noop,
-  pageStoreAudit: noop,
-  dialogReason: noop,
-  dialogTyped: noop,
-  submitDialog: noop,
-  closeDialog: noop,
-};
 
 export const ledgerState = (reason = "مراجعة"): LedgerState => ({
   kind: "contacts",
