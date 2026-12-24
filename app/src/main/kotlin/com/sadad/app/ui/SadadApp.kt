@@ -18,7 +18,7 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.navigationBars
@@ -33,6 +33,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
@@ -40,6 +41,7 @@ import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationRail
@@ -71,6 +73,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
@@ -632,7 +635,7 @@ private fun NavHostController.navigateTab(destination: Any) {
 /** The bar's two top corners are rounded; the bottom stays flat on the screen edge. */
 private val BottomBarShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
 
-/** The four tabs' row height, as the stock bar had. */
+/** The four tabs' least row height, as the stock bar had. */
 private val BottomBarHeight = 80.dp
 
 /** The raised centre button: a 64 dp green circle whose top sits 16 dp above the bar. */
@@ -658,7 +661,8 @@ internal fun SadadBottomBar(navController: NavHostController, syncDot: SyncDot) 
           modifier =
               Modifier.fillMaxWidth()
                   .windowInsetsPadding(WindowInsets.navigationBars)
-                  .height(BottomBarHeight)
+                  // A minimum: at a large font a label is taller, and a fixed bar clips its icon.
+                  .heightIn(min = BottomBarHeight)
                   .selectableGroup(),
           verticalAlignment = Alignment.CenterVertically,
       ) {
@@ -771,8 +775,24 @@ private fun RowScope.TabItem(
       selected = selected,
       onClick = onClick,
       icon = { TabIcon(item, selected, dot) },
-      label = { Text(stringResource(item.label)) },
+      label = { TabLabel(item.label) },
       modifier = Modifier.semantics { contentDescription = description }.testTag(item.tag),
+  )
+}
+
+/** One line always: a word too wide for its tab (a large font) shrinks instead of breaking. */
+@Composable
+private fun TabLabel(label: Int) {
+  Text(
+      stringResource(label),
+      modifier = Modifier.padding(horizontal = 2.dp),
+      maxLines = 1,
+      softWrap = false,
+      autoSize =
+          TextAutoSize.StepBased(
+              minFontSize = 8.sp,
+              maxFontSize = LocalTextStyle.current.fontSize,
+          ),
   )
 }
 

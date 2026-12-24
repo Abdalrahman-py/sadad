@@ -66,6 +66,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -80,6 +81,8 @@ class ShotApplication : SadadApplication() {
     @Volatile var supplied: AppGraph? = null
   }
 }
+
+private const val OWNER_PHONE = "w393dp-h873dp-440dpi"
 
 /**
  * Not a check: PNGs of every screen for a person to look at, light and dark, written to the folder
@@ -255,6 +258,34 @@ open class ScreenshotTest {
     seeded()
     app(Home, dark)
     shot("70-home-today-short-phone", dark)
+  }
+
+  // Home beside the approved design: the owner's phone size, then seven digits at the largest font.
+
+  @Test
+  @Config(qualifiers = OWNER_PHONE)
+  fun homeOnTheOwnersPhone() = both { dark ->
+    seeded()
+    app(Home, dark)
+    shot("66-home-owner-phone", dark)
+  }
+
+  @Test
+  @Config(qualifiers = OWNER_PHONE)
+  fun homeLongTotalsAtTheLargestFont() = both { dark ->
+    longTotals()
+    RuntimeEnvironment.setFontScale(2f)
+    app(Home, dark)
+    shot("65-home-long-totals-largest-font", dark)
+  }
+
+  @Test
+  @Config(qualifiers = "w320dp-h640dp-xhdpi")
+  fun bottomBarAtTheLargestFont() = both { dark ->
+    seeded()
+    RuntimeEnvironment.setFontScale(2f)
+    app(Home, dark)
+    shot("64-bottom-bar-320dp-largest-font", dark)
   }
 
   @Test
@@ -697,6 +728,18 @@ open class ScreenshotTest {
     scope.seedDebt(ids[1], ContactKind.CUSTOMER.debtDirection, Cents(25_000))
     graph.settleAll()
     ids
+  }
+
+  /** Both totals in seven digits, one with decimals. */
+  private fun longTotals() {
+    val people = seeded()
+    awaiting {
+      val graph = checkNotNull(fixture)
+      val scope = checkNotNull(graph.graph.current.value)
+      scope.seedDebt(people[1], ContactKind.CUSTOMER.debtDirection, Cents(591_163_575))
+      scope.seedDebt(people[4], ContactKind.SUPPLIER.debtDirection, Cents(787_776_400))
+      graph.settleAll()
+    }
   }
 
   // --- driving the app ---
