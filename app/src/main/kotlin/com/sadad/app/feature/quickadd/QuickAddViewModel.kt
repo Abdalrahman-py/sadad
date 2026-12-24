@@ -674,6 +674,8 @@ class QuickAddViewModel(
           val entry = pending.add(store, person.id, commands.map { it.operationId }, sentence)
           // Inside the hold job, so a tap before the reset lands cannot save the entry twice.
           withContext(Dispatchers.Main.immediate) {
+            // Written: from here a tap is the next entry's, even before this job ends.
+            holdJob = null
             if (current.newPerson != null) heldPerson = person
             startOver(person.id)
             recentEntry = entry
