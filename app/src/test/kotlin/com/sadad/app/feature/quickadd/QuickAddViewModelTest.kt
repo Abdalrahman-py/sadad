@@ -471,6 +471,69 @@ class QuickAddViewModelTest {
     }
   }
 
+  /** 100 owed, 60 held: what the screen says before the second save is already about 40. */
+  @Test
+  fun choosingAPersonAgainShowsWhatTheirHeldPaymentLeaves() = runTest {
+    TestGraph.signedIn().use { fixture ->
+      val contact = fixture.settledContact("خالد")
+      fixture.openDebt(contact, 10_000)
+      val model = fixture.model(undoWindowMs = 60_000)
+      model.state.first { it.loaded && it.people.isNotEmpty() }
+      model.payAndHold(contact, "60")
+
+      model.pick(contact)
+      model.toPayment()
+      model.assertFortyIsLeft()
+    }
+  }
+
+  @Test
+  fun startingFromTheContactPageShowsWhatTheirHeldPaymentLeaves() = runTest {
+    TestGraph.signedIn().use { fixture ->
+      val contact = fixture.settledContact("خالد")
+      fixture.openDebt(contact, 10_000)
+      val first = fixture.model(undoWindowMs = 60_000)
+      first.state.first { it.loaded && it.people.isNotEmpty() }
+      first.payAndHold(contact, "60")
+
+      val second =
+          QuickAddViewModel(
+                  fixture.graph.quickAddSource(),
+                  contact,
+                  true,
+                  SavedStateHandle(),
+                  pending,
+              )
+              .also { fixture.closeWithStore(it.viewModelScope) }
+      second.assertFortyIsLeft()
+    }
+  }
+
+  private suspend fun QuickAddViewModel.assertFortyIsLeft() {
+    val state = state.first { it.overBalance == Cents(4_000) }
+    assertEquals(Cents(4_000), state.selected?.net)
+    for (key in "50") press(key.toString())
+    assertEquals(
+        "يسدد الدين ₪ 40، ويصبح رصيد \u2066₪ +10\u2069",
+        preview(context),
+    )
+  }
+
+  /**
+   * After a ledger reset only the queue names a new person; their Debt must still wait for them.
+   */
+  @Test
+  fun aPersonOnlyTheQueueNamesIsReadBeforeTheFirstPage() = runTest {
+    TestGraph.signedIn().use { fixture ->
+      val store = checkNotNull(fixture.graph.current.value)
+      val added = store.repository.addContact("منى", null, null, null, null).getOrThrow()
+      store.store.reset()
+
+      val view = fixture.graph.quickAddSource().personView(added).first()
+      assertEquals(listOf(added), view?.contacts?.filter { it.pending }?.map { it.id })
+    }
+  }
+
   /** «استلام دفعة» on the Contact page opens a new Quick Add over the same undo window. */
   @Test
   fun aSecondPaymentFromTheContactPageAlsoCountsTheHeldFirst() = runTest {

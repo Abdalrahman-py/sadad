@@ -302,6 +302,39 @@ class NavigationTest {
     tapStatement()
   }
 
+  /** The typed amount lives in Quick Add's own entry, so the same entry must come back with «+». */
+  @Test
+  fun anEntryTypedOverYesterdaysStatementIsStillThereAfterATabSwitch() {
+    showShell()
+    fun typeOverYesterday(amount: String) {
+      compose.onNodeWithTag(ScreenTag.NAV_HOME).performClick()
+      compose.runOnIdle { nav.openYesterday() }
+      compose.runOnIdle { nav.navigate(QuickAdd("c1")) }
+      compose.runOnIdle { nav.currentBackStackEntry?.savedStateHandle?.set("typed", amount) }
+    }
+    fun assertRecordBringsBack(amount: String) {
+      compose.onNodeWithTag(ScreenTag.NAV_RECORD).performClick()
+      compose.onNodeWithText("stub-quick-add").assertIsDisplayed()
+      compose.runOnIdle {
+        assertEquals(amount, nav.currentBackStackEntry?.savedStateHandle?.get<String>("typed"))
+      }
+    }
+
+    typeOverYesterday("30")
+    compose.onNodeWithTag(ScreenTag.NAV_PEOPLE).performClick()
+    compose.onNodeWithTag(ScreenTag.NAV_ACTIVITY).performClick()
+    compose.onNodeWithText("stub-activity").assertIsDisplayed()
+    compose.onNodeWithTag(HistoryTags.PERIOD).assertTextContains("اليوم")
+    assertRecordBringsBack("30")
+
+    // Two left behind one after the other: the last one typed comes back.
+    typeOverYesterday("40")
+    compose.onNodeWithTag(ScreenTag.NAV_STORE).performClick()
+    typeOverYesterday("50")
+    compose.onNodeWithTag(ScreenTag.NAV_PEOPLE).performClick()
+    assertRecordBringsBack("50")
+  }
+
   @Test
   fun aQuickAddFromAContactLeavesBackToThatContactNotASecondCopy() {
     showShell()

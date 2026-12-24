@@ -47,6 +47,34 @@ class NotificationsScreenTest {
     compose.onNodeWithText("لا توجد إشعارات استحقاق حالياً").assertIsDisplayed()
   }
 
+  /** Not isolated, the Arabic line draws the number before ₪. */
+  @Test
+  fun aReminderKeepsItsAmountLeftToRight() {
+    val reminders = DueReminders(File(temporary.root, "reminders.preferences_pb"), scope)
+    runBlocking {
+      reminders.record(
+          Reminder(
+              "store",
+              "debt",
+              "contact",
+              "سامي",
+              "المتجر",
+              Cents(123_450),
+              "2026-10-17",
+              "today",
+              1,
+          )
+      )
+    }
+    compose.setContent {
+      SadadTheme { WithAppSnackbar { NotificationsScreen(reminders, "store") } }
+    }
+    compose.waitUntil(10_000) {
+      compose.onAllNodesWithText("سامي").fetchSemanticsNodes().isNotEmpty()
+    }
+    compose.onNodeWithText("\u2066₪ 1,234.5\u2069", substring = true).assertIsDisplayed()
+  }
+
   @Test
   fun markDoneOffersUndoBeforeMovingTheReminderToTrash() {
     val reminders = DueReminders(File(temporary.root, "reminders.preferences_pb"), scope)

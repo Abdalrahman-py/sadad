@@ -10,6 +10,7 @@ import com.sadad.app.data.ledger.PersonLedger
 import com.sadad.app.data.ledger.Refusal
 import com.sadad.app.data.ledger.WhatsAppPhone
 import com.sadad.app.feature.contactpicker.PickedContact
+import com.sadad.app.feature.quickadd.PendingEntries
 import com.sadad.ledger.Cents
 import com.sadad.ledger.ContactKind
 import com.sadad.ledger.ContactView
@@ -66,6 +67,7 @@ class ContactFormViewModel(
     private val saved: SavedStateHandle,
     private val contactId: String? = null,
     initialName: String = "",
+    private val pending: PendingEntries = PendingEntries(),
 ) : ViewModel() {
   private val appContext = context.applicationContext
   // The duplicate check reads Room, so one save runs at a time across the validation and the write.

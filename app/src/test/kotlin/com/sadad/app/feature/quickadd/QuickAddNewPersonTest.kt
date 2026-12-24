@@ -294,6 +294,90 @@ class QuickAddNewPersonTest {
     }
   }
 
+  /** منى, new, saved with a first Debt that is still inside [pending]'s undo window. */
+  private suspend fun QuickAddViewModel.saveNewMona(pending: PendingEntries): String {
+    state.first { it.loaded }
+    onQueryChange("منى")
+    addNewPerson()
+    onNewPersonPhone("0599123456")
+    confirmNewPerson(context)
+    press("5")
+    chooseNoNote()
+    save(context)
+    checkNotNull(pending.current.first { it != null })
+    return checkNotNull(state.first { it.recentId != null }.recentId)
+  }
+
+  @Test
+  fun aHeldNewPersonIsFoundByTheirName() = runBlocking {
+    withTimeout(5_000) {
+      val pending = PendingEntries(60_000)
+      val source = FakeSource(jobs, ledger(contact(KHALED, "خالد")))
+      val model = model(source, pending)
+      val id = model.saveNewMona(pending)
+
+      model.onQueryChange("مني")
+      assertEquals(
+          listOf(id),
+          model.state.first { state -> state.people.none { it.id == KHALED } }.people.map { it.id },
+      )
+    }
+  }
+
+  @Test
+  fun aHeldNewPersonsPhoneContactOpensThemAndNotASecondNewPerson() = runBlocking {
+    withTimeout(5_000) {
+      val pending = PendingEntries(60_000)
+      val source = FakeSource(jobs, ledger(contact(KHALED, "خالد")))
+      val id = model(source, pending).saveNewMona(pending)
+
+      // «+» after another tab: a new Quick Add over the same undo window.
+      val model = model(source, pending)
+      model.pickOnceLoaded(DeviceContact("منى", listOf("0599123456")))
+      assertEquals(QuickAddStep.AMOUNT, model.state.value.step)
+      assertEquals(id, model.state.value.selected?.id)
+      assertNull(model.state.value.newPerson)
+    }
+  }
+
+  @Test
+  fun aHeldNewPersonsPhoneTypedAgainIsADuplicate() = runBlocking {
+    withTimeout(5_000) {
+      val pending = PendingEntries(60_000)
+      val source = FakeSource(jobs, ledger(contact(KHALED, "خالد")))
+      val model = model(source, pending)
+      val id = model.saveNewMona(pending)
+
+      model.onQueryChange("منى أحمد")
+      model.addNewPerson()
+      model.onNewPersonPhone("0599123456")
+      model.confirmNewPerson(context)
+      assertEquals(QuickAddStep.NEW_PERSON, model.state.value.step)
+      assertEquals(id, model.state.value.newPerson?.duplicate?.contactId)
+    }
+  }
+
+  /** Undone, they were never created: a Debt on them would name nobody. */
+  @Test
+  fun anUndoneNewPersonIsNotFoundAgain() = runBlocking {
+    withTimeout(5_000) {
+      val pending = PendingEntries(60_000)
+      val source = FakeSource(jobs, ledger(contact(KHALED, "خالد")))
+      val model = model(source, pending)
+      val id = model.saveNewMona(pending)
+      model.requestRestart()
+
+      assertTrue(pending.undo(checkNotNull(pending.current.value)))
+      model.onQueryChange("منى")
+      model.state.first { it.people.isEmpty() }
+      model.clearQuery()
+      val everyone = model.state.first { it.people.isNotEmpty() }.people
+      assertFalse(everyone.any { it.id == id })
+      model.pickPhoneContact(DeviceContact("منى", listOf("0599123456")))
+      assertEquals(QuickAddStep.NEW_PERSON, model.state.value.step)
+    }
+  }
+
   private fun contact(id: String, name: String, phone: String = "0599000000") =
       ContactView(
           id = id,
