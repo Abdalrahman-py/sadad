@@ -41,8 +41,9 @@ class RefusedEntryTest : LedgerTestCase() {
   @Test
   fun aRefusedPaymentFindsItsPersonThroughADebtOnlyInTheOutbox() = runTest {
     confirm(contactCommand())
-    val debt = debtCommand()
-    val payment = paymentCommand().copy(dependsOn = listOf(debt.operationId))
+    val debt = debtCommand(minute = 1)
+    // Saved in the same instant: the later save still comes first.
+    val payment = paymentCommand(minute = 1).copy(dependsOn = listOf(debt.operationId))
     refuse("dependency_rejected", debt, payment)
 
     val entries = refused()

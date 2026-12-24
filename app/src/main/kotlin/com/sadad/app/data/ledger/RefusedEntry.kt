@@ -96,5 +96,6 @@ internal suspend fun refusedEntries(
           else -> null
         }
       }
-      .sortedByDescending { it.createdAt }
+      // The outbox's own order: a save's Debt and Payment can share one instant.
+      .asReversed()
 }

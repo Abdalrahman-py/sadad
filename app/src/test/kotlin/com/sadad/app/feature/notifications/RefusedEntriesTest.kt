@@ -173,7 +173,9 @@ class RefusedEntriesTest {
     buttons.assertAll(isNotEnabled())
     compose.mainClock.advanceTimeBy(6_000)
 
-    compose.waitUntil(10_000) { rows() == 0 }
+    compose.waitUntil(10_000) { fixture.graph.refusedEntries.dismissing.value.isEmpty() }
+    val left = awaiting { checkNotNull(fixture.graph.current.value).outbox.snapshot() }
+    assertEquals(emptyList<String>(), left.map { "${it.type} ${it.state}" })
   }
 
   @Test
