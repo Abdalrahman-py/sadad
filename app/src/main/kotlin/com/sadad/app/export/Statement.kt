@@ -3,6 +3,7 @@ package com.sadad.app.export
 import com.sadad.app.data.ledger.paymentMovements
 import com.sadad.ledger.Cents
 import com.sadad.ledger.ContactView
+import com.sadad.ledger.DebtOrigin
 import com.sadad.ledger.Direction
 import com.sadad.ledger.LedgerView
 import java.time.Instant
@@ -42,13 +43,17 @@ data class DayMovement(
     val kind: MovementKind,
     val contactId: String,
     val contactName: String,
+    val direction: Direction,
     val debt: Cents,
     val payment: Cents,
     val note: String,
     val createdBy: String,
 )
 
-/** One calendar Day of the store's Statement: its Movements and their totals in cents. */
+/**
+ * One calendar Day of the store's Statement: every Movement, and the totals of the receivable ones
+ * alone, as the on-screen Statement adds up its month.
+ */
 data class DayStatement(
     val date: LocalDate,
     val movements: List<DayMovement>,
@@ -146,11 +151,10 @@ object Statement {
     }
     val contacts = view.contacts.filter { contactId == null || it.id == contactId }
     val byId = contacts.associateBy { it.id }
-    val selected = byId.keys
-    val own = view.debts.filter { it.contactId in selected }
-    val debts = own.filter { it.direction == Direction.RECEIVABLE && it.amount > Cents.ZERO }
-    val debtIds = debts.map { it.id }.toHashSet()
-    val seen = view.payments.filter { !it.reversed && it.debtId in debtIds }
+    val own = view.debts.filter { it.contactId in byId }.associateBy { it.id }
+    // A Debt corrected to zero was deleted; a credit counts inside its payment's row.
+    val debts = own.values.filter { it.amount > Cents.ZERO && it.origin != DebtOrigin.OVERPAYMENT }
+    val seen = view.payments.filter { !it.reversed && it.debtId in own }
     val byDay = sortedMapOf<LocalDate, MutableList<DayMovement>>()
     fun add(movement: DayMovement) {
       if (fromInclusive != null && movement.date < fromInclusive) return
@@ -166,6 +170,7 @@ object Statement {
               MovementKind.DEBT,
               debt.contactId,
               byId.getValue(debt.contactId).name,
+              debt.direction,
               debt.amount,
               Cents.ZERO,
               debt.note,
@@ -173,7 +178,7 @@ object Statement {
           ),
       )
     }
-    for (payment in paymentMovements(seen, own.associateBy { it.id })) {
+    for (payment in paymentMovements(seen, own)) {
       add(
           DayMovement(
               payment.id,
@@ -181,6 +186,7 @@ object Statement {
               MovementKind.PAYMENT,
               payment.contactId,
               byId.getValue(payment.contactId).name,
+              payment.direction,
               Cents.ZERO,
               payment.amount,
               payment.note,
@@ -190,8 +196,9 @@ object Statement {
     }
     return byDay.map { (day, movements) ->
       val sorted = movements.sortedWith(compareBy({ it.date }, { it.id }))
-      val totalDebt = sorted.fold(Cents.ZERO) { total, row -> total + row.debt }
-      val totalPaid = sorted.fold(Cents.ZERO) { total, row -> total + row.payment }
+      val counted = sorted.filter { it.direction == Direction.RECEIVABLE }
+      val totalDebt = counted.fold(Cents.ZERO) { total, row -> total + row.debt }
+      val totalPaid = counted.fold(Cents.ZERO) { total, row -> total + row.payment }
       DayStatement(day, sorted, totalDebt, totalPaid, totalDebt - totalPaid)
     }
   }

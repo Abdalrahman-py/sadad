@@ -215,7 +215,7 @@ class XlsxWriter(private val labels: ExportLabels) {
               listOf(
                   time.format(movement.date),
                   movement.contactName,
-                  labels[if (isDebt) ExportLabel.DEBT else ExportLabel.PAYMENT],
+                  labels[movement.label],
                   (if (isDebt) movement.debt else movement.payment).decimal(),
                   movement.note,
                   movement.createdBy,

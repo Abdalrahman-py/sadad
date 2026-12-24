@@ -25,6 +25,8 @@ enum class ExportLabel(@StringRes val resourceId: Int) {
   CLOSING_DESCRIPTION(R.string.export_closing_description),
   DEBT(R.string.export_debt),
   PAYMENT(R.string.export_payment),
+  SUPPLIER_DEBT(R.string.quickadd_debt_supplier),
+  SUPPLIER_PAYMENT(R.string.quickadd_pay_supplier),
   TOTAL(R.string.export_total),
   EMPTY(R.string.export_empty),
   CONTINUED(R.string.export_continued),
