@@ -1,9 +1,11 @@
 package com.sadad.app.feature.history
 
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.assertContentDescriptionContains
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -37,6 +39,8 @@ import com.sadad.ledger.Direction
 import java.time.Clock
 import java.time.LocalDate
 import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -74,14 +78,66 @@ class HistoryScreenTest {
       compose.onNodeWithTag(HistoryTags.PERIOD_YEAR).assertDoesNotExist()
       compose.onNodeWithTag(HistoryTags.PERIOD_MONTH).performClick()
       compose.waitUntil(10000) { history.state.value.period is Period.Month }
-      compose.onNodeWithTag(HistoryTags.PERIOD).assertTextEquals("هذا الشهر")
+      assertChip("هذا الشهر")
       compose.onNodeWithTag(HistoryTags.FILTER).performClick()
       compose.onNodeWithTag(HistoryTags.PERIOD_MONTH).assertIsSelected()
       compose.onNodeWithTag(HistoryTags.SORT_OLDEST).performClick()
       compose.waitUntil(10000) { !history.state.value.newestFirst }
-      compose.onNodeWithTag(HistoryTags.PERIOD).performClick()
+      compose.onNodeWithTag(HistoryTags.FILTER).performClick()
       compose.onNodeWithTag(HistoryTags.SORT_OLDEST).assertIsSelected()
     }
+  }
+
+  @Test
+  fun theChipShowsOnlyForAnotherPeriodAndClearsBackToToday() {
+    val today = LocalDate.now()
+    val state = mutableStateOf(HistoryUiState(period = Period.Day(today), loaded = true))
+    var cleared: PeriodPreset? = null
+    showContent(state = { state.value }, onPreset = { cleared = it })
+    compose.onNodeWithTag(HistoryTags.PERIOD).assertDoesNotExist()
+    compose.onNodeWithTag(HistoryTags.FILTER).assertIsDisplayed()
+
+    // A day that is not today, as «عرض الأمس» opens: the chip names its date.
+    state.value = state.value.copy(period = Period.Day(today.minusDays(1)))
+    assertChip(DateTimeFormatter.ofPattern("dd/MM/yyyy", Locale.US).format(today.minusDays(1)))
+    state.value = state.value.copy(period = Period.All)
+    assertChip("كل المدة")
+    compose.onNodeWithTag(HistoryTags.PERIOD).performClick()
+    assertEquals(PeriodPreset.DAY, cleared)
+  }
+
+  @Test
+  fun todaysHeadingSaysTodayWithItsDateEvenWithNoMovements() {
+    val today = LocalDate.now()
+    showContent(state = { HistoryUiState(period = Period.Day(today), loaded = true) })
+    val date =
+        DateTimeFormatter.ofPattern("d MMMM", Locale.forLanguageTag("ar-u-nu-latn")).format(today)
+    compose.onNodeWithTag("history:day:$today").assertTextEquals("اليوم · $date")
+  }
+
+  private fun showContent(state: () -> HistoryUiState, onPreset: (PeriodPreset) -> Unit = {}) {
+    compose.setContent {
+      SadadTheme {
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+          WithAppSnackbar {
+            HistoryContent(
+                state = state(),
+                onNewestFirst = {},
+                onPresetSelected = onPreset,
+                onCustomRange = { _, _ -> },
+                onOpenContact = {},
+                onSaveStatement = {},
+            )
+          }
+        }
+      }
+    }
+  }
+
+  private fun assertChip(name: String) {
+    compose
+        .onNodeWithTag(HistoryTags.PERIOD)
+        .assertContentDescriptionContains(name, substring = true)
   }
 
   @Test

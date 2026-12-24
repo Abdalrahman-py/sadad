@@ -51,7 +51,6 @@ class ActivityA11yTest {
     compose.assertAccessible(
         hasTestTag(HistoryTags.SEARCH),
         hasTestTag(HistoryTags.FILTER),
-        hasTestTag(HistoryTags.PERIOD),
     )
   }
 }

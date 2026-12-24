@@ -4,10 +4,13 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -22,7 +25,10 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.width
 import com.sadad.app.data.session.StoredInstallation
 import com.sadad.app.feature.auth.MainDispatcherRule
 import com.sadad.app.feature.history.HistoryTags
@@ -148,6 +154,50 @@ class SettingsScreenTest {
         compose.onAllNodesWithText("متجر سامي").fetchSemanticsNodes().isNotEmpty()
       }
     }
+  }
+
+  @Test
+  fun theWholeStoreCardOpensTheProfileAndThePhotoIsInsideIt() {
+    show { _, _, _ ->
+      scrollTo(hasTag(SettingsTags.PROFILE))
+      compose.onNodeWithTag(SettingsTags.PHOTO).assertDoesNotExist()
+      assertFillsTheList(SettingsTags.PROFILE)
+      // Inside the card's padding, at both ends.
+      for (x in listOf(0.02f, 0.98f)) {
+        compose.onNodeWithTag(SettingsTags.PROFILE).performTouchInput {
+          click(percentOffset(x, 0.5f))
+        }
+        compose.waitUntil(timeoutMillis = 10_000) {
+          compose
+              .onAllNodesWithTag(SettingsDialogTags.PROFILE_STORE)
+              .fetchSemanticsNodes()
+              .isNotEmpty()
+        }
+        compose.onNodeWithTag(SettingsTags.PHOTO).assertIsDisplayed().assertHasClickAction()
+        compose.onNodeWithText("إلغاء").performClick()
+        compose.waitUntil(timeoutMillis = 10_000) {
+          compose
+              .onAllNodesWithTag(SettingsDialogTags.PROFILE_STORE)
+              .fetchSemanticsNodes()
+              .isEmpty()
+        }
+      }
+    }
+  }
+
+  @Test
+  fun switchingStoresHasItsOwnFullWidthRow() {
+    show(twoStores = true) { _, _, _ ->
+      scrollTo(hasTag(SettingsTags.SWITCHER))
+      assertFillsTheList(SettingsTags.SWITCHER)
+    }
+  }
+
+  /** The row is as wide as the list less its 16 dp margins. */
+  private fun assertFillsTheList(tag: String) {
+    val list = compose.onNodeWithTag(SettingsTags.LIST).getBoundsInRoot()
+    val row = compose.onNodeWithTag(tag).getBoundsInRoot()
+    assertEquals((list.width - 32.dp).value, row.width.value, 1f)
   }
 
   @Test

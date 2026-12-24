@@ -7,10 +7,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.assertContentDescriptionContains
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
-import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
@@ -259,13 +259,18 @@ class NavigationTest {
   fun theStatementKeepsItsPeriodAcrossTabSwitches() {
     showShell()
     compose.onNodeWithTag(ScreenTag.NAV_ACTIVITY).performClick()
-    compose.onNodeWithTag(HistoryTags.PERIOD).assertTextContains("اليوم").performClick()
+    compose.onNodeWithTag(HistoryTags.PERIOD).assertDoesNotExist()
+    compose.onNodeWithTag(HistoryTags.FILTER).performClick()
     compose.onNodeWithTag(HistoryTags.PERIOD_MONTH).performClick()
-    compose.onNodeWithTag(HistoryTags.PERIOD).assertTextContains("هذا الشهر")
+    compose
+        .onNodeWithTag(HistoryTags.PERIOD)
+        .assertContentDescriptionContains("هذا الشهر", substring = true)
     compose.onNodeWithTag(ScreenTag.NAV_PEOPLE).performClick()
     compose.onNodeWithText("stub-people").assertIsDisplayed()
     compose.onNodeWithTag(ScreenTag.NAV_ACTIVITY).performClick()
-    compose.onNodeWithTag(HistoryTags.PERIOD).assertTextContains("هذا الشهر")
+    compose
+        .onNodeWithTag(HistoryTags.PERIOD)
+        .assertContentDescriptionContains("هذا الشهر", substring = true)
   }
 
   /** «عرض الأمس» is a visit: from any page after it, «الحركات» is today's Statement again. */
