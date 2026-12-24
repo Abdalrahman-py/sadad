@@ -1,6 +1,7 @@
 package com.sadad.app.feature.settings
 
 import com.sadad.app.feature.auth.MainDispatcherRule
+import com.sadad.app.feature.notifications.seedRefusedPayment
 import com.sadad.app.testing.STORE_A
 import com.sadad.app.testing.STORE_B
 import com.sadad.app.testing.TestGraph
@@ -77,12 +78,12 @@ class SettingsAccountTest {
 
         model.account.requestRemove()
         assertEquals(
-            Pending.Remove(STORE_A, unsent = 1, confirmed = 0, needed = 2),
+            Pending.Remove(STORE_A, lost = 1, confirmed = 0, needed = 2),
             model.state.first { it.pending is Pending.Remove }.pending,
         )
         model.account.confirmRemove()
         assertEquals(
-            Pending.Remove(STORE_A, unsent = 1, confirmed = 1, needed = 2),
+            Pending.Remove(STORE_A, lost = 1, confirmed = 1, needed = 2),
             model.state.first { (it.pending as? Pending.Remove)?.confirmed == 1 }.pending,
         )
         assertNotNull(fixture.graph.accounts.account(STORE_A))
@@ -97,6 +98,29 @@ class SettingsAccountTest {
   }
 
   @Test
+  fun removingAStoreWithOnlyARefusedPaymentWarnsTwiceAndThenRemovesIt() = runTest {
+    TestGraph.signedIn().use { fixture ->
+      SettingsKit(fixture).use { kit ->
+        fixture.seedRefusedPayment()
+        val model = kit.viewModel()
+        model.state.first { it.loaded }
+
+        model.account.requestRemove()
+        assertEquals(
+            Pending.Remove(STORE_A, lost = 1, confirmed = 0, needed = 2),
+            model.state.first { it.pending is Pending.Remove }.pending,
+        )
+        model.account.confirmRemove()
+        model.state.first { (it.pending as? Pending.Remove)?.confirmed == 1 }
+        model.account.confirmRemove()
+
+        model.state.first { it.outcome == SettingsOutcome.NEEDS_LOGIN }
+        assertNull(fixture.graph.accounts.account(STORE_A))
+      }
+    }
+  }
+
+  @Test
   fun removingAStoreWithNothingUnsentNeedsOneConfirmation() = runTest {
     TestGraph.signedIn().use { fixture ->
       SettingsKit(fixture).use { kit ->
@@ -105,7 +129,7 @@ class SettingsAccountTest {
 
         model.account.requestRemove()
         assertEquals(
-            Pending.Remove(STORE_A, unsent = 0, confirmed = 0, needed = 1),
+            Pending.Remove(STORE_A, lost = 0, confirmed = 0, needed = 1),
             model.state.first { it.pending is Pending.Remove }.pending,
         )
         model.account.confirmRemove()
@@ -190,8 +214,8 @@ class SettingsAccountTest {
 
         model.account.confirmRemove()
 
-        val asked = model.state.first { (it.pending as? Pending.Remove)?.unsent == 1 }
-        assertEquals(Pending.Remove(STORE_A, unsent = 1, confirmed = 0, needed = 2), asked.pending)
+        val asked = model.state.first { (it.pending as? Pending.Remove)?.lost == 1 }
+        assertEquals(Pending.Remove(STORE_A, lost = 1, confirmed = 0, needed = 2), asked.pending)
         assertNotNull(fixture.graph.accounts.account(STORE_A))
         assertNull(asked.outcome)
         assertFalse(asked.busy)

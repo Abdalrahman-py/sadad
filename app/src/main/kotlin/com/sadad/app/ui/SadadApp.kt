@@ -275,7 +275,9 @@ fun SadadApp(
                 onOpenUpdates = { navController.navigate(AppUpdate) { launchSingleTop = true } },
             )
           }
-          composable<Notifications> { NotificationsScreen() }
+          composable<Notifications> {
+            NotificationsScreen(onOpenContact = { navController.navigate(ContactDetail(it)) })
+          }
           composable<Trash> { TrashScreen() }
           composable<Recovery> { RecoveryScreen() }
           if (BuildConfig.SELF_UPDATE) composable<AppUpdate> { AppUpdateScreen(onBack = back) }

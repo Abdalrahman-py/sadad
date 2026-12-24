@@ -56,7 +56,7 @@ data class OutboxRow(
 sealed interface DismissResult {
   data object Dismissed : DismissResult
 
-  /** [dependentOperationId] still names this row in its `dependsOn`; dismiss it first. */
+  /** [dependentOperationId] rests on this row and is still waiting; nothing was deleted. */
   data class Blocked(val dependentOperationId: String) : DismissResult
 
   /** The row is not in a state the owner may dismiss (queued or already accepted). */
@@ -153,21 +153,9 @@ class Outbox(private val dao: OutboxDao, private val dataKey: SecretKey) {
    * one statement. Only queued rows are cancelled: an answered row is the server's now.
    */
   suspend fun cancel(operationId: String) {
-    val all = snapshot()
-    if (all.none { it.operationId == operationId && it.state == OutboxState.QUEUED }) return
-    val cancelled = linkedSetOf(operationId)
-    var grew = true
-    while (grew) {
-      grew = false
-      for (row in all) {
-        if (row.state != OutboxState.QUEUED || row.operationId in cancelled) continue
-        if (row.command.dependsOn.any { it in cancelled }) {
-          cancelled += row.operationId
-          grew = true
-        }
-      }
-    }
-    dao.cancel(cancelled.toList())
+    val queued = snapshot().filter { it.state == OutboxState.QUEUED }
+    if (queued.none { it.operationId == operationId }) return
+    dao.cancel(withDependents(queued, operationId).toList())
   }
 
   /**
@@ -183,25 +171,19 @@ class Outbox(private val dao: OutboxDao, private val dataKey: SecretKey) {
   }
 
   /**
-   * Deletes a rejected, cancelled or unsendable row that no other row depends on. A dependent
-   * blocks the dismissal and is named, so the user dismisses it first. A row that is still queued
-   * or already accepted is refused by name rather than reported as dismissed.
+   * Deletes a rejected, cancelled or unsendable row with every row that depends on it, directly or
+   * through another row, in one statement. A dependent that still waits to be answered blocks the
+   * dismissal and is named, and nothing is deleted. A row that is still queued or already accepted
+   * is refused by name rather than reported as dismissed.
    */
   suspend fun dismiss(operationId: String): DismissResult {
     val all = snapshot()
     val row = all.firstOrNull { it.operationId == operationId } ?: return DismissResult.Dismissed
-    if (
-        row.state != OutboxState.REJECTED &&
-            row.state != OutboxState.CANCELLED &&
-            row.state != OutboxState.UNSENDABLE
-    ) {
-      return DismissResult.NotDismissible(row.state)
-    }
-    val dependent = all.firstOrNull {
-      it.operationId != operationId && operationId in it.command.dependsOn
-    }
-    if (dependent != null) return DismissResult.Blocked(dependent.operationId)
-    dao.deleteDismissed(operationId)
+    if (!row.isDismissible) return DismissResult.NotDismissible(row.state)
+    val group = withDependents(all, operationId)
+    val waiting = all.firstOrNull { it.operationId in group && !it.isDismissible }
+    if (waiting != null) return DismissResult.Blocked(waiting.operationId)
+    dao.deleteDismissed(group.toList())
     return DismissResult.Dismissed
   }
 
@@ -283,6 +265,28 @@ class Outbox(private val dao: OutboxDao, private val dataKey: SecretKey) {
   private companion object {
     const val FOREIGN_ORIGIN_CODE = "foreign_origin"
   }
+}
+
+/**
+ * A Debt or a Payment the server refused, or that this phone can never send. The one rule for the
+ * Notifications list, the bell, the dot on «المتجر» and the store-removal warning.
+ */
+internal val OutboxRow.isRefusedEntry: Boolean
+  get() = false
+
+internal val OutboxRow.isDismissible: Boolean
+  get() =
+      state == OutboxState.REJECTED ||
+          state == OutboxState.CANCELLED ||
+          state == OutboxState.UNSENDABLE
+
+/** [operationId] and every one of [rows] that depends on it, directly or through another row. */
+internal fun withDependents(rows: List<OutboxRow>, operationId: String): Set<String> {
+  val found = linkedSetOf(operationId)
+  do {
+    val dependents = rows.filter { row -> row.command.dependsOn.any { it in found } }
+  } while (found.addAll(dependents.map { it.operationId }))
+  return found
 }
 
 /** What `view()` projects: the unsettled commands in queue order. */

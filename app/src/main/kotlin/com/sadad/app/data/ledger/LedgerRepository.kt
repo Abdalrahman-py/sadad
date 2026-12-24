@@ -430,8 +430,8 @@ class LedgerRepository(
   }
 
   /**
-   * Drops a new person the server refused, with the debts saved alongside them: the debts' outbox
-   * rows first (they depend on the person), then the person's. An accepted person is never touched.
+   * Drops a new person the server refused with everything saved alongside them, all or nothing: one
+   * entry still waiting for its answer keeps them all. An accepted person is never touched.
    */
   suspend fun discardDraft(contactId: String): Result<Unit> = guarded {
     // The confirmed half decides: a stored row (visible or archived) is the server's now.
@@ -443,11 +443,8 @@ class LedgerRepository(
           (it.state == OutboxState.REJECTED || it.state == OutboxState.UNSENDABLE)
     }
     if (known || draft == null) throw Refusal.Unknown
-    val dependents = rows.filter { draft.operationId in it.command.dependsOn }
-    for (row in dependents + draft) {
-      val result = outbox.dismiss(row.operationId)
-      if (result != DismissResult.Dismissed) throw Refusal.Invalid(result.toString())
-    }
+    val result = outbox.dismiss(draft.operationId)
+    if (result != DismissResult.Dismissed) throw Refusal.Invalid(result.toString())
   }
 
   /** Permanent deletion is online-only and only targets a zero-balance contact in the trash. */

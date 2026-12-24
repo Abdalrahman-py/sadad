@@ -16,9 +16,12 @@ interface SettingsSource {
 
   suspend fun unsentCount(storeUserId: String): Int
 
+  /** How many entries removing the store would lose: unsent, or refused and not dismissed. */
+  suspend fun lostOnRemoval(storeUserId: String): Int
+
   suspend fun signOut()
 
-  /** Removes a store from this phone; false when unsent entries need a second confirmation. */
+  /** Removes a store from this phone; false when [lostOnRemoval] needs a second confirmation. */
   suspend fun removeStore(storeUserId: String, confirmedTwice: Boolean): Boolean
 
   /** The Arabic sentence for an `errors.json` [code]. */
@@ -36,6 +39,8 @@ fun AppGraph.settingsSource(): SettingsSource {
     }
 
     override suspend fun unsentCount(storeUserId: String) = graph.unsentCount(storeUserId)
+
+    override suspend fun lostOnRemoval(storeUserId: String) = graph.lostOnRemoval(storeUserId)
 
     override suspend fun signOut() = graph.sessions.signOut()
 

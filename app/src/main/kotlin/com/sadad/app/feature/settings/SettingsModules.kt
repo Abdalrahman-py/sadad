@@ -480,11 +480,9 @@ internal class AccountModule(private val source: SettingsSource, private val ui:
   fun requestRemove() {
     val id = source.openStoreId() ?: return
     ui.act {
-      val unsent = source.unsentCount(id)
+      val lost = source.lostOnRemoval(id)
       ui.state.update {
-        it.copy(
-            pending = Pending.Remove(id, unsent, confirmed = 0, needed = if (unsent > 0) 2 else 1)
-        )
+        it.copy(pending = Pending.Remove(id, lost, confirmed = 0, needed = if (lost > 0) 2 else 1))
       }
     }
   }

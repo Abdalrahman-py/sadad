@@ -227,9 +227,9 @@ interface OutboxDao {
   suspend fun cancel(operationIds: List<String>)
 
   @Query(
-      "DELETE FROM outbox WHERE operationId = :operationId AND state IN ('rejected', 'cancelled', 'unsendable')"
+      "DELETE FROM outbox WHERE operationId IN (:operationIds) AND state IN ('rejected', 'cancelled', 'unsendable')"
   )
-  suspend fun deleteDismissed(operationId: String)
+  suspend fun deleteDismissed(operationIds: List<String>)
 
   @Query(
       "UPDATE outbox SET state = 'queued' WHERE state = 'held' AND operationId IN (:operationIds)"

@@ -264,9 +264,9 @@ private fun RemoveDialog(
       text = {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
           Text(stringResource(R.string.settings_remove_message))
-          if (pending.unsent > 0) {
+          if (pending.lost > 0) {
             Text(
-                text = stringResource(R.string.settings_remove_unsent, pending.unsent.toString()),
+                text = stringResource(R.string.settings_remove_lost, pending.lost.toString()),
                 color = MaterialTheme.colorScheme.error,
             )
           }

@@ -8,7 +8,9 @@ import com.sadad.app.data.crypto.DataKey
 import com.sadad.app.data.db.LedgerDatabase
 import com.sadad.app.data.db.LedgerStore
 import com.sadad.app.data.ledger.Outbox
+import com.sadad.app.data.ledger.OutboxRow
 import com.sadad.app.data.ledger.OutboxState
+import com.sadad.app.data.ledger.isRefusedEntry
 import com.sadad.app.data.ledger.toContactView
 import com.sadad.app.data.net.ApiHttpClient
 import com.sadad.app.data.net.AuthApi
@@ -34,6 +36,7 @@ import com.sadad.app.data.sync.internetAvailable
 import com.sadad.app.export.StatementExport
 import com.sadad.app.feature.contactpicker.SadadPeople
 import com.sadad.app.feature.notifications.DueReminders
+import com.sadad.app.feature.notifications.RefusedEntries
 import com.sadad.app.feature.photo.PhotoKind
 import com.sadad.app.feature.photo.PhotoStore
 import com.sadad.app.feature.quickadd.PendingEntries
@@ -110,6 +113,8 @@ internal constructor(
           )
         }
   }
+
+  val refusedEntries: RefusedEntries by lazy { RefusedEntries(current) { errorMessages.text(it) } }
 
   val sessions: Sessions by lazy {
     Sessions(accounts, authApi, installations, this, deviceLabel)
@@ -292,14 +297,15 @@ internal constructor(
   suspend fun unsentCount(): Int = sessions.unsentCount()
 
   /**
-   * Removes a store from this phone: its key, database file and account. A queued outbox refuses
-   * unless the caller has confirmed twice.
+   * Removes a store from this phone: its key, database file and account. Refused while
+   * [lostOnRemoval] counts anything, unless the caller has confirmed twice.
    */
   suspend fun removeStore(storeUserId: String, confirmedTwice: Boolean = false): Boolean =
       withContext(Dispatchers.IO) {
         storeMutex.withLock {
           val account = accounts.account(storeUserId) ?: return@withContext true
-          if (queuedCount(storeUserId) > 0 && !confirmedTwice) return@withContext false
+          if (countRows(storeUserId, ::isLostOnRemoval) > 0 && !confirmedTwice)
+              return@withContext false
           syncScheduler?.cancel(storeUserId)
           automaticSync.cancel(storeUserId)
           leases[storeUserId]?.clear()
@@ -332,14 +338,20 @@ internal constructor(
   }
 
   override suspend fun unsentCount(storeUserId: String): Int = storeMutex.withLock {
-    queuedCount(storeUserId)
+    countRows(storeUserId) { it.state == OutboxState.QUEUED }
   }
 
-  private suspend fun queuedCount(storeUserId: String): Int =
+  /** The entries only this phone holds: queued, still in their undo window, or refused. */
+  suspend fun lostOnRemoval(storeUserId: String): Int = storeMutex.withLock {
+    countRows(storeUserId, ::isLostOnRemoval)
+  }
+
+  private fun isLostOnRemoval(row: OutboxRow): Boolean =
+      row.state == OutboxState.QUEUED || row.isRefusedEntry
+
+  private suspend fun countRows(storeUserId: String, matches: (OutboxRow) -> Boolean): Int =
       withDatabaseLocked(storeUserId) { database ->
-        Outbox(database.outboxDao(), dataKey.key).snapshot().count {
-          it.state == OutboxState.QUEUED
-        }
+        Outbox(database.outboxDao(), dataKey.key).snapshot().count(matches)
       }
 
   /**
