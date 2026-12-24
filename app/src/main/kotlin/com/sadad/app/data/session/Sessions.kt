@@ -135,7 +135,7 @@ class Sessions(
    * after the change, which used to send the owner back to Login.
    */
   suspend fun changePassword(current: String, new: String): Unit = mutex.withLock {
-    val session = validLocked() ?: error("not signed in")
+    val session = validLocked() ?: throw noSessionLocked()
     try {
       auth.changePassword(session.accessToken, current, new)
     } catch (refused: ApiException) {
@@ -260,6 +260,12 @@ class Sessions(
     } catch (_: IOException) {
       session
     }
+  }
+
+  /** Why there is no session: signed out, or signed in but offline since the app started. */
+  private suspend fun noSessionLocked(): Exception {
+    val signedIn = accounts.file().activeStoreUserId?.let { accounts.refreshToken(it) } != null
+    return if (signedIn) IOException("offline") else ApiException(401, "authorization_required")
   }
 
   private suspend fun restoreLocked(): AuthSession? {

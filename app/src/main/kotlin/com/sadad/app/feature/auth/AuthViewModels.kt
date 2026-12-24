@@ -8,6 +8,7 @@ import com.sadad.app.R
 import com.sadad.app.data.net.ApiException
 import com.sadad.app.data.session.deviceName
 import com.sadad.app.data.sync.SyncStatus
+import com.sadad.app.ui.Login
 import com.sadad.app.ui.PasswordChange
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
@@ -143,19 +144,27 @@ class PasswordChangeViewModel(
         // A fresh state: no password stays behind once it is changed.
         mutable.value = PasswordChangeState(destination = source.startRoute())
       } catch (refused: ApiException) {
-        val error = source.errorText(refused.code)
-        mutable.update {
-          if (!it.asksCurrent && refused.code == "current_password_incorrect") {
-            // The held password is no longer the current one: the owner has to type it.
-            it.copy(current = "", asksCurrent = true, busy = false, error = error)
-          } else {
-            it.copy(busy = false, error = error)
-          }
+        // The session ended while this screen was open: no retry here can succeed.
+        if (refused.code == "authorization_required" && source.startRoute() == Login) {
+          mutable.value = PasswordChangeState(destination = Login)
+        } else {
+          failed(refused.code)
         }
       } catch (_: IOException) {
-        mutable.update {
-          it.copy(busy = false, error = source.errorText("temporary_service_failure"))
-        }
+        failed("temporary_service_failure")
+      }
+    }
+  }
+
+  private fun failed(code: String) {
+    val error = source.errorText(code)
+    // Refused, or changed before the new sign-in failed: the owner has to type the current one.
+    val heldIsGone = source.temporaryPassword() == null
+    mutable.update {
+      if (!it.asksCurrent && heldIsGone) {
+        it.copy(current = "", asksCurrent = true, busy = false, error = error)
+      } else {
+        it.copy(busy = false, error = error)
       }
     }
   }

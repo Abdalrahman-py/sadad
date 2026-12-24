@@ -7,10 +7,10 @@ import com.sadad.app.testing.STORE_A
 import com.sadad.app.testing.TestGraph
 import com.sadad.app.ui.Home
 import com.sadad.app.ui.Login
-import java.io.IOException
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import mockwebserver3.MockResponse
+import mockwebserver3.SocketEffect
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -291,23 +291,18 @@ class PasswordChangeViewModelTest {
   @Test
   fun aChangeWhoseNewSignInLosesTheNetworkAsksForThePasswordJustChosen() = runTest {
     TestGraph.unsigned().use { fixture ->
-      afterForcedSignIn(fixture)
-      val real = fixture.graph.authSource()
-      val source =
-          object : AuthSource by real {
-            override suspend fun changePassword(current: String, new: String) {
-              // Sessions has dropped the held password by the time the new sign-in fails.
-              fixture.graph.sessions.leave(STORE_A)
-              throw IOException("offline")
-            }
-          }
-      val model = PasswordChangeViewModel(source, context)
+      val model = afterForcedSignIn(fixture)
+      fixture.server.enqueue(MockResponse.Builder().body("""{"ok":true}""").build())
+      fixture.server.enqueue(
+          MockResponse.Builder().onResponseStart(SocketEffect.CloseSocket()).build()
+      )
       model.onNewChange("new-password-long")
       model.onConfirmChange("new-password-long")
 
       model.change()
 
       val state = model.state.first { !it.busy && it.error != null }
+      assertEquals("تعذر إتمام الطلب. احتفظ بالإدخال وحاول مجددًا.", state.error)
       assertTrue(state.asksCurrent)
       assertEquals("", state.current)
     }
