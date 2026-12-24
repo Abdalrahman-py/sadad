@@ -7,7 +7,9 @@ import com.sadad.app.data.crypto.InstallationSigner
 import com.sadad.app.data.crypto.SoftwareSigner
 import com.sadad.app.data.crypto.ecP256KeyPair
 import com.sadad.app.testing.STORE_A
+import com.sadad.app.testing.STORE_B
 import com.sadad.app.testing.TestGraph
+import com.sadad.app.testing.testAccount
 import com.sadad.app.ui.AwaitingApproval
 import com.sadad.app.ui.Login
 import com.sadad.app.ui.PasswordChange
@@ -15,6 +17,7 @@ import java.io.IOException
 import kotlinx.coroutines.test.runTest
 import mockwebserver3.MockResponse
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -174,6 +177,126 @@ class SessionsTest {
     }
   }
 
+  @Test
+  fun theTemporaryPasswordStaysInMemoryThroughARefreshThatStillForcesTheChange() = runTest {
+    TestGraph.unsigned().use { fixture ->
+      fixture.holdTemporary(expiresInSeconds = 30)
+      fixture.enqueueSession(STORE_A, forcePasswordChange = true, refreshToken = "refresh-b")
+
+      fixture.graph.sessions.accessToken()
+
+      assertEquals("refresh-b", fixture.graph.accounts.refreshToken(STORE_A))
+      assertEquals(TEMPORARY, fixture.graph.sessions.temporaryPassword)
+      val stored = String(fixture.accountsFile.readBytes(), Charsets.ISO_8859_1)
+      assertFalse(stored.contains(TEMPORARY))
+    }
+  }
+
+  @Test
+  fun aSessionThatForcesNoChangeHoldsNoPassword() = runTest {
+    TestGraph.unsigned().use { fixture ->
+      fixture.signIn(STORE_A)
+
+      fixture.graph.sessions.holdTemporaryPassword(TEMPORARY)
+
+      assertNull(fixture.graph.sessions.temporaryPassword)
+    }
+  }
+
+  @Test
+  fun aSuccessfulChangeForgetsTheTemporaryPassword() = forgets { fixture ->
+    fixture.server.enqueue(MockResponse.Builder().body("""{"ok":true}""").build())
+    fixture.enqueueSession(STORE_A)
+    fixture.graph.sessions.changePassword(TEMPORARY, "new-password-long")
+  }
+
+  @Test
+  fun aChangeWhoseNewSignInFailsStillForgetsTheTemporaryPassword() = forgets { fixture ->
+    fixture.server.enqueue(MockResponse.Builder().body("""{"ok":true}""").build())
+    fixture.server.enqueue(MockResponse.Builder().code(500).body("{}").build())
+    val change = runCatching {
+      fixture.graph.sessions.changePassword(TEMPORARY, "new-password-long")
+    }
+    assertTrue(change.isFailure)
+  }
+
+  @Test
+  fun aRefusedTemporaryPasswordIsForgotten() = forgets { fixture ->
+    fixture.server.enqueue(
+        MockResponse.Builder().code(403).body("""{"code":"current_password_incorrect"}""").build()
+    )
+    val change = runCatching {
+      fixture.graph.sessions.changePassword(TEMPORARY, "new-password-long")
+    }
+    assertTrue(change.isFailure)
+  }
+
+  @Test
+  fun signingOutForgetsTheTemporaryPassword() = forgets { fixture ->
+    fixture.server.enqueue(MockResponse.Builder().code(204).build())
+    fixture.graph.sessions.signOut()
+  }
+
+  @Test
+  fun signingOutOfflineForgetsTheTemporaryPassword() = forgets { fixture ->
+    fixture.server.close()
+    fixture.graph.sessions.signOut()
+  }
+
+  @Test
+  fun anotherAccountsSignInForgetsTheTemporaryPassword() = forgets { fixture ->
+    fixture.signIn(STORE_B, forcePasswordChange = true)
+  }
+
+  @Test
+  fun switchingStoresForgetsTheTemporaryPassword() = forgets { fixture ->
+    fixture.graph.accounts.add(testAccount(STORE_B))
+    fixture.graph.switchStore(STORE_B)
+  }
+
+  @Test
+  fun removingTheStoreForgetsTheTemporaryPassword() = forgets { fixture ->
+    assertTrue(fixture.graph.removeStore(STORE_A))
+  }
+
+  @Test
+  fun aSessionSyncDropsForgetsTheTemporaryPassword() = forgets { fixture ->
+    fixture.graph.sessions.invalidateForSync(STORE_A)
+  }
+
+  @Test
+  fun aRefusedRefreshForgetsTheTemporaryPassword() =
+      forgets(expiresInSeconds = 30) { fixture ->
+        fixture.server.enqueue(
+            MockResponse.Builder().code(400).body("""{"code":"invalid_grant"}""").build()
+        )
+        assertNull(fixture.graph.sessions.accessToken())
+      }
+
+  @Test
+  fun aSyncRefreshThatNoLongerForcesTheChangeForgetsTheTemporaryPassword() = forgets { fixture ->
+    // The change was made on another phone: the held password is no longer the current one.
+    fixture.enqueueSession(STORE_A)
+    fixture.graph.sessions.syncSession(STORE_A, forceRefresh = true)
+  }
+
+  private fun forgets(expiresInSeconds: Long = 3_600, block: suspend (TestGraph) -> Unit) =
+      runTest {
+        TestGraph.unsigned().use { fixture ->
+          fixture.holdTemporary(expiresInSeconds)
+
+          block(fixture)
+
+          assertNull(fixture.graph.sessions.temporaryPassword)
+        }
+      }
+
+  private suspend fun TestGraph.holdTemporary(expiresInSeconds: Long) {
+    signIn(STORE_A, expiresInSeconds = expiresInSeconds, forcePasswordChange = true)
+    graph.sessions.holdTemporaryPassword(TEMPORARY)
+    assertEquals(TEMPORARY, graph.sessions.temporaryPassword)
+  }
+
   /** The old seed source, set so a test catches any code that starts reading it again. */
   private fun hardwareId(value: String) {
     val context = ApplicationProvider.getApplicationContext<Context>()
@@ -210,5 +333,9 @@ class SessionsTest {
     override fun load(keyAlias: String, installationId: String): InstallationSigner? = null
 
     override fun delete(keyAlias: String) = Unit
+  }
+
+  private companion object {
+    const val TEMPORARY = "K7M2QX"
   }
 }

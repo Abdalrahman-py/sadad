@@ -183,7 +183,7 @@ fun LoginScreen(
   }
 }
 
-/** The PasswordChange board: step 1 of 2, three fields and the live checklist. */
+/** The PasswordChange board: step 1 of 2, two or three fields and the live checklist. */
 @Composable
 fun PasswordChangeScreen(
     modifier: Modifier = Modifier,
@@ -224,14 +224,16 @@ fun PasswordChangeScreen(
     SadadPanel(
         contentPadding = androidx.compose.foundation.layout.PaddingValues(20.dp),
     ) {
-      PasswordField(
-          value = state.current,
-          onValueChange = viewModel::onCurrentChange,
-          label = stringResource(R.string.password_current),
-          tag = AuthTags.PASSWORD_CURRENT,
-          enabled = !state.busy,
-          shown = shown,
-      )
+      if (state.asksCurrent) {
+        PasswordField(
+            value = state.current,
+            onValueChange = viewModel::onCurrentChange,
+            label = stringResource(R.string.password_current),
+            tag = AuthTags.PASSWORD_CURRENT,
+            enabled = !state.busy,
+            shown = shown,
+        )
+      }
       PasswordField(
           value = state.new,
           onValueChange = viewModel::onNewChange,
