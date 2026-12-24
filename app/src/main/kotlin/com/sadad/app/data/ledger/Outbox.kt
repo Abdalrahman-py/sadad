@@ -272,7 +272,9 @@ class Outbox(private val dao: OutboxDao, private val dataKey: SecretKey) {
  * Notifications list, the bell, the dot on «المتجر» and the store-removal warning.
  */
 internal val OutboxRow.isRefusedEntry: Boolean
-  get() = false
+  get() =
+      (state == OutboxState.REJECTED || state == OutboxState.UNSENDABLE) &&
+          (type == CommandType.DEBT_CREATE || type == CommandType.PAYMENT_CREATE)
 
 internal val OutboxRow.isDismissible: Boolean
   get() =

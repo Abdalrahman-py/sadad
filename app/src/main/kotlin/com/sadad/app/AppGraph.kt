@@ -347,7 +347,7 @@ internal constructor(
   }
 
   private fun isLostOnRemoval(row: OutboxRow): Boolean =
-      row.state == OutboxState.QUEUED || row.isRefusedEntry
+      row.state == OutboxState.QUEUED || row.state == OutboxState.HELD || row.isRefusedEntry
 
   private suspend fun countRows(storeUserId: String, matches: (OutboxRow) -> Boolean): Int =
       withDatabaseLocked(storeUserId) { database ->
