@@ -70,7 +70,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.sadad.app.BuildConfig
 import com.sadad.app.R
 import com.sadad.app.feature.photo.PhotoKind
@@ -79,7 +78,7 @@ import com.sadad.app.feature.updates.UpdateState
 import com.sadad.app.ui.components.SegmentedGap
 import com.sadad.app.ui.components.formatCents
 import com.sadad.app.ui.components.segmentShape
-import com.sadad.app.ui.theme.sadadBrand
+import com.sadad.app.ui.theme.PaletteChoice
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -116,7 +115,7 @@ internal fun LazyListScope.storeCard(
             modifier =
                 Modifier.weight(1f)
                     .heightIn(min = 48.dp)
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(MaterialTheme.shapes.medium)
                     .clickable(onClickLabel = description, role = Role.Button) {
                       commands.editProfile(store)
                     }
@@ -138,8 +137,7 @@ internal fun LazyListScope.storeCard(
           Text(
               text = stringResource(R.string.settings_user_line, store.userName),
               color = scheme.onSurfaceVariant,
-              fontSize = 13.sp,
-              lineHeight = 20.sp,
+              style = MaterialTheme.typography.bodyMedium,
               maxLines = 1,
               overflow = TextOverflow.Ellipsis,
           )
@@ -150,7 +148,7 @@ internal fun LazyListScope.storeCard(
           // The board draws this 40 dp tall; the 48 dp touch target is the shell's rule.
           Surface(
               onClick = onToggleStores,
-              shape = RoundedCornerShape(12.dp),
+              shape = MaterialTheme.shapes.medium,
               color = scheme.surfaceVariant,
               contentColor = linkColor(),
               modifier = Modifier.heightIn(min = 48.dp).testTag(SettingsTags.SWITCHER),
@@ -202,33 +200,34 @@ private fun StorePhoto(storeUserId: String?, onOpenPhoto: () -> Unit) {
     }
   }
   val description = stringResource(R.string.photo_store)
-  Box(
+  Surface(
+      onClick = { if (storeUserId != null) onOpenPhoto() },
+      enabled = storeUserId != null,
+      shape = MaterialTheme.shapes.medium,
+      color = scheme.primary,
       modifier =
           Modifier.size(48.dp)
-              .clip(RoundedCornerShape(12.dp))
-              .background(scheme.primary)
-              .clickable(enabled = storeUserId != null, role = Role.Button) {
-                if (storeUserId != null) onOpenPhoto()
-              }
               .semantics { contentDescription = description }
               .testTag(SettingsTags.PHOTO),
-      contentAlignment = Alignment.Center,
   ) {
     val image = bitmap
-    if (image != null) {
-      Image(
-          bitmap = image.asImageBitmap(),
-          contentDescription = null,
-          contentScale = ContentScale.Crop,
-          modifier = Modifier.fillMaxSize(),
-      )
-    } else {
-      Icon(
-          painterResource(R.drawable.ic_store),
-          contentDescription = null,
-          tint = scheme.onPrimary,
-          modifier = Modifier.size(24.dp),
-      )
+    // Surface stretches its child to its own size; the Box centres the 24 dp glyph again.
+    Box(contentAlignment = Alignment.Center) {
+      if (image != null) {
+        Image(
+            bitmap = image.asImageBitmap(),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize(),
+        )
+      } else {
+        Icon(
+            painterResource(R.drawable.ic_store),
+            contentDescription = null,
+            tint = scheme.onPrimary,
+            modifier = Modifier.size(24.dp),
+        )
+      }
     }
   }
 }
@@ -239,7 +238,7 @@ private fun StoreRow(store: SavedStore, onPick: () -> Unit) {
   val name = store.storeName.ifBlank { store.username }
   Surface(
       onClick = onPick,
-      shape = RoundedCornerShape(12.dp),
+      shape = MaterialTheme.shapes.medium,
       color = Color.Transparent,
       modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
   ) {
@@ -252,7 +251,7 @@ private fun StoreRow(store: SavedStore, onPick: () -> Unit) {
       Text(
           text = name,
           color = MaterialTheme.colorScheme.onSurface,
-          fontSize = 15.sp,
+          style = MaterialTheme.typography.bodyLarge,
           maxLines = 1,
           overflow = TextOverflow.Ellipsis,
       )
@@ -267,7 +266,7 @@ private fun AddStoreRow(onAddStore: () -> Unit) {
   val dashed = MaterialTheme.colorScheme.onSurfaceVariant
   Surface(
       onClick = onAddStore,
-      shape = RoundedCornerShape(12.dp),
+      shape = MaterialTheme.shapes.medium,
       color = Color.Transparent,
       modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag(SettingsTags.ADD_STORE),
   ) {
@@ -440,40 +439,80 @@ internal fun LazyListScope.dataSection(data: DataSlice, navigation: SettingsNavi
   }
 }
 
+/** One connected toggle group: exactly one choice is on. */
+@Composable
+private fun <T> ChoiceRow(
+    choices: List<Pair<T, String>>,
+    selected: T,
+    onSelect: (T) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+  Row(
+      modifier.fillMaxWidth(),
+      horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
+  ) {
+    choices.forEachIndexed { i, (choice, label) ->
+      ToggleButton(
+          checked = selected == choice,
+          onCheckedChange = { onSelect(choice) },
+          shapes =
+              when (i) {
+                0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                choices.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+              },
+          modifier = Modifier.weight(1f).semantics { role = Role.RadioButton },
+      ) {
+        Text(label, maxLines = 1)
+      }
+    }
+  }
+}
+
 internal fun LazyListScope.appearanceSection(
     theme: ThemeChoice,
+    palette: PaletteChoice,
+    suppliers: Boolean,
     commands: AppearanceModule,
     context: Context,
 ) {
   item {
     Section(stringResource(R.string.settings_appearance_heading)) {
-      val choices =
+      ChoiceRow(
           listOf(
               ThemeChoice.SYSTEM to stringResource(R.string.settings_theme_system),
               ThemeChoice.LIGHT to stringResource(R.string.settings_theme_light),
               ThemeChoice.DARK to stringResource(R.string.settings_theme_dark),
-          )
-      // One connected toggle group: exactly one choice is on.
-      Row(
-          Modifier.fillMaxWidth().testTag(SettingsTags.THEME),
-          horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
-      ) {
-        choices.forEachIndexed { i, (choice, label) ->
-          ToggleButton(
-              checked = theme == choice,
-              onCheckedChange = { commands.setTheme(choice) },
-              shapes =
-                  when (i) {
-                    0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
-                    choices.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
-                    else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
-                  },
-              modifier = Modifier.weight(1f).semantics { role = Role.RadioButton },
-          ) {
-            Text(label, maxLines = 1)
-          }
-        }
-      }
+          ),
+          theme,
+          commands::setTheme,
+          Modifier.testTag(SettingsTags.THEME),
+      )
+      Spacer(Modifier.height(8.dp))
+      Text(
+          stringResource(R.string.settings_palette),
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+          style = MaterialTheme.typography.titleSmall,
+      )
+      ChoiceRow(
+          listOf(
+              PaletteChoice.DEFAULT to stringResource(R.string.settings_palette_default),
+              PaletteChoice.CLASSIC to stringResource(R.string.settings_palette_classic),
+          ),
+          palette,
+          commands::setPalette,
+          Modifier.testTag(SettingsTags.PALETTE),
+      )
+      Spacer(Modifier.height(8.dp))
+      SwitchItem(
+          index = 0,
+          count = 1,
+          title = stringResource(R.string.settings_suppliers),
+          detail = null,
+          checked = suppliers,
+          onChange = commands::setSuppliers,
+          modifier = Modifier.testTag(SettingsTags.SUPPLIERS),
+      )
       Spacer(Modifier.height(8.dp))
       LinkItem(
           index = 0,
@@ -671,18 +710,20 @@ private fun SwitchItem(
     index: Int,
     count: Int,
     title: String,
-    detail: String,
+    detail: String?,
     checked: Boolean,
     onChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
   // Not the toggleable SegmentedListItem: it announces a checkbox and tints the row when on.
   val shape = segmentShape(index, count)
   SegmentedListItem(
       shapes = ListItemDefaults.shapes(shape = shape),
       modifier =
-          Modifier.clip(shape)
+          modifier
+              .clip(shape)
               .toggleable(value = checked, role = Role.Switch, onValueChange = onChange),
-      supportingContent = { Text(detail) },
+      supportingContent = detail?.let { text -> { Text(text) } },
       trailingContent = { Switch(checked = checked, onCheckedChange = null) },
       colors = rowColors(),
   ) {
@@ -699,7 +740,7 @@ private fun Initials(name: String) {
           Modifier.size(32.dp)
               .background(
                   MaterialTheme.colorScheme.surfaceContainerHighest,
-                  RoundedCornerShape(12.dp),
+                  MaterialTheme.shapes.medium,
               ),
       contentAlignment = Alignment.Center,
   ) {
@@ -711,8 +752,8 @@ private fun Initials(name: String) {
   }
 }
 
-/** The board's link colour: `--link`, the primary in light and the accent in dark. */
-@Composable internal fun linkColor(): Color = sadadBrand.link
+/** The board's link colour. */
+@Composable internal fun linkColor(): Color = MaterialTheme.colorScheme.primary
 
 // --- Text ------------------------------------------------------------------------------------
 
@@ -771,13 +812,12 @@ internal fun statusPhrase(line: SyncLine): String? =
 @Composable
 private fun statusColor(devices: DevicesSlice): Color {
   val scheme = MaterialTheme.colorScheme
-  val brand = sadadBrand
   return when (devices.sync) {
     SyncLine.SignedOut,
     SyncLine.Revoked,
     SyncLine.Suspended,
     SyncLine.PasswordChangeRequired,
-    is SyncLine.Failed -> brand.debt
+    is SyncLine.Failed -> scheme.error
     else ->
         if (devices.unsent > 0 || devices.sync == SyncLine.Offline) scheme.secondary
         else scheme.primary
@@ -795,8 +835,8 @@ private fun ErrorLine(error: SettingsError) {
                 SettingsError.ACTION_FAILED -> R.string.settings_action_failed
               }
           ),
-      color = sadadBrand.debt,
-      fontSize = 12.sp,
+      color = MaterialTheme.colorScheme.error,
+      style = MaterialTheme.typography.bodySmall,
   )
 }
 

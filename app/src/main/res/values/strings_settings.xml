@@ -8,7 +8,9 @@
     <string name="settings_default_store">متجري</string>
     <string name="settings_profile_title">بيانات المتجر</string>
     <string name="settings_profile_store_label">اسم المتجر</string>
+    <string name="settings_profile_store_hint">مثال: بقالة الأمل</string>
     <string name="settings_profile_owner_label">اسم صاحب المتجر</string>
+    <string name="settings_profile_owner_hint">مثال: أبو أحمد</string>
     <string name="settings_profile_note">تُحفظ على هذا الهاتف فقط.</string>
 
     <!-- Devices and sync -->
@@ -61,6 +63,7 @@
     <string name="settings_pin_message">سيُطلب الرمز عند فتح التطبيق بعد مغادرته.</string>
     <string name="settings_pin_new">رمز جديد (4 أرقام)</string>
     <string name="settings_pin_confirm">تأكيد الرمز</string>
+    <string name="settings_pin_hint">1234</string>
     <string name="settings_pin_invalid">الرمز يجب أن يكون 4 أرقام.</string>
     <string name="settings_pin_mismatch">الرمزان غير متطابقين</string>
 
@@ -84,6 +87,10 @@
     <string name="settings_theme_system">حسب النظام</string>
     <string name="settings_theme_light">فاتح</string>
     <string name="settings_theme_dark">داكن</string>
+    <string name="settings_palette">الألوان</string>
+    <string name="settings_palette_default">الأساسي</string>
+    <string name="settings_palette_classic">الكلاسيكي</string>
+    <string name="settings_suppliers">الموردون</string>
     <string name="settings_notification_settings">إعدادات الإشعارات</string>
     <string name="settings_notification_settings_sub">الصوت والاهتزاز من إعدادات الهاتف</string>
     <string name="settings_notification_settings_failed">تعذر فتح إعدادات الإشعارات.</string>

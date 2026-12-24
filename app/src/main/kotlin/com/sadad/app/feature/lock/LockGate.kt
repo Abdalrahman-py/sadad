@@ -48,7 +48,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.Lifecycle
@@ -222,8 +221,7 @@ private fun UnlockScreen(lock: AppLock, biometric: BiometricAuth) {
             Text(
                 stringResource(if (canBiometric) R.string.lock_hint else R.string.lock_hint_pin),
                 color = scheme.onSurfaceVariant,
-                fontSize = 14.sp,
-                lineHeight = 21.sp,
+                style = MaterialTheme.typography.bodyMedium,
                 textAlign = TextAlign.Center,
             )
           }
@@ -236,7 +234,7 @@ private fun UnlockScreen(lock: AppLock, biometric: BiometricAuth) {
           Text(
               message ?: if (pin.isEmpty()) stringResource(R.string.lock_pin_range) else "",
               color = if (message != null) scheme.error else scheme.onSurfaceVariant,
-              fontSize = 13.sp,
+              style = MaterialTheme.typography.bodyMedium,
               textAlign = TextAlign.Center,
               modifier =
                   Modifier.fillMaxWidth().heightIn(min = 20.dp).semantics {

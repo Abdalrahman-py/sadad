@@ -5,9 +5,9 @@
     <string name="contacts_record_debt">دين جديد</string>
     <string name="contacts_record_payment">استلام دفعة</string>
     <string name="contacts_payments_restricted">اطلب من صاحب المتجر تفعيل الدفعات</string>
-    <string name="contacts_edit">تعديل البيانات</string>
-    <string name="contacts_whatsapp">تذكير على واتساب</string>
-    <string name="contacts_whatsapp_invalid">أضف رقم واتساب صحيحًا من تعديل البيانات أولًا.</string>
+    <string name="contacts_edit">تعديل</string>
+    <string name="contacts_whatsapp">تذكير واتساب</string>
+    <string name="contacts_whatsapp_invalid">أضف رقم واتساب صحيحًا من «تعديل» في قائمة ⋯ أولًا.</string>
     <string name="contacts_whatsapp_missing">لا يوجد تطبيق لفتح رابط واتساب.</string>
     <string name="contacts_movements_title">الحركات</string>
     <string name="contacts_movements_count">%1$d حركة</string>
@@ -36,8 +36,6 @@
     <string name="contacts_default_store">متجري</string>
     <string name="contacts_all_periods">كل الفترات</string>
     <string name="contacts_session_closed">انتهت الجلسة، سجّل الدخول من جديد.</string>
-    <string name="contacts_kind_payable">بضاعة بالدين</string>
-    <string name="contacts_kind_outgoing_payment">دفع للمورد</string>
     <string name="contacts_delete_offline">اتصل بالإنترنت لحذف الزبون.</string>
     <string name="contacts_delete_failed">تعذّر حذف الزبون. حاول مرة أخرى.</string>
     <string name="contacts_share_failed">تعذّرت مشاركة الكشف. حاول مرة أخرى.</string>
@@ -45,22 +43,17 @@
     <string name="contacts_pay_supplier">دفع للمورد</string>
     <string name="contacts_more">خيارات أخرى</string>
     <string name="contacts_back">رجوع إلى الأشخاص</string>
-    <string name="contacts_after_each">الرصيد بعد كل حركة</string>
-    <string name="contacts_type_customer">زبون</string>
-    <string name="contacts_info_phone">الهاتف</string>
-    <string name="contacts_info_category">التصنيف</string>
-    <string name="contacts_info_note">ملاحظات</string>
-    <string name="contacts_info_none">لم يُضف · عدّله من ⋯</string>
     <string name="contacts_type_supplier">مورد</string>
+    <string name="contacts_reminder_text">مرحبًا %1$s، معك %2$s. تذكير ودّي: عليك دين %3$s.</string>
     <string name="contacts_supplier_explain">ما عليك لهذا المورد. يقل حين تدفع له.</string>
-    <string name="contacts_order">الترتيب: %1$s. اضغط للتغيير</string>
 
     <!-- Credit: a payment above the debt, and a debt the credit paid for. -->
-    <string name="contacts_row_settled_credit">سدّد %1$s · %2$s رصيد</string>
+    <string name="contacts_row_settled_credit">سدّد %1$s، %2$s رصيد</string>
+    <string name="contacts_row_left">باقي %1$s من %2$s</string>
     <string name="contacts_row_offset">خُصم من الرصيد %1$s</string>
     <string name="contacts_delete_debt_title">حذف الدين؟</string>
     <string name="contacts_delete_payment_title">حذف الدفعة؟</string>
-    <string name="contacts_delete_entry_message">مبلغ الحركة: %1$s\nالرصيد الحالي: %2$s\nالرصيد المتوقع بعد الحذف: %3$s</string>
+    <string name="contacts_delete_entry_message">مبلغ الحركة: %1$s\nقبل الحذف: %2$s\nبعد الحذف: %3$s</string>
     <string name="contacts_delete_debt_action">حذف الدين</string>
     <string name="contacts_delete_payment_action">حذف الدفعة</string>
     <string name="contacts_deleted_debt">حُذف الدين.</string>
@@ -72,4 +65,13 @@
     <string name="contacts_delete_credit_used">استُخدم جزء من هذا الرصيد، فلا يمكن حذف الدفعة.</string>
     <string name="contacts_delete_debt_paid">احذف دفعات هذا الدين أولًا.</string>
     <string name="contacts_delete_debt_offset">سُدّد جزء من هذا الدين من الرصيد، فلا يمكن حذفه.</string>
+    <string name="contacts_settled_count">المسددة (%1$d)</string>
+    <string name="contacts_settled_open">مفتوحة</string>
+    <string name="contacts_settled_closed">مغلقة</string>
+    <string name="contacts_row_is_settled">ضمن المسددة</string>
+    <string name="contacts_nothing_open">لا يوجد شيء مفتوح.</string>
+    <string name="contacts_code">رمز واتساب: %1$s</string>
+    <string name="contacts_code_title">رمز واتساب</string>
+    <string name="contacts_code_offline">اتصل بالإنترنت لتغيير رمز واتساب.</string>
+    <string name="contacts_code_failed">تعذّر تغيير رمز واتساب. حاول مرة أخرى.</string>
 </resources>

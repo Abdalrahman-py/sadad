@@ -73,7 +73,7 @@ class AppLock(
     mutableLocked.value = false
   }
 
-  /** Call before launching speech input or a system picker, so coming back does not lock. */
+  /** Call before launching a system picker or the share sheet, so coming back does not lock. */
   fun skipNextLock() = skip.set(true)
 
   fun appStopped() {

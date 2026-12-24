@@ -7,26 +7,47 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailDefaults
+import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.ScaffoldDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
@@ -36,6 +57,8 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -49,6 +72,11 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.createSavedStateHandle
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavDestination
 import androidx.navigation.NavDestination.Companion.hasRoute
@@ -73,10 +101,15 @@ import com.sadad.app.feature.contactform.ContactFormScreen
 import com.sadad.app.feature.contactpicker.ContactPickerScreen
 import com.sadad.app.feature.contactpicker.PickedContact
 import com.sadad.app.feature.contacts.ContactDetailScreen
+import com.sadad.app.feature.history.HistoryScreen
+import com.sadad.app.feature.history.HistoryViewModel
+import com.sadad.app.feature.history.Period
+import com.sadad.app.feature.history.statementSource
 import com.sadad.app.feature.home.HomeScreen
 import com.sadad.app.feature.lock.LockGate
 import com.sadad.app.feature.notifications.NotificationsScreen
 import com.sadad.app.feature.people.PeopleScreen
+import com.sadad.app.feature.people.peopleViewModel
 import com.sadad.app.feature.quickadd.PendingEntrySnackbar
 import com.sadad.app.feature.quickadd.QUICK_ADD_RESTART
 import com.sadad.app.feature.quickadd.QuickAddScreen
@@ -87,10 +120,12 @@ import com.sadad.app.feature.updates.AppUpdateScreen
 import com.sadad.app.feature.updates.UpdateCenter
 import com.sadad.app.feature.updates.UpdateState
 import com.sadad.app.rememberGraph
+import com.sadad.app.requireGraph
 import com.sadad.app.ui.components.AppSnackbarHost
 import com.sadad.app.ui.components.sadadPageBackground
 import com.sadad.app.ui.theme.SadadTheme
 import com.sadad.app.ui.theme.sadadBrand
+import java.time.LocalDate
 import kotlin.reflect.KClass
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOf
@@ -118,7 +153,21 @@ fun SadadApp(
           LocalLayoutDirection provides LayoutDirection.Rtl,
           LocalGraph provides graph,
       ) {
-        SadadShell(navController, startDestination, syncDot) {
+        SadadShell(
+            navController,
+            startDestination,
+            syncDot,
+            listPane = { peopleEntry ->
+              // The People entry's own view model, so the search and filter are the same list's.
+              CompositionLocalProvider(LocalViewModelStoreOwner provides peopleEntry) {
+                PeopleScreen(
+                    viewModel = peopleViewModel(),
+                    onOpenContact = navController::openBesideList,
+                    onAdd = { navController.navigate(ContactForm()) { popUpTo<People>() } },
+                )
+              }
+            },
+        ) {
           composable<Login> {
             LoginScreen(
                 onNavigate = navController::navigateAuth,
@@ -135,30 +184,18 @@ fun SadadApp(
           composable<Home> {
             HomeScreen(
                 onOpenContact = { navController.navigate(ContactDetail(it)) },
-                // Not navigateTab: restoring the tab's saved entry would bring back its old filter.
-                onOpenPeople = { filter ->
-                  navController.navigate(People(filter)) {
-                    popUpTo(navController.graph.findStartDestination().id) { saveState = true }
-                    launchSingleTop = true
-                  }
-                },
                 onRecord = { navController.navigate(QuickAdd()) },
-                // Not navigateTab either: a restored Statement entry keeps its old period.
-                onOpenMonth = {
-                  navController.navigate(
-                      Activity(period = com.sadad.app.feature.history.HistoryViewModel.ROUTE_MONTH)
-                  ) {
-                    popUpTo(navController.graph.findStartDestination().id) { saveState = true }
-                    launchSingleTop = true
-                  }
-                },
+                onOpenYesterday = navController::openYesterday,
             )
           }
           composable<People> {
-            PeopleScreen(
-                onOpenContact = { navController.navigate(ContactDetail(it)) },
-                onAdd = { navController.navigate(ContactForm()) },
-            )
+            // Beside the list, which the shell draws, this page is only the empty detail pane.
+            if (LocalListDetail.current) NoPersonChosen()
+            else
+                PeopleScreen(
+                    onOpenContact = { navController.navigate(ContactDetail(it)) },
+                    onAdd = { navController.navigate(ContactForm()) },
+                )
           }
           composable<ContactDetail> {
             val contactId = it.toRoute<ContactDetail>().contactId
@@ -217,11 +254,15 @@ fun SadadApp(
                 onOpenTrash = {
                   navController.navigate(Trash) { popUpTo<QuickAdd> { inclusive = true } }
                 },
-                onOpenContact = navController::returnToContact,
             )
           }
           composable<Activity> {
-            ActivityScreen(onOpenContact = { navController.navigate(ContactDetail(it)) })
+            val openContact: (String) -> Unit = { navController.navigate(ContactDetail(it)) }
+            if (it.toRoute<Activity>().period == ROUTE_YESTERDAY) {
+              HistoryScreen(onOpenContact = openContact, historyViewModel = yesterdayStatement())
+            } else {
+              ActivityScreen(onOpenContact = openContact)
+            }
           }
           composable<Store> {
             StoreScreen(
@@ -291,6 +332,9 @@ private fun UpdatePrompt(onOpen: () -> Unit) {
  * the content as padding; no screen handles them itself. The one snackbar host sits above the
  * bottom bar and the keyboard, and the screen transitions are set here once. `internal` so the
  * shell and inset tests can render real or stub destinations in the real shell.
+ *
+ * Width changes presentation only, never the back stack: from [RailWidth] a rail replaces the bar
+ * and pages keep to [ReadableWidth]; from [ListDetailWidth] [listPane] stays beside People's pages.
  */
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
@@ -298,17 +342,24 @@ internal fun SadadShell(
     navController: NavHostController,
     startDestination: Any,
     syncDot: SyncDot,
+    listPane: (@Composable (NavBackStackEntry) -> Unit)? = null,
     destinations: NavGraphBuilder.() -> Unit,
-) {
+) = BoxWithConstraints {
+  val rail = maxWidth >= RailWidth
+  val listDetail = listPane != null && maxWidth >= ListDetailWidth
   val entry = navController.currentBackStackEntryAsState().value
   val destination = entry?.destination
   val fromStore = navController.previousBackStackEntry?.destination?.hasRoute<Store>() == true
-  // The keyboard covers the bottom bar, so it hides while the keyboard is visible.
   val showNavigation =
-      !WindowInsets.isImeVisible &&
-          destination != null &&
+      destination != null &&
           (!destination.isAny(AUTH_GATES) ||
               (fromStore && !destination.hasRoute<AwaitingApproval>()))
+  // The People page under the one on screen, if any: a person opened from elsewhere has no list.
+  val peopleEntry =
+      remember(entry) { runCatching { navController.getBackStackEntry<People>() }.getOrNull() }
+  val besideList = peopleEntry.takeIf {
+    listDetail && destination.isAny(listOf(People::class, ContactDetail::class))
+  }
   val storeName by rememberStoreName()
   val tabTitle =
       tabTitle(destination)?.let { res ->
@@ -317,7 +368,8 @@ internal fun SadadShell(
       }
   val pushedTitle =
       // The contact's name heads its page, so its bar carries only back and the page's actions.
-      if (destination.isAny(listOf(ContactDetail::class))) ""
+      if (destination.isAny(listOf(ContactDetail::class)))
+          if (besideList != null) stringResource(R.string.people_title) else ""
       else
           pushedTitle(entry, navController.previousBackStackEntry != null)?.let {
             stringResource(it)
@@ -331,74 +383,107 @@ internal fun SadadShell(
   CompositionLocalProvider(
       LocalAppSnackbar provides snackbar,
       LocalTopBarActions provides actions,
+      LocalListDetail provides listDetail,
   ) {
     PendingEntrySnackbar(snackbar.host)
-    Scaffold(
-        modifier = Modifier.nestedScroll(barScroll.nestedScrollConnection).sadadPageBackground(),
-        containerColor = Color.Transparent,
-        contentColor = MaterialTheme.colorScheme.onBackground,
-        topBar = {
-          val title = tabTitle ?: pushedTitle
-          if (title != null) {
-            AppTopBar(
-                title = title,
-                onOpenNotifications = {
-                  navController.navigate(Notifications) { launchSingleTop = true }
-                },
-                onBack =
-                    if (tabTitle == null)
-                        ({
-                          // A Contact opened from a reminder is the first screen: back goes to
-                          // People.
-                          if (
-                              !navController.navigateUp() &&
-                                  destination.isAny(listOf(ContactDetail::class))
+    // One Scaffold and one NavHost at every width, so a resize never rebuilds a page. The rail is
+    // the first child: the start side, the right in Arabic.
+    Row(Modifier.sadadPageBackground()) {
+      if (rail && showNavigation) SadadRail(navController, syncDot)
+      Scaffold(
+          modifier =
+              Modifier.weight(1f)
+                  .nestedScroll(barScroll.nestedScrollConnection)
+                  // The rail already stands clear of the system's start edge.
+                  .then(
+                      if (rail && showNavigation)
+                          Modifier.consumeWindowInsets(
+                              NavigationRailDefaults.windowInsets.only(WindowInsetsSides.Start)
                           )
-                              navController.navigateTab(People())
-                        })
-                    else null,
-                scrollBehavior = barScroll,
-                actions = { actions.content?.invoke(this) },
+                      else Modifier
+                  ),
+          containerColor = Color.Transparent,
+          contentColor = MaterialTheme.colorScheme.onBackground,
+          topBar = {
+            val title = tabTitle ?: pushedTitle
+            if (title != null) {
+              AppTopBar(
+                  title = title,
+                  onOpenNotifications = {
+                    navController.navigate(Notifications) { launchSingleTop = true }
+                  },
+                  onBack =
+                      if (tabTitle == null)
+                          ({
+                            // A Contact opened from a reminder is the first screen: back goes to
+                            // People.
+                            if (
+                                !navController.navigateUp() &&
+                                    destination.isAny(listOf(ContactDetail::class))
+                            )
+                                navController.navigateTab(People())
+                          })
+                      else null,
+                  scrollBehavior = barScroll,
+                  actions = { actions.content?.invoke(this) },
+              )
+            }
+          },
+          // The keyboard covers the bottom bar, so it hides while the keyboard is visible.
+          bottomBar = {
+            if (!rail && showNavigation && !WindowInsets.isImeVisible)
+                SadadBottomBar(navController, syncDot)
+          },
+          snackbarHost = { AppSnackbarHost(snackbar.host) },
+          // The keyboard hides the bottom bar, so the snackbar and the content clear the keyboard.
+          contentWindowInsets = ScaffoldDefaults.contentWindowInsets.union(WindowInsets.ime),
+      ) { insets ->
+        // Consumed, so a destination with its own Scaffold does not add the bar or keyboard
+        // insets again; every destination clears the keyboard without handling it itself.
+        Row(Modifier.padding(insets).consumeWindowInsets(insets)) {
+          if (besideList != null)
+              Box(Modifier.width(ListPaneWidth)) { listPane?.invoke(besideList) }
+          Box(Modifier.weight(1f), contentAlignment = Alignment.TopCenter) {
+            NavHost(
+                navController = navController,
+                startDestination = startDestination,
+                modifier =
+                    (if (rail) Modifier.widthIn(max = ReadableWidth) else Modifier).fillMaxSize(),
+                // Fade through, like the tabs: the old page is gone before the pushed one fades in
+                // with a
+                // short slide from inline-end (the left in RTL), so the two never show through each
+                // other. Back is the exact reverse, and predictive back scrubs it.
+                enterTransition = {
+                  if (isTabSwitch(pop = false))
+                      fadeIn(tween(TAB_FADE_IN_MS, delayMillis = TAB_FADE_OUT_MS))
+                  else
+                      fadeIn(tween(PUSH_FADE_IN_MS, delayMillis = PUSH_FADE_OUT_MS)) +
+                          slideIntoContainer(SlideDirection.Start, motion.fastSpatialSpec()) {
+                            it / 10
+                          }
+                },
+                exitTransition = {
+                  if (isTabSwitch(pop = false)) fadeOut(tween(TAB_FADE_OUT_MS))
+                  else fadeOut(tween(PUSH_FADE_OUT_MS))
+                },
+                popEnterTransition = {
+                  if (isTabSwitch(pop = true))
+                      fadeIn(tween(TAB_FADE_IN_MS, delayMillis = TAB_FADE_OUT_MS))
+                  else fadeIn(tween(PUSH_FADE_IN_MS, delayMillis = PUSH_FADE_OUT_MS))
+                },
+                popExitTransition = {
+                  if (isTabSwitch(pop = true)) fadeOut(tween(TAB_FADE_OUT_MS))
+                  else
+                      fadeOut(tween(PUSH_FADE_OUT_MS)) +
+                          slideOutOfContainer(SlideDirection.End, motion.fastSpatialSpec()) {
+                            it / 10
+                          }
+                },
+                builder = destinations,
             )
           }
-        },
-        bottomBar = { if (showNavigation) SadadBottomBar(navController, syncDot) },
-        snackbarHost = { AppSnackbarHost(snackbar.host) },
-        // The keyboard hides the bottom bar, so the snackbar and the content clear the keyboard.
-        contentWindowInsets = ScaffoldDefaults.contentWindowInsets.union(WindowInsets.ime),
-    ) { insets ->
-      NavHost(
-          navController = navController,
-          startDestination = startDestination,
-          // Consumed, so a destination with its own Scaffold does not add the bar or keyboard
-          // insets again; every destination clears the keyboard without handling it itself.
-          modifier = Modifier.padding(insets).consumeWindowInsets(insets),
-          // A pushed page fades in with a short slide from inline-end (the left in RTL) over the
-          // old page fading out; back is the exact reverse, and predictive back scrubs it.
-          enterTransition = {
-            if (isTabSwitch(pop = false))
-                fadeIn(tween(TAB_FADE_IN_MS, delayMillis = TAB_FADE_OUT_MS))
-            else
-                fadeIn(motion.fastEffectsSpec()) +
-                    slideIntoContainer(SlideDirection.Start, motion.fastSpatialSpec()) { it / 10 }
-          },
-          exitTransition = {
-            if (isTabSwitch(pop = false)) fadeOut(tween(TAB_FADE_OUT_MS))
-            else fadeOut(motion.fastEffectsSpec(), targetAlpha = PUSHED_UNDER_ALPHA)
-          },
-          popEnterTransition = {
-            if (isTabSwitch(pop = true))
-                fadeIn(tween(TAB_FADE_IN_MS, delayMillis = TAB_FADE_OUT_MS))
-            else fadeIn(motion.fastEffectsSpec(), initialAlpha = PUSHED_UNDER_ALPHA)
-          },
-          popExitTransition = {
-            if (isTabSwitch(pop = true)) fadeOut(tween(TAB_FADE_OUT_MS))
-            else
-                fadeOut(motion.fastEffectsSpec()) +
-                    slideOutOfContainer(SlideDirection.End, motion.fastSpatialSpec()) { it / 10 }
-          },
-          builder = destinations,
-      )
+        }
+      }
     }
   }
 }
@@ -416,7 +501,9 @@ private fun AnimatedContentTransitionScope<NavBackStackEntry>.isTabSwitch(pop: B
 private val TAB_ROOTS = listOf(Home::class, People::class, Activity::class, Store::class)
 
 /** The page under a push only fades slightly; back brings it up from there. */
-private const val PUSHED_UNDER_ALPHA = 0.6f
+// Material fade through: the old page leaves in the first 90 ms of 300.
+private const val PUSH_FADE_OUT_MS = 90
+private const val PUSH_FADE_IN_MS = 210
 private const val TAB_FADE_OUT_MS = 50
 private const val TAB_FADE_IN_MS = 100
 
@@ -487,7 +574,8 @@ private enum class Tab {
 /** The tab a destination belongs to. */
 private fun activeTab(destination: NavDestination?): Tab? =
     when {
-      destination.isAny(listOf(QuickAdd::class)) -> null
+      // The bell's page belongs to no tab: lighting الرئيسية there says the owner is home.
+      destination.isAny(listOf(QuickAdd::class, Notifications::class)) -> null
       destination.isAny(listOf(People::class, ContactDetail::class, ContactForm::class)) ->
           Tab.PEOPLE
       destination.isAny(listOf(Activity::class)) -> Tab.ACTIVITY
@@ -504,6 +592,21 @@ private fun activeTab(destination: NavDestination?): Tab? =
       else -> Tab.HOME
     }
 
+/** «عرض الأمس». Not navigateTab: a restored Statement entry keeps its old period. */
+internal fun NavHostController.openYesterday() =
+    navigate(Activity(period = ROUTE_YESTERDAY)) {
+      popUpTo(graph.findStartDestination().id) { saveState = true }
+      launchSingleTop = true
+    }
+
+/** Whether yesterday's Statement is open, alone or under a page opened from it. */
+private fun NavHostController.holdsYesterday(): Boolean =
+    try {
+      getBackStackEntry<Activity>().toRoute<Activity>().period == ROUTE_YESTERDAY
+    } catch (_: IllegalArgumentException) {
+      false // No Statement on the stack.
+    }
+
 /** Switching tabs restores their state; tapping the current section returns to its root. */
 private fun NavHostController.navigateTab(destination: Any) {
   val target =
@@ -514,104 +617,181 @@ private fun NavHostController.navigateTab(destination: Any) {
         Store -> Tab.STORE
         else -> null
       }
+  // Yesterday's Statement is Home's detour, not the tab's page: never kept, so the tab opens today.
+  val yesterday = holdsYesterday()
   // Already on this tab's own page: nothing to do. Navigating again rebuilt the page under the tap.
-  if (currentDestination?.hasRoute(destination::class) == true) return
+  if (currentDestination?.hasRoute(destination::class) == true && !yesterday) return
   val sameSection = activeTab(currentDestination) == target
   navigate(destination) {
-    popUpTo(graph.findStartDestination().id) { saveState = !sameSection }
+    popUpTo(graph.findStartDestination().id) { saveState = !sameSection && !yesterday }
     launchSingleTop = true
     restoreState = !sameSection && destination != Home
   }
 }
 
+/** The bar's two top corners are rounded; the bottom stays flat on the screen edge. */
+private val BottomBarShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+
+/** The four tabs' row height, as the stock bar had. */
+private val BottomBarHeight = 80.dp
+
+/** The raised centre button: a 64 dp green circle whose top sits 16 dp above the bar. */
+private val RecordSize = 64.dp
+private val RecordLift = 16.dp
+
 /**
- * الرئيسية · الأشخاص · «+» تسجيل · الحركات · المتجر, right to left (the Nav board), on the M3
- * [NavigationBar]. المتجر carries the [syncDot] badge. `internal` so the shell tests can render it
- * alone.
+ * الرئيسية · الأشخاص · «+» تسجيل · الحركات · المتجر, right to left (the Nav board). The bar has
+ * rounded top corners and a flat bottom; the centre «+» is a raised green circle with no visible
+ * text, spoken as [R.string.nav_record_description]. The four tabs are stock Expressive items.
+ * المتجر carries the [syncDot] badge. `internal` so the shell tests can render it alone.
  */
 @Composable
 internal fun SadadBottomBar(navController: NavHostController, syncDot: SyncDot) {
   val active = activeTab(navController.currentBackStackEntryAsState().value?.destination)
-  NavigationBar {
-    TabItem(
-        R.string.nav_home,
-        R.drawable.ic_home,
-        R.drawable.ic_home_fill,
-        ScreenTag.NAV_HOME,
-        active == Tab.HOME,
+  Box(Modifier.fillMaxWidth().testTag(ScreenTag.NAV_BAR)) {
+    Surface(
+        shape = BottomBarShape,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        modifier = Modifier.fillMaxWidth().padding(top = RecordLift),
     ) {
-      navController.navigateTab(Home)
-    }
-    TabItem(
-        R.string.nav_people,
-        R.drawable.ic_people,
-        R.drawable.ic_people_fill,
-        ScreenTag.NAV_PEOPLE,
-        active == Tab.PEOPLE,
-    ) {
-      navController.navigateTab(People())
-    }
-    RecordItem {
-      val entry = navController.currentBackStackEntry
-      if (entry?.destination?.hasRoute<QuickAdd>() == true) {
-        // Already adding an entry: the screen starts a new one, asking before typing is lost.
-        entry.savedStateHandle[QUICK_ADD_RESTART] = true
-      } else {
-        navController.navigate(QuickAdd()) { launchSingleTop = true }
+      Row(
+          modifier =
+              Modifier.fillMaxWidth()
+                  .windowInsetsPadding(WindowInsets.navigationBars)
+                  .height(BottomBarHeight)
+                  .selectableGroup(),
+          verticalAlignment = Alignment.CenterVertically,
+      ) {
+        NavTab.entries.forEach { item ->
+          // The centre slot: «+» is drawn above the bar, outside its rounded surface.
+          if (item == NavTab.ACTIVITY) Spacer(Modifier.weight(1f))
+          TabItem(item, item.tab == active, syncDot) { navController.navigateTab(item.route()) }
+        }
       }
     }
-    TabItem(
-        R.string.nav_activity,
-        R.drawable.ic_activity,
-        R.drawable.ic_activity_fill,
-        ScreenTag.NAV_ACTIVITY,
-        active == Tab.ACTIVITY,
+    RecordItem(modifier = Modifier.align(Alignment.TopCenter), onClick = navController::record)
+  }
+}
+
+/** The same tabs down the start side of a wide window, with «+» above them. */
+@Composable
+private fun SadadRail(navController: NavHostController, syncDot: SyncDot) {
+  val active = activeTab(navController.currentBackStackEntryAsState().value?.destination)
+  NavigationRail(
+      modifier = Modifier.testTag(ScreenTag.NAV_RAIL),
+      containerColor = MaterialTheme.colorScheme.surfaceContainer,
+      header = { RecordItem(onClick = navController::record) },
+  ) {
+    // A phone on its side is short: the tabs scroll rather than clip.
+    Column(
+        Modifier.verticalScroll(rememberScrollState()).selectableGroup(),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-      navController.navigateTab(Activity())
+      NavTab.entries.forEach { item ->
+        val dot = item.dot(syncDot)
+        val description = tabDescription(item.label, dot)
+        NavigationRailItem(
+            selected = item.tab == active,
+            onClick = { navController.navigateTab(item.route()) },
+            icon = { TabIcon(item, item.tab == active, dot) },
+            label = { Text(stringResource(item.label)) },
+            modifier = Modifier.semantics { contentDescription = description }.testTag(item.tag),
+        )
+      }
     }
-    TabItem(
-        R.string.nav_store,
-        R.drawable.ic_store,
-        R.drawable.ic_store_fill,
-        ScreenTag.NAV_STORE,
-        active == Tab.STORE,
-        syncDot,
-    ) {
-      navController.navigateTab(Store)
-    }
+  }
+}
+
+/** The four tabs in their order, for the bar and the rail alike. */
+private enum class NavTab(
+    val tab: Tab,
+    val label: Int,
+    val icon: Int,
+    val selectedIcon: Int,
+    val tag: String,
+    val route: () -> Any,
+) {
+  HOME(
+      Tab.HOME,
+      R.string.nav_home,
+      R.drawable.ic_home,
+      R.drawable.ic_home_fill,
+      ScreenTag.NAV_HOME,
+      { Home },
+  ),
+  PEOPLE(
+      Tab.PEOPLE,
+      R.string.nav_people,
+      R.drawable.ic_people,
+      R.drawable.ic_people_fill,
+      ScreenTag.NAV_PEOPLE,
+      { People() },
+  ),
+  ACTIVITY(
+      Tab.ACTIVITY,
+      R.string.nav_activity,
+      R.drawable.ic_activity,
+      R.drawable.ic_activity_fill,
+      ScreenTag.NAV_ACTIVITY,
+      { Activity() },
+  ),
+  STORE(
+      Tab.STORE,
+      R.string.nav_store,
+      R.drawable.ic_store,
+      R.drawable.ic_store_fill,
+      ScreenTag.NAV_STORE,
+      { Store },
+  );
+
+  /** Only المتجر carries the sync badge. */
+  fun dot(syncDot: SyncDot) = if (this == STORE) syncDot else SyncDot.NONE
+}
+
+private fun NavHostController.record() {
+  val entry = currentBackStackEntry
+  if (entry?.destination?.hasRoute<QuickAdd>() == true) {
+    // Already adding an entry: the screen starts a new one, asking before typing is lost.
+    entry.savedStateHandle[QUICK_ADD_RESTART] = true
+  } else {
+    navigate(QuickAdd()) { launchSingleTop = true }
   }
 }
 
 @Composable
 private fun RowScope.TabItem(
-    labelRes: Int,
-    iconRes: Int,
-    selectedIconRes: Int,
-    tag: String,
+    item: NavTab,
     selected: Boolean,
-    syncDot: SyncDot = SyncDot.NONE,
+    syncDot: SyncDot,
     onClick: () -> Unit,
 ) {
-  val description =
-      stringResource(
-          when (syncDot) {
-            SyncDot.NONE -> labelRes
-            SyncDot.PENDING -> R.string.nav_store_pending
-            SyncDot.OFFLINE -> R.string.nav_store_offline
-            SyncDot.STUCK -> R.string.nav_store_stuck
-          }
-      )
+  val dot = item.dot(syncDot)
+  val description = tabDescription(item.label, dot)
   NavigationBarItem(
       selected = selected,
       onClick = onClick,
-      icon = {
-        BadgedBox(badge = { SyncBadge(syncDot) }) {
-          Icon(painterResource(if (selected) selectedIconRes else iconRes), null)
-        }
-      },
-      label = { Text(stringResource(labelRes)) },
-      modifier = Modifier.semantics { contentDescription = description }.testTag(tag),
+      icon = { TabIcon(item, selected, dot) },
+      label = { Text(stringResource(item.label)) },
+      modifier = Modifier.semantics { contentDescription = description }.testTag(item.tag),
   )
+}
+
+@Composable
+private fun tabDescription(label: Int, syncDot: SyncDot): String =
+    stringResource(
+        when (syncDot) {
+          SyncDot.NONE -> label
+          SyncDot.PENDING -> R.string.nav_store_pending
+          SyncDot.OFFLINE -> R.string.nav_store_offline
+          SyncDot.STUCK -> R.string.nav_store_stuck
+        }
+    )
+
+@Composable
+private fun TabIcon(item: NavTab, selected: Boolean, syncDot: SyncDot) {
+  BadgedBox(badge = { SyncBadge(syncDot) }) {
+    Icon(painterResource(if (selected) item.selectedIcon else item.icon), null)
+  }
 }
 
 /** Pending shows a clock, offline or stuck an alert mark: the state is never colour alone. */
@@ -640,24 +820,66 @@ private fun SyncBadge(syncDot: SyncDot) {
 private data class BadgeLook(val fill: Color, val ink: Color, val glyph: Int, val tag: String)
 
 /**
- * «تسجيل»: a debt or a payment, starting from the person. A stock item that opens Quick Add; its
- * filled icon sets it apart from the tabs, and it is never the selected one.
+ * «تسجيل»: the raised green «+» circle. It carries no visible text and is never selected; the same
+ * look opens Quick Add and while it is open.
  */
 @Composable
-private fun RowScope.RecordItem(onClick: () -> Unit) {
+private fun RecordItem(modifier: Modifier = Modifier, onClick: () -> Unit) {
   val description = stringResource(R.string.nav_record_description)
-  NavigationBarItem(
-      selected = false,
+  // An M3 FAB kept round (ticket 245): it sits in the bar's centre slot, not above the bar.
+  FloatingActionButton(
       onClick = onClick,
-      icon = { Icon(painterResource(R.drawable.ic_add_circle_fill), null) },
-      label = { Text(stringResource(R.string.nav_record)) },
       modifier =
-          Modifier.semantics { contentDescription = description }.testTag(ScreenTag.NAV_RECORD),
-  )
+          modifier
+              .size(RecordSize)
+              .semantics { contentDescription = description }
+              .testTag(ScreenTag.NAV_RECORD),
+      shape = CircleShape,
+      // The dark green in both themes, to hold the light «+».
+      containerColor =
+          if (sadadBrand.isDark) MaterialTheme.colorScheme.inversePrimary
+          else MaterialTheme.colorScheme.primary,
+      contentColor =
+          if (sadadBrand.isDark) MaterialTheme.colorScheme.inverseSurface
+          else MaterialTheme.colorScheme.onPrimary,
+  ) {
+    Icon(painterResource(R.drawable.ic_record), null, Modifier.size(28.dp))
+  }
 }
 
 /** The back-stack key the contacts picker stores its [PickedContact] result under. */
 private const val PICKED = "pickedContact"
+
+/** A tap in the list pane: that person replaces whoever was open, so one back closes the pane. */
+private fun NavHostController.openBesideList(id: String) {
+  val open = currentBackStackEntry?.takeIf { it.destination.hasRoute<ContactDetail>() }
+  if (open?.toRoute<ContactDetail>()?.contactId == id) return
+  navigate(ContactDetail(id)) { popUpTo<People>() }
+}
+
+/** The detail pane before anyone is chosen. */
+@Composable
+private fun NoPersonChosen() {
+  Box(
+      Modifier.fillMaxSize().padding(24.dp).testTag(ScreenTag.NO_PERSON),
+      contentAlignment = Alignment.Center,
+  ) {
+    Text(
+        stringResource(R.string.people_choose_person),
+        style = MaterialTheme.typography.bodyLarge,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+  }
+}
+
+/** Whether the list stands beside the page. Read in the destination, never by the graph builder. */
+private val LocalListDetail = staticCompositionLocalOf { false }
+
+/** Material 3's medium and expanded window widths. */
+private val RailWidth = 600.dp
+private val ListDetailWidth = 840.dp
+private val ListPaneWidth = 360.dp
+private val ReadableWidth = 640.dp
 
 /** «حفظ فقط» (and edit): the person's page replaces the form; back from it is the list again. */
 internal fun NavHostController.openSavedContact(id: String) {
@@ -677,13 +899,27 @@ internal fun NavHostController.openFirstDebtRecording(id: String) {
   }
 }
 
+/** The `Activity` route's period from Home's «عرض الأمس». */
+private const val ROUTE_YESTERDAY = "yesterday"
+
 /**
- * A save from a Contact's «دين / دفعة»: Quick Add leaves the stack and that Contact shows, the one
- * underneath when it came from there (single top), not a second copy.
+ * The Statement on yesterday. A one-day custom range, because the Statement names a [Period.Day]
+ * «اليوم» whatever its date.
  */
-internal fun NavHostController.returnToContact(id: String) {
-  navigate(ContactDetail(id)) {
-    popUpTo<QuickAdd> { inclusive = true }
-    launchSingleTop = true
-  }
+@Composable
+private fun yesterdayStatement(): HistoryViewModel {
+  val graph = requireGraph()
+  return viewModel(
+      factory =
+          viewModelFactory {
+            initializer {
+              val yesterday = LocalDate.now().minusDays(1)
+              HistoryViewModel(
+                  graph.statementSource(),
+                  createSavedStateHandle(),
+                  initialPeriod = Period.Custom(yesterday, yesterday),
+              )
+            }
+          }
+  )
 }

@@ -17,13 +17,12 @@ import java.time.Clock
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -80,8 +79,6 @@ data class PeopleRow(
     val net: Cents,
     /** The newest entry about them, or when they were added. */
     val lastActiveAt: Instant,
-    /** What the row's second line says: their last activity, or «متأخر 3 أيام». */
-    val activity: String,
     /** Days past the oldest overdue receivable; null when they are not late. */
     val lateDays: Int?,
     /** «عميل دائم», «خضار وفواكه»: the category chosen when the person was added. */
@@ -92,28 +89,9 @@ data class PeopleRow(
   internal val nameKey: String = PersonSearch.normalize(name)
   internal val phoneDigits: String = PersonSearch.normalize(phone).filter(Char::isDigit)
 
-  /** The last three digits the row shows after «…»; "" when the person has no number. */
-  val phoneTail: String
-    get() = if (phone.isBlank()) "" else phone.filter(Char::isDigit).takeLast(3)
-
   /** Ready-made row strings, built where the row is built and read by the row unchanged. */
-  val initials: String = initialsOf(name)
-
   val balance: BalanceWordText = balanceWord(net.value)
-
-  /** The category as the row's identity line shows it; "" when there is none. */
-  val identityLine: String = if (category.isBlank()) "" else category
 }
-
-/** The first letter of the first two words, as the board's «خ ي» tiles. */
-internal fun initialsOf(name: String): String =
-    name
-        .trim()
-        .split(' ')
-        .filter { it.isNotEmpty() }
-        .take(2)
-        .joinToString("") { it.take(1) }
-        .ifEmpty { "؟" }
 
 data class PeopleState(
     val loaded: Boolean = false,
@@ -133,6 +111,8 @@ data class PeopleState(
     val queryInput: String = "",
     /** What the chips show, for the same reason. */
     val filterChoice: PeopleFilter = PeopleFilter.ALL,
+    /** Settings' «الموردون» switch: off, the menu has no suppliers filter. */
+    val suppliers: Boolean = false,
     /** What the sort button shows, for the same reason. */
     val sortChoice: PeopleSort = PeopleSort.RECENT,
 )
@@ -154,14 +134,13 @@ internal fun initialPeopleFilter(saved: SavedStateHandle): PeopleFilter {
 fun peopleUiState(
     summaries: List<ContactSummaryEntity>,
     drafts: List<ContactView>,
-    zone: ZoneId,
     today: LocalDate,
     query: String = "",
     filter: PeopleFilter = PeopleFilter.ALL,
     sort: PeopleSort = PeopleSort.RECENT,
 ): PeopleState =
     peopleUiState(
-        sortRows(summaryRows(summaries, drafts, zone, today), sort),
+        sortRows(summaryRows(summaries, drafts, today), sort),
         summaries.size,
         query,
         filter,
@@ -176,7 +155,6 @@ fun peopleUiState(
 internal fun summaryRows(
     summaries: List<ContactSummaryEntity>,
     drafts: List<ContactView>,
-    zone: ZoneId,
     today: LocalDate,
 ): List<PeopleRow> {
   val rows = summaries.map { row ->
@@ -194,7 +172,6 @@ internal fun summaryRows(
         supplier = row.kind == ContactKind.SUPPLIER,
         net = net,
         lastActiveAt = last,
-        activity = if (lateDays == null) activityText(last, today, zone) else lateText(lateDays),
         lateDays = lateDays,
         category = row.category,
     )
@@ -208,7 +185,6 @@ internal fun summaryRows(
         supplier = draft.kind == ContactKind.SUPPLIER,
         net = Cents.ZERO,
         lastActiveAt = draft.createdAt,
-        activity = activityText(draft.createdAt, today, zone),
         lateDays = null,
         category = draft.category,
         syncFailed = true,
@@ -226,13 +202,11 @@ internal fun summaryRows(
 internal fun summaryRowsFrom(
     summaries: List<ContactSummaryEntity>,
     outboxRows: List<OutboxRow>,
-    zone: ZoneId,
     today: LocalDate,
 ): List<PeopleRow> =
     summaryRows(
         summaries,
         failedDraftContacts(outboxRows, summaries.mapTo(HashSet()) { it.contactId }),
-        zone,
         today,
     )
 
@@ -307,31 +281,6 @@ private fun matches(row: PeopleRow, needle: String): Boolean {
   return row.phoneDigits.contains(digits)
 }
 
-/** «اليوم 10:24»، «أمس»، «قبل 5 أيام»، «قبل أسبوع»، «الشهر الماضي»: when they last moved. */
-internal fun activityText(at: Instant, today: LocalDate, zone: ZoneId): String {
-  val days = ChronoUnit.DAYS.between(at.atZone(zone).toLocalDate(), today).toInt()
-  return when {
-    days <= 0 -> "اليوم " + CLOCK.withZone(zone).format(at)
-    days == 1 -> "أمس"
-    days < 7 -> "قبل $days أيام"
-    days < 14 -> "قبل أسبوع"
-    days < 21 -> "قبل أسبوعين"
-    days < 30 -> "قبل ${days / 7} أسابيع"
-    days < 60 -> "الشهر الماضي"
-    days < 365 -> "قبل ${days / 30} أشهر"
-    else -> "قبل ${days / 365} سنة"
-  }
-}
-
-/** «متأخر يومًا واحدًا»، «متأخر يومين»، «متأخر 3 أيام»، «متأخر 15 يومًا». */
-internal fun lateText(days: Int): String =
-    when (days) {
-      1 -> "متأخر يومًا واحدًا"
-      2 -> "متأخر يومين"
-      in 3..10 -> "متأخر $days أيام"
-      else -> "متأخر $days يومًا"
-    }
-
 private fun parseDue(text: String): LocalDate? = runCatching { LocalDate.parse(text) }.getOrNull()
 
 private fun compareByArabicName(): Comparator<PeopleRow> {
@@ -350,9 +299,8 @@ class PeopleViewModel(
     private val source: PeopleSource,
     private val saved: SavedStateHandle,
     private val clock: Clock? = null,
+    suppliers: Flow<Boolean> = flowOf(false),
 ) : ViewModel() {
-
-  private data class Day(val zone: ZoneId, val today: LocalDate)
 
   private val query = MutableStateFlow(saved.get<String>(QUERY).orEmpty())
   private val filter = MutableStateFlow(initialPeopleFilter(saved))
@@ -378,12 +326,12 @@ class PeopleViewModel(
 
   init {
     val rows =
-        combine(source.summaryReady, day) { ready, current -> ready to current }
-            .flatMapLatest { (ready, current) ->
+        combine(source.summaryReady, day) { ready, today -> ready to today }
+            .flatMapLatest { (ready, today) ->
               if (ready) {
                 source.summariesAndOutbox.map { pair ->
                   pair?.let { (summaries, outboxRows) ->
-                    val all = summaryRowsFrom(summaries, outboxRows, current.zone, current.today)
+                    val all = summaryRowsFrom(summaries, outboxRows, today)
                     Rows(all, summaries.size, all.count { it.syncFailed })
                   }
                 }
@@ -399,14 +347,24 @@ class PeopleViewModel(
               rows?.let { Sorted(it, order, sortRows(it.all, order)) }
             }
             .flowOn(Dispatchers.Default)
+    // Off drops the chip for good, so switching on again does not filter the list unannounced.
     viewModelScope.launch {
-      combine(sorted, query, filter) { sorted, text, chip ->
-            if (sorted == null) {
-              PeopleState(query = text, filter = chip, sort = sort.value)
-            } else {
-              peopleUiState(sorted.list, sorted.rows.registered, text, chip, sorted.order)
-                  .copy(incomplete = sorted.rows.incomplete)
-            }
+      suppliers.collect { on ->
+        if (!on && filter.value == PeopleFilter.SUPPLIERS) onFilterChange(PeopleFilter.ALL)
+      }
+    }
+    viewModelScope.launch {
+      combine(sorted, query, filter, suppliers) { sorted, text, saved, on ->
+            // Off, a suppliers chip saved earlier must not hide everyone else.
+            val chip = saved.takeIf { on || it != PeopleFilter.SUPPLIERS } ?: PeopleFilter.ALL
+            val next =
+                if (sorted == null) {
+                  PeopleState(query = text, filter = chip, sort = sort.value)
+                } else {
+                  peopleUiState(sorted.list, sorted.rows.registered, text, chip, sorted.order)
+                      .copy(incomplete = sorted.rows.incomplete)
+                }
+            next.copy(suppliers = on)
           }
           .flowOn(Dispatchers.Default)
           .collect { next ->
@@ -448,7 +406,7 @@ class PeopleViewModel(
 
   /**
    * The screen cancels this wait when hidden and restarts it on return. It wakes at midnight
-   * because «اليوم 10:24» becomes «أمس» there, and «متأخر 3 أيام» gains a day.
+   * because every late person is a day later there.
    */
   suspend fun followDay() {
     while (true) {
@@ -460,11 +418,7 @@ class PeopleViewModel(
     }
   }
 
-  private fun dayNow(): Day {
-    val current = clock ?: Clock.systemDefaultZone()
-    val now = current.instant().atZone(current.zone)
-    return Day(now.zone, now.toLocalDate())
-  }
+  private fun dayNow(): LocalDate = LocalDate.now(clock ?: Clock.systemDefaultZone())
 
   private fun savedSort(): PeopleSort =
       saved.get<String>(SORT)?.let { name -> PeopleSort.entries.firstOrNull { it.name == name } }
@@ -479,5 +433,3 @@ private const val SORT = "people:sort"
 
 /** The `filter` argument of the `People(filter)` route, in the same handle. */
 private const val ROUTE_FILTER = "filter"
-
-private val CLOCK: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm", Locale.US)

@@ -10,8 +10,6 @@ enum class ExportLabel(@StringRes val resourceId: Int) {
   OWNER(R.string.export_owner),
   CONTACT(R.string.export_contact),
   PHONE(R.string.export_phone),
-  CATEGORY(R.string.export_category),
-  CONTACT_NOTE(R.string.export_contact_note),
   PERIOD(R.string.export_period),
   DATE(R.string.export_date),
   MOVEMENT(R.string.export_movement),
@@ -25,12 +23,19 @@ enum class ExportLabel(@StringRes val resourceId: Int) {
   CLOSING_DESCRIPTION(R.string.export_closing_description),
   DEBT(R.string.export_debt),
   PAYMENT(R.string.export_payment),
+  SUPPLIER_DEBT(R.string.quickadd_debt_supplier),
+  SUPPLIER_PAYMENT(R.string.quickadd_pay_supplier),
   TOTAL(R.string.export_total),
   EMPTY(R.string.export_empty),
   CONTINUED(R.string.export_continued),
   REGISTERED_BY(R.string.export_registered_by),
   PAGE(R.string.export_page),
   SHARE(R.string.export_share),
+  SUMMARY(R.string.export_summary),
+  COLLECTED(R.string.export_collected),
+  NET(R.string.export_net),
+  TIME(R.string.export_time),
+  AMOUNT(R.string.export_amount),
 }
 
 /** Resource values are loaded once; the workbook writer needs no Android runtime. */

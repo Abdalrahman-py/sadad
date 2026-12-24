@@ -41,6 +41,30 @@ class Sessions(
   private val mutex = Mutex()
 
   /**
+   * The password a forced first sign-in just used, so the change screen need not ask for it again.
+   * Memory only: never saved state, disk, logs or Sentry.
+   */
+  @Volatile
+  var temporaryPassword: String? = null
+    private set
+
+  /** Ignored unless the open session still has to change its password. */
+  suspend fun holdTemporaryPassword(password: String) = mutex.withLock {
+    if (access.value?.forcePasswordChange == true) temporaryPassword = password
+  }
+
+  /**
+   * The only writer of [access]: the held password goes with the session it signed in, whether that
+   * session ends, gives way to another store's, or no longer has to change it.
+   */
+  private fun setAccess(session: AuthSession?) {
+    if (session?.forcePasswordChange != true || session.userId != access.value?.userId) {
+      temporaryPassword = null
+    }
+    access.value = session
+  }
+
+  /**
    * Signs in and creates the store's account on first sign-in. It returns once the session exists;
    * opening the store is the next route's job (`AppGraph.startRoute`), so a slow ledger never reads
    * as a slow password. A failed step leaves no token behind, and the previously open store is
@@ -86,7 +110,7 @@ class Sessions(
           if (refreshed.userId != storeUserId) throw ApiException(401, "authorization_required")
           accounts.saveRefreshToken(storeUserId, refreshed.refreshToken)
           syncAccess[storeUserId] = refreshed
-          if (accounts.file().activeStoreUserId == storeUserId) access.value = refreshed
+          if (accounts.file().activeStoreUserId == storeUserId) setAccess(refreshed)
           refreshed
         } catch (refused: ApiException) {
           if (refused.status != 400 && refused.status != 401) throw refused
@@ -103,7 +127,7 @@ class Sessions(
   private suspend fun invalidateLocked(storeUserId: String) {
     accounts.clearRefreshToken(storeUserId)
     syncAccess.remove(storeUserId)
-    if (access.value?.userId == storeUserId) access.value = null
+    if (access.value?.userId == storeUserId) setAccess(null)
   }
 
   /**
@@ -111,8 +135,15 @@ class Sessions(
    * after the change, which used to send the owner back to Login.
    */
   suspend fun changePassword(current: String, new: String): Unit = mutex.withLock {
-    val session = validLocked() ?: error("not signed in")
-    auth.changePassword(session.accessToken, current, new)
+    val session = validLocked() ?: throw noSessionLocked()
+    try {
+      auth.changePassword(session.accessToken, current, new)
+    } catch (refused: ApiException) {
+      if (refused.code == "current_password_incorrect") temporaryPassword = null
+      throw refused
+    }
+    // Before the new sign-in, which can fail: the old password no longer works.
+    temporaryPassword = null
     val username = checkNotNull(accounts.account(session.userId)).username
     try {
       storeLocked(auth.signIn(username, new))
@@ -136,14 +167,14 @@ class Sessions(
     }
     val storeUserId = accounts.file().activeStoreUserId
     if (storeUserId != null) invalidateLocked(storeUserId)
-    access.value = null
+    setAccess(null)
     host.close()
   }
 
   /** Closes the open scope and opens [storeUserId]; without a refresh token it stays at Login. */
   suspend fun switchTo(storeUserId: String): Unit = mutex.withLock {
     val account = accounts.account(storeUserId) ?: return@withLock
-    access.value = null
+    setAccess(null)
     host.close()
     accounts.setActive(storeUserId)
     if (account.sealedRefreshToken != null) host.open(account)
@@ -189,7 +220,7 @@ class Sessions(
   /** Drops the in-memory token for a store the graph is removing. */
   internal fun leave(storeUserId: String) {
     syncAccess.remove(storeUserId)
-    if (access.value?.userId == storeUserId) access.value = null
+    if (access.value?.userId == storeUserId) setAccess(null)
   }
 
   internal fun inMemorySession(storeUserId: String): AuthSession? =
@@ -218,7 +249,7 @@ class Sessions(
   private suspend fun storeLocked(session: AuthSession) {
     accounts.saveRefreshToken(session.userId, session.refreshToken)
     syncAccess[session.userId] = session
-    access.value = session
+    setAccess(session)
   }
 
   private suspend fun validLocked(): AuthSession? {
@@ -229,6 +260,12 @@ class Sessions(
     } catch (_: IOException) {
       session
     }
+  }
+
+  /** Why there is no session: signed out, or signed in but offline since the app started. */
+  private suspend fun noSessionLocked(): Exception {
+    val signedIn = accounts.file().activeStoreUserId?.let { accounts.refreshToken(it) } != null
+    return if (signedIn) IOException("offline") else ApiException(401, "authorization_required")
   }
 
   private suspend fun restoreLocked(): AuthSession? {
@@ -256,7 +293,7 @@ class Sessions(
   private suspend fun signedOutLocked() {
     val storeUserId = accounts.file().activeStoreUserId
     if (storeUserId != null) invalidateLocked(storeUserId)
-    access.value = null
+    setAccess(null)
     host.close()
   }
 

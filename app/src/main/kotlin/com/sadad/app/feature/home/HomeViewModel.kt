@@ -4,14 +4,13 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.sadad.app.data.ledger.OutboxState
 import com.sadad.app.data.sync.SyncStatus
+import com.sadad.app.feature.history.HistoryMovement
 import com.sadad.ledger.Cents
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
-import java.time.YearMonth
 import java.time.ZoneId
-import java.time.temporal.ChronoUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -23,81 +22,73 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
-
-/** One person on «تحتاج متابعة»: what they owe, and how late — `null` means due today. */
-data class HomeFollowUp(
-    val contactId: String,
-    val name: String,
-    val lateDays: Int?,
-    val amount: Cents,
-    val phone: String = "",
-    val whatsappCode: String = "970",
-)
+import kotlinx.coroutines.flow.update
 
 /** The offline banner: how many entries wait, and how long the store may keep recording. */
 data class HomeOffline(val queued: Int, val leaseEndsAt: Instant?)
 
 data class HomeUiState(
-    val storeName: String = "",
-    val month: YearMonth,
-    /** «لك عند الناس»: the sum of every positive net. */
+    /** The phone's calendar day the tiles and the list belong to. */
+    val today: LocalDate,
+    /** Today's customer Debts. */
+    val debts: Cents = Cents.ZERO,
+    /** Today's Payments on customer Debts. */
+    val collected: Cents = Cents.ZERO,
+    /** Everything people still owe the store, whatever the day. */
     val owedToStore: Cents = Cents.ZERO,
-    /** «عليك للناس»: the sum of every negative net, as a positive amount. */
+    /** Everything the store still owes people. */
     val storeOwes: Cents = Cents.ZERO,
-    val monthDebts: Cents = Cents.ZERO,
-    val monthPayments: Cents = Cents.ZERO,
-    val monthPaymentsCount: Int = 0,
-    val followUps: List<HomeFollowUp> = emptyList(),
-    /** Everyone who needs chasing, not only the rows drawn. */
-    val followUpCount: Int = 0,
+    /** Every Movement of today, newest first. */
+    val movements: List<HistoryMovement> = emptyList(),
+    /** True while «عرض الكل» has the whole day open in place. */
+    val expanded: Boolean = false,
+    /** No person yet: a new store, not a quiet day. */
     val empty: Boolean = false,
     val offline: HomeOffline? = null,
     /** True while the open store's sync pass is running: the pull to refresh indicator. */
     val refreshing: Boolean = false,
     /** False only before the summary table is ready, when the zeros above mean nothing yet. */
     val loaded: Boolean = true,
-)
+) {
+  /** The rows drawn: the newest [HOME_ROWS], or the whole day once expanded. */
+  val shown: List<HistoryMovement>
+    get() = if (expanded) movements else movements.take(HOME_ROWS)
+}
 
-/** At most this many rows on «تحتاج متابعة»; the rest are behind «عرض الكل». */
-const val FOLLOW_UP_ROWS: Int = 5
-
-/** Most days late first, then the largest amount, then the name. */
-private val followUpOrder: Comparator<HomeFollowUp> =
-    compareByDescending<HomeFollowUp> { it.lateDays ?: 0 }
-        .thenByDescending { it.amount.value }
-        .thenBy { it.name }
+/** Home lists this many of today's Movements until «عرض الكل» opens the rest. */
+const val HOME_ROWS: Int = 5
 
 /**
- * Follows the open store: its stored summary, the queue, the connection, and the store's name. Room
- * is the only ledger (ticket 168): until the summary fill ends, the screen shows its loading state,
- * and once it is ready every figure comes from Room. The rest only changes the banner. Off screen
- * it stops.
+ * Follows the open store's day: today's Movements and figures with the queue on top, and the
+ * connection. Until the summary fill ends the screen shows its loading state. The rest only changes
+ * the banner. Off screen it stops.
  */
 class HomeViewModel
 internal constructor(
     private val source: HomeSource,
     private val clock: Clock? = null,
 ) : ViewModel() {
-  private data class Period(val month: YearMonth, val zone: ZoneId, val today: LocalDate)
+  private data class Day(val today: LocalDate, val zone: ZoneId)
 
   private fun clockNow(): Clock = clock ?: Clock.systemDefaultZone()
 
-  private fun periodNow(): Period {
+  private fun dayNow(): Day {
     val current = clockNow()
-    val now = current.instant().atZone(current.zone)
-    return Period(YearMonth.from(now), now.zone, now.toLocalDate())
+    return Day(current.instant().atZone(current.zone).toLocalDate(), current.zone)
   }
 
-  private val period = MutableStateFlow(periodNow())
+  private val day = MutableStateFlow(dayNow())
+  private val expanded = MutableStateFlow(false)
 
-  /**
-   * The screen cancels this wait when hidden and restarts it on return. It wakes at midnight, not
-   * only at the month boundary, because «متأخر 3 أيام» gains a day there.
-   */
-  suspend fun followMonth() {
+  /** «عرض الكل (N)» opens the whole day in place; the same control closes it. */
+  fun toggleExpanded() = expanded.update { !it }
+
+  /** The screen cancels this wait when hidden and restarts it on return; it wakes at midnight. */
+  suspend fun followToday() {
     while (true) {
-      period.value = periodNow()
+      day.value = dayNow()
       val current = clockNow()
       val now = current.instant().atZone(current.zone)
       val midnight = now.toLocalDate().plusDays(1).atStartOfDay(current.zone)
@@ -105,96 +96,81 @@ internal constructor(
     }
   }
 
+  /**
+   * Set by a pull, cleared when a pass ends or sync is offline. The background pass that runs every
+   * few seconds while the app is open must not drop the pull spinner over the hero each time.
+   */
+  private val pulled = MutableStateFlow(false)
+  private var passRunning = false
+
   /** The pull to refresh on Home starts one pass for the open store; offline it ends at once. */
-  fun refresh() = source.refresh()
+  fun refresh() {
+    pulled.value = true
+    source.refresh()
+  }
 
   // The Room queries answer once the summary fill ends (summaryReady); a sync status flip never
   // reaches the heavy part.
   private val totals: Flow<HomeUiState> =
-      combine(source.current, period) { scope, period -> scope to period }
-          .flatMapLatest { (scope, period) ->
+      combine(source.current, day) { scope, day -> scope to day }
+          .flatMapLatest { (scope, day) ->
             if (scope == null) {
-              flowOf(HomeUiState(month = period.month, loaded = false))
+              flowOf(HomeUiState(today = day.today, loaded = false))
             } else {
               source.summaryReady(scope).flatMapLatest { ready ->
                 if (ready) {
-                  source.roomData(scope, period.month, period.zone, period.today).map { data ->
-                    roomState(data, period)
+                  source.roomData(scope, day.today, day.zone).map { data ->
+                    HomeUiState(
+                        today = day.today,
+                        debts = data.debts,
+                        collected = data.collected,
+                        owedToStore = data.owedToStore,
+                        storeOwes = data.storeOwes,
+                        movements = data.movements,
+                        empty = data.empty,
+                    )
                   }
                 } else {
-                  // The ledger view this fell back to is gone (ticket 168): loading it is.
-                  flowOf(HomeUiState(month = period.month, loaded = false))
+                  flowOf(HomeUiState(today = day.today, loaded = false))
                 }
               }
             }
           }
 
-  private fun roomState(data: HomeRoomData, period: Period): HomeUiState {
-    val followUps =
-        data.followUpCandidates
-            .map { candidate ->
-              val due = LocalDate.parse(candidate.earliestOpenDue)
-              val days = ChronoUnit.DAYS.between(due, period.today).toInt()
-              HomeFollowUp(
-                  candidate.contactId,
-                  candidate.name,
-                  if (days > 0) days else null,
-                  candidate.net,
-                  candidate.phone,
-                  candidate.whatsappCode,
-              )
-            }
-            .sortedWith(followUpOrder)
-    return HomeUiState(
-        month = period.month,
-        owedToStore = data.owed,
-        storeOwes = data.owes,
-        monthDebts = data.monthDebts,
-        monthPayments = data.monthPayments,
-        monthPaymentsCount = data.monthPaymentsCount,
-        followUps = followUps.take(FOLLOW_UP_ROWS),
-        followUpCount = followUps.size,
-        empty = data.empty,
-    )
-  }
-
-  private data class Banner(
-      val storeName: String,
-      val offline: HomeOffline?,
-      val refreshing: Boolean,
-  )
+  private data class Banner(val offline: HomeOffline?, val refreshing: Boolean)
 
   private val banner: Flow<Banner> =
-      combine(source.current, source.accounts) { scope, accounts -> scope to accounts }
-          .flatMapLatest { (scope, accounts) ->
-            val name =
-                accounts
-                    .firstOrNull { it.storeUserId == scope?.account?.storeUserId }
-                    ?.storeName
-                    .orEmpty()
-            if (scope == null) {
-              flowOf(Banner(name, null, false))
-            } else {
-              combine(scope.outbox.rows, source.syncStatus(scope.account.storeUserId)) {
-                  rows,
-                  status ->
-                val queued = rows.count { it.state == OutboxState.QUEUED }
-                val offline = status == SyncStatus.Offline || !scope.isOnline()
-                val leaseEndsAt = source.offlineUntil(scope.account)?.let(Instant::ofEpochMilli)
-                Banner(
-                    storeName = name,
-                    offline = if (offline && queued > 0) HomeOffline(queued, leaseEndsAt) else null,
-                    // The pull spinner is the running pass itself; offline never enters it.
-                    refreshing = status == SyncStatus.Running,
-                )
+      source.current.flatMapLatest { scope ->
+        if (scope == null) {
+          flowOf(Banner(null, false))
+        } else {
+          val statuses =
+              source.syncStatus(scope.account.storeUserId).onEach {
+                // shortcut: a pass too short to be seen Running leaves the flag set, so the next
+                // background pass shows the spinner once; a pass id from the engine would fix it.
+                if (it == SyncStatus.Running) passRunning = true
+                else if (passRunning || it == SyncStatus.Offline) {
+                  passRunning = false
+                  pulled.value = false
+                }
               }
-            }
+          combine(scope.outbox.rows, statuses, pulled) { rows, status, pull ->
+            val queued = rows.count { it.state == OutboxState.QUEUED }
+            val offline = status == SyncStatus.Offline || !scope.isOnline()
+            val leaseEndsAt = source.offlineUntil(scope.account)?.let(Instant::ofEpochMilli)
+            Banner(
+                offline = if (offline && queued > 0) HomeOffline(queued, leaseEndsAt) else null,
+                // The spinner is the pass the owner pulled; offline never enters it.
+                refreshing = pull && status == SyncStatus.Running,
+            )
           }
+        }
+      }
 
   val state: StateFlow<HomeUiState> =
-      combine(totals, banner) { totals, banner ->
+      combine(totals, banner, expanded) { totals, banner, expanded ->
             totals.copy(
-                storeName = banner.storeName,
+                expanded = expanded,
                 offline = banner.offline,
                 refreshing = banner.refreshing,
             )
@@ -203,6 +179,6 @@ internal constructor(
           .stateIn(
               viewModelScope,
               SharingStarted.WhileSubscribed(5_000),
-              HomeUiState(month = period.value.month, loaded = false),
+              HomeUiState(today = day.value.today, loaded = false),
           )
 }

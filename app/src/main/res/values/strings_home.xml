@@ -1,28 +1,27 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="home_remind_invalid_phone">أضف رقم واتساب صحيحًا في بيانات الزبون أولًا.</string>
-    <!-- The board's two questions: what people owe the store, and what the store owes. -->
-    <string name="home_owed_to_store">لك عند الناس</string>
-    <!-- The hero's one line; the isolates keep «₪ 1,240» left to right inside the Arabic. -->
-    <string name="home_store_owes_line">عليك \u2066%1$s\u2069</string>
+    <!-- The Statement's month totals reuse these two (ticket 240). -->
     <string name="home_month_debts">ديون</string>
     <string name="home_month_collection">تحصيل</string>
 
+    <!-- The green card: everything still unpaid, both ways. -->
+    <string name="home_owed_to_store">لك عند الناس</string>
+    <string name="home_store_owes">عليك للناس</string>
+
+    <!-- The titles of today's two tiles. -->
+    <string name="home_today_debts">ديون أعطيتها اليوم</string>
+    <string name="home_today_collected">دفعات استلمتها اليوم</string>
+
+    <!-- Today's Movements: five, then the whole day in place. -->
+    <string name="home_today_title">آخر حركات اليوم</string>
+    <string name="home_show_all_count">عرض الكل (%1$d)</string>
+    <string name="home_show_less">عرض أقل</string>
+    <!-- A store with people but nothing today. -->
+    <string name="home_today_none">لا حركات اليوم</string>
+    <string name="home_show_yesterday">عرض الأمس</string>
+
     <!-- Read aloud while the store's ledger is still being read. -->
     <string name="home_loading">جارٍ تحميل الحسابات</string>
-
-    <!-- تحتاج متابعة -->
-    <string name="home_follow_title">تحتاج متابعة</string>
-    <string name="home_show_all">عرض الكل</string>
-    <string name="home_follow_owes">عليه</string>
-    <string name="home_follow_today">يستحق اليوم</string>
-    <string name="home_late_one">متأخر يومًا واحدًا</string>
-    <string name="home_late_two">متأخر يومين</string>
-    <string name="home_late_few">متأخر %1$d أيام</string>
-    <string name="home_late_many">متأخر %1$d يومًا</string>
-    <string name="home_follow_empty">لا أحد متأخر اليوم</string>
-    <string name="home_remind">تذكير %1$s على واتساب</string>
-    <string name="home_remind_note">زر التذكير يفتح واتساب برسالة جاهزة فيها الرصيد، تراجعها قبل الإرسال.</string>
 
     <!-- A new store: no hero, a way in. -->
     <string name="home_empty_card_title">دفترك جاهز</string>

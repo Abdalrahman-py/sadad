@@ -56,19 +56,6 @@ interface DebtDao {
   @Query("SELECT * FROM debts WHERE id IN (:ids)")
   suspend fun byIds(ids: List<String>): List<DebtEntity>
 
-  /**
-   * Home's month, confirmed part: the sum of `amount` of RECEIVABLE debts whose contact is not
-   * archived and whose `createdAt` is in `[from, to)`, in epoch ms.
-   */
-  @Query(
-      """
-      SELECT COALESCE(SUM(d.amountCents), 0) FROM debts d
-      JOIN contacts c ON c.id = d.contactId
-      WHERE d.direction = 'receivable' AND c.archived = 0 AND d.createdAt >= :from AND d.createdAt < :to
-      """
-  )
-  fun monthReceivableDebts(from: Long, to: Long): Flow<Long>
-
   @Query("SELECT contactId FROM debts WHERE id = :id") suspend fun contactId(id: String): String?
 
   @Upsert suspend fun upsert(row: DebtEntity)
@@ -98,30 +85,6 @@ interface PaymentDao {
 
   @Query("SELECT * FROM payments WHERE id IN (:ids)")
   suspend fun byIds(ids: List<String>): List<PaymentEntity>
-
-  /**
-   * Home's month, confirmed part: the sum and count of non-reversed payments whose debt is
-   * RECEIVABLE, whose contact is not archived and whose `createdAt` is in `[from, to)`.
-   */
-  @Query(
-      """
-      SELECT COALESCE(SUM(p.amountCents), 0) FROM payments p
-      JOIN debts d ON d.id = p.debtId JOIN contacts c ON c.id = d.contactId
-      WHERE d.direction = 'receivable' AND c.archived = 0 AND p.reversed = 0
-        AND p.createdAt >= :from AND p.createdAt < :to
-      """
-  )
-  fun monthReceivablePayments(from: Long, to: Long): Flow<Long>
-
-  @Query(
-      """
-      SELECT COUNT(*) FROM payments p
-      JOIN debts d ON d.id = p.debtId JOIN contacts c ON c.id = d.contactId
-      WHERE d.direction = 'receivable' AND c.archived = 0 AND p.reversed = 0
-        AND p.createdAt >= :from AND p.createdAt < :to
-      """
-  )
-  fun monthReceivablePaymentsCount(from: Long, to: Long): Flow<Int>
 
   @Query("SELECT debtId FROM payments WHERE id = :id") suspend fun debtId(id: String): String?
 
@@ -221,31 +184,11 @@ interface ContactSummaryDao {
   @Query("SELECT COALESCE(-SUM(net), 0) FROM contact_summary WHERE net < 0")
   fun owesTotal(): Flow<Long>
 
-  /**
-   * Home's follow-up candidates: `net > 0` and `earliestOpenDue <= today` (ISO dates compare as
-   * text). Earliest due first is `homeUiState`'s late-days order.
-   */
-  @Query(
-      """
-      SELECT s.contactId, s.name, s.net, s.earliestOpenDue, s.phone, c.whatsappCode
-      FROM contact_summary s LEFT JOIN contacts c ON c.id = s.contactId
-      WHERE s.net > 0 AND s.earliestOpenDue IS NOT NULL AND s.earliestOpenDue <= :today
-      ORDER BY s.earliestOpenDue ASC, s.net DESC, s.name ASC
-      """
-  )
-  fun followUpCandidates(today: String): Flow<List<HomeFollowUpRow>>
-
   @Query("SELECT * FROM contact_summary") fun observe(): Flow<List<ContactSummaryEntity>>
-}
 
-data class HomeFollowUpRow(
-    val contactId: String,
-    val name: String,
-    val net: Long,
-    val earliestOpenDue: String?,
-    val phone: String,
-    val whatsappCode: String?,
-)
+  @Query("SELECT * FROM contact_summary WHERE contactId = :contactId")
+  fun observe(contactId: String): Flow<ContactSummaryEntity?>
+}
 
 /** One answered command for [OutboxDao.settle]; the SQL keeps a cancelled row cancelled. */
 data class OutboxAnswer(val operationId: String, val state: String, val code: String?)

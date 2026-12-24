@@ -17,7 +17,6 @@ import com.sadad.ledger.PaymentMethod
 import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
-import java.time.YearMonth
 import java.time.ZoneId
 import java.util.UUID
 import kotlinx.coroutines.flow.first
@@ -70,19 +69,11 @@ class HistoryViewModelTest {
   }
 
   @Test
-  fun aFirstOpenShowsTodayTheMonthArgumentShowsThisMonthAndASavedPeriodWins() = runTest {
+  fun aFirstOpenShowsTodayAndASavedPeriodWins() = runTest {
     TestGraph.signedIn().use { fixture ->
       val today = HistoryViewModel(fixture.graph.statementSource(), SavedStateHandle(), clock)
       fixture.closeWithStore(today.viewModelScope)
       assertEquals(Period.Day(LocalDate.of(2026, 10, 17)), today.state.first { it.loaded }.period)
-      val month =
-          HistoryViewModel(
-              fixture.graph.statementSource(),
-              SavedStateHandle(mapOf("period" to "month")),
-              clock,
-          )
-      fixture.closeWithStore(month.viewModelScope)
-      assertEquals(Period.Month(YearMonth.of(2026, 10)), month.state.first { it.loaded }.period)
       val saved = SavedStateHandle()
       model(fixture, saved, initial = Period.Day(LocalDate.of(2026, 10, 17)))
           .selectPreset(PeriodPreset.ALL)
@@ -404,6 +395,51 @@ class HistoryViewModelTest {
       val state = model.state.first { it.loaded && it.period is Period.Day }
       assertEquals(1, state.movements.size)
       assertEquals(state.period.bounds(clock.zone), asked.last())
+    }
+  }
+
+  @Test
+  fun theSearchFiltersByNameWithTheArabicFold() = runTest {
+    TestGraph.signedIn().use { fixture ->
+      val ahmad = fixture.confirmedContact("أحمد", at("2026-10-01T09:00:00Z"))
+      val laila = fixture.confirmedContact("ليلى", at("2026-10-01T10:00:00Z"))
+      fixture.confirmedDebt(ahmad, 1000, at("2026-10-02T09:00:00Z"))
+      fixture.confirmedDebt(laila, 2000, at("2026-10-03T09:00:00Z"))
+      val model = model(fixture)
+      model.state.first { it.loaded && it.movements.size == 2 }
+      model.setQuery("احمد")
+      val found = model.state.first { it.query == "احمد" && it.movements.size == 1 }
+      assertEquals(listOf("أحمد"), found.movements.map { it.name })
+      model.setQuery("")
+      assertEquals(
+          2,
+          model.state.first { it.query.isEmpty() && it.movements.size == 2 }.movements.size,
+      )
+    }
+  }
+
+  @Test
+  fun theWeekRunsFromSaturdayAndAMonthCarriesItsTotals() = runTest {
+    TestGraph.signedIn().use { fixture ->
+      val sami = fixture.confirmedContact("سامي", at("2026-09-01T09:00:00Z"))
+      fixture.confirmedDebt(sami, 1000, at("2026-10-10T09:00:00Z"))
+      val debt = fixture.confirmedDebt(sami, 5000, at("2026-10-17T09:00:00Z"))
+      fixture.confirmedPayment(debt, 2000, at("2026-10-17T10:00:00Z"))
+      fixture.confirmedDebt(sami, 700, at("2026-09-20T09:00:00Z"))
+      val model = model(fixture)
+      model.selectPreset(PeriodPreset.WEEK)
+      val week = model.state.first { it.loaded && it.period is Period.Week }
+      assertEquals(Period.Week(LocalDate.of(2026, 10, 17)), week.period)
+      assertEquals(2, week.movements.size)
+      assertEquals(null, week.totals)
+      model.selectPreset(PeriodPreset.MONTH)
+      val month = model.state.first { it.loaded && it.period is Period.Month }
+      assertEquals(MonthTotals(Cents(6000), Cents(2000)), month.totals)
+      assertEquals(Cents(4000), month.totals?.net)
+      model.setQuery("ليلى")
+      val searched = model.state.first { it.query == "ليلى" && it.movements.isEmpty() }
+      // The totals are the month's, not the search's.
+      assertEquals(MonthTotals(Cents(6000), Cents(2000)), searched.totals)
     }
   }
 

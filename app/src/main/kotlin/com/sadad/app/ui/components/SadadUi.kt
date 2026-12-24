@@ -3,8 +3,6 @@ package com.sadad.app.ui.components
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -16,7 +14,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
@@ -29,6 +26,7 @@ import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -48,7 +46,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsPropertyKey
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.error
@@ -60,16 +58,12 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.sadad.app.R
-import com.sadad.app.ui.theme.sadadBrand
 
 /*
  * The Java app's view helpers (`NativeScreens.java`, tag `pre-kotlin-app-2026-10`) as composables:
  * `button`, `input`/`addField`, `pageHeading` and the logo. Screens build from these, not from raw
  * Material parts, so the look stays the one the shop owners know.
  */
-
-// Fields keep 12dp corners.
-private val FieldShape = RoundedCornerShape(12.dp)
 
 /** The page ground: flat `background`. */
 @Composable
@@ -111,7 +105,7 @@ fun SadadButton(
     height: Dp = 52.dp,
 ) {
   val c = MaterialTheme.colorScheme
-  val link = sadadBrand.link
+  val link = c.primary
   val off = c.surfaceContainerHighest
   val offInk = c.onSurfaceVariant
   val sized = modifier.defaultMinSize(minHeight = height)
@@ -203,6 +197,9 @@ enum class SadadButtonStyle {
   /** No fill: a link-weight action such as «إلغاء». */
   TEXT,
 }
+
+/** The example a text field shows while empty; screen tests require every field to carry one. */
+val SadadFieldHint = SemanticsPropertyKey<String>("SadadFieldHint")
 
 /** A read-only outlined field that opens its options in an M3 exposed dropdown menu. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -392,6 +389,7 @@ private fun OutlinedField(
           modifier.semantics {
             if (label != null) text = AnnotatedString(label)
             if (isError && supportingText != null) error(supportingText)
+            if (!placeholder.isNullOrBlank()) this[SadadFieldHint] = placeholder
           },
       enabled = enabled,
       readOnly = readOnly,
@@ -405,7 +403,7 @@ private fun OutlinedField(
       supportingText = supportingText?.let { { Text(it) } },
       keyboardOptions = keyboardOptions,
       visualTransformation = visualTransformation,
-      shape = FieldShape,
+      shape = MaterialTheme.shapes.medium,
   )
 }
 
@@ -423,22 +421,14 @@ fun SadadPageHeading(
     Row(verticalAlignment = Alignment.CenterVertically) {
       if (onBack != null) {
         val back = stringResource(R.string.common_back)
-        Box(
-            modifier =
-                Modifier.size(40.dp)
-                    .clip(CircleShape)
-                    .clickable(role = Role.Button, onClick = onBack)
-                    .semantics { contentDescription = back },
-            contentAlignment = Alignment.Center,
-        ) {
+        IconButton(onClick = onBack) {
           Icon(
               painterResource(R.drawable.ic_back),
-              contentDescription = null,
+              contentDescription = back,
               tint = scheme.onSurface,
-              modifier = Modifier.size(24.dp),
           )
         }
-        Spacer(Modifier.width(12.dp))
+        Spacer(Modifier.width(4.dp))
       }
       Text(
           title,

@@ -1,5 +1,5 @@
 import { Check } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -149,6 +149,10 @@ export function Recovery(props: { detail: StoreDetail; state: RecoveryState; wri
   const actions = useActions();
   const { detail, state } = props;
   const [step, setStep] = useState<1 | 2 | 3>(1);
+  // An approval empties the draft, so the next one starts from the phones again.
+  useEffect(() => {
+    if (state.permit) setStep(1);
+  }, [state.permit]);
   const { active, old } = recoveryChoices(detail);
   const permitted = active.length > 0 && old.length > 0 && !detail.store.archived;
   const check = preview(state, detail);

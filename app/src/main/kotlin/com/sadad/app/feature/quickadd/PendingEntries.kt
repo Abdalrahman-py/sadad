@@ -2,14 +2,20 @@ package com.sadad.app.feature.quickadd
 
 import android.content.Context
 import android.os.Build
+import android.util.Log
 import android.view.accessibility.AccessibilityManager
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.getAndUpdate
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
  * The saved Quick Add entry inside its undo window (a **Pending entry**), app-scoped so the window
@@ -25,6 +31,7 @@ class PendingEntries(private val windowMs: () -> Long = { UNDO_WINDOW_MS }) {
   internal constructor(
       val sentence: String,
       val windowMs: Long,
+      internal val contactId: String,
       internal val store: QuickAddStore,
       internal val operationIds: List<String>,
   )
@@ -34,10 +41,24 @@ class PendingEntries(private val windowMs: () -> Long = { UNDO_WINDOW_MS }) {
   /** The entry still undoable, or null. One at a time. */
   val current: StateFlow<Entry?> = mutable.asStateFlow()
 
+  /** Entries past their window whose rows are not queued yet: in flight, or the write failed. */
+  private val releasing = MutableStateFlow<List<Entry>>(emptyList())
+  private val writing = Mutex()
+
+  private val mutableUndone = MutableStateFlow<Entry?>(null)
+
+  /** The last entry «تراجع» deleted, or null: [current] empties the same way when one is queued. */
+  val undone: StateFlow<Entry?> = mutableUndone.asStateFlow()
+
   /** Starts the window for rows already held; an entry still pending is queued at once. */
-  fun add(store: QuickAddStore, operationIds: List<String>, sentence: String) {
-    val entry = Entry(sentence, windowMs(), store, operationIds)
-    mutable.getAndUpdate { entry }?.let(::release)
+  fun add(
+      store: QuickAddStore,
+      contactId: String,
+      operationIds: List<String>,
+      sentence: String,
+  ): Entry {
+    val entry = Entry(sentence, windowMs(), contactId, store, operationIds)
+    synchronized(releasing) { mutable.getAndUpdate { entry }?.let(::release) }
     // On the store's jobs: a store closed mid-window leaves the rows held for its next open.
     store.jobs.launch {
       try {
@@ -46,11 +67,13 @@ class PendingEntries(private val windowMs: () -> Long = { UNDO_WINDOW_MS }) {
         commit(entry)
       }
     }
+    return entry
   }
 
   /** «تراجع»: true when [entry] was still pending and its rows are now being deleted. */
   fun undo(entry: Entry): Boolean {
     if (!mutable.compareAndSet(entry, null)) return false
+    mutableUndone.value = entry
     // Not cancelled with the store's jobs: a held row left behind would be queued on the next open.
     entry.store.jobs.launch(NonCancellable) {
       runCatching { entry.store.discard(entry.operationIds) }
@@ -61,14 +84,53 @@ class PendingEntries(private val windowMs: () -> Long = { UNDO_WINDOW_MS }) {
   /** The app stops or is asked to trim: whatever is pending is queued now. */
   fun commitAll() {
     mutable.value?.let(::commit)
+    releasing.value.forEach(::launchRelease)
   }
 
+  /** A new entry for [contactId] starts: it must count the pending one, so that one is queued. */
+  fun commitFor(contactId: String) {
+    mutable.value?.takeIf { it.contactId == contactId }?.let(::commit)
+  }
+
+  /**
+   * [commitFor], returning once the ledger can show every entry of [contactId]: false when a write
+   * failed. Its rows are then still held, and the next call tries again.
+   */
+  suspend fun settle(contactId: String): Boolean {
+    commitFor(contactId)
+    val mine = synchronized(releasing) { releasing.value.filter { it.contactId == contactId } }
+    return mine.all { queue(it) }
+  }
+
+  /** Locked, so [settle] never sees an entry that is in neither [current] nor [releasing]. */
   private fun commit(entry: Entry) {
-    if (mutable.compareAndSet(entry, null)) release(entry)
+    synchronized(releasing) { if (mutable.compareAndSet(entry, null)) release(entry) }
   }
 
   private fun release(entry: Entry) {
-    entry.store.jobs.launch { entry.store.release(entry.operationIds) }
+    releasing.update { it + entry }
+    launchRelease(entry)
+  }
+
+  private fun launchRelease(entry: Entry) {
+    entry.store.jobs.launch { queue(entry) }
+  }
+
+  /** Queues [entry]'s rows once; true when they are queued. */
+  private suspend fun queue(entry: Entry): Boolean = writing.withLock {
+    // A closed store queues its held rows when it opens again.
+    if (entry in releasing.value && entry.store.jobs.isActive) {
+      try {
+        entry.store.release(entry.operationIds)
+      } catch (error: CancellationException) {
+        throw error
+      } catch (error: Exception) {
+        Log.w("PendingEntries", "the rows stay held", error)
+        return@withLock false
+      }
+    }
+    releasing.update { it - entry }
+    true
   }
 
   companion object {
