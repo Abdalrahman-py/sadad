@@ -38,8 +38,12 @@ interface QuickAddSource {
   val archived: Flow<List<ContactView>>
     get() = flowOf(emptyList())
 
-  /** The chosen person's own ledger view, queued commands projected; that is what a save reads. */
-  fun personView(contactId: String): Flow<LedgerView?> = flowOf(null)
+  /**
+   * The chosen person's own ledger view, queued commands projected; that is what a save reads. The
+   * outbox is read before the ledger: an entry the server confirms in between is then in both, and
+   * counted once, never in neither.
+   */
+  suspend fun personView(contactId: String): LedgerView? = null
 
   /** The open installation's permissions by name. */
   val permissions: Flow<Map<String, Boolean>>
@@ -49,6 +53,15 @@ interface QuickAddSource {
 
   /** The store as it is now, or null when none is open. */
   fun open(): QuickAddStore?
+
+  /** Which store is open, so an entry typed for another one is told apart; null when none is. */
+  fun storeId(): String? = null
+
+  /**
+   * Whether the open store already has the entry [entryId], queued, held, answered or confirmed: a
+   * draft restored after a process death may have been saved as the app died.
+   */
+  suspend fun isRecorded(entryId: String): Boolean = false
 
   /** The open store's person limit from its verified lease; null without one. */
   fun contactLimit(): Int? = null
@@ -97,10 +110,8 @@ fun AppGraph.quickAddSource(): QuickAddSource {
           scope?.personLedger?.archivedContacts() ?: flowOf(emptyList())
         }
 
-    override fun personView(contactId: String): Flow<LedgerView?> =
-        graph.current.flatMapLatest { scope ->
-          scope?.personLedger?.observe(contactId)?.map { it?.ledger } ?: flowOf(null)
-        }
+    override suspend fun personView(contactId: String): LedgerView? =
+        graph.current.value?.personLedger?.records(contactId)?.ledger
 
     override val permissions: Flow<Map<String, Boolean>> = graph.permissions()
 
@@ -122,6 +133,15 @@ fun AppGraph.quickAddSource(): QuickAddSource {
             }
           }
         }
+
+    override fun storeId(): String? = graph.current.value?.account?.storeUserId
+
+    override suspend fun isRecorded(entryId: String): Boolean =
+        graph.current.value?.let { scope ->
+          // The outbox first: a confirmed row leaves it only once the ledger has the entry.
+          scope.outbox.snapshot().any { it.entityId == entryId } ||
+              entryId in scope.store.present(listOf(entryId)).all
+        } ?: false
 
     override fun contactLimit(): Int? =
         graph.current.value?.account?.let { graph.leaseFor(it.storeUserId).contactLimit(it) }

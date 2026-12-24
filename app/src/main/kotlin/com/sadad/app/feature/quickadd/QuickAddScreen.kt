@@ -8,7 +8,9 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -19,6 +21,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -26,6 +29,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -88,6 +93,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
@@ -558,7 +564,7 @@ private fun AddNewRow(name: String, onClick: () -> Unit) {
 
 /* ---------------------------------------------------------------- amount */
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 private fun AmountStep(
     state: QuickAddState,
@@ -567,16 +573,90 @@ private fun AmountStep(
     fromContact: Boolean,
     frequentItems: FrequentItems,
 ) {
-  val scheme = MaterialTheme.colorScheme
   var choosingDue by rememberSaveable { mutableStateOf(false) }
   var writingNote by rememberSaveable { mutableStateOf(false) }
   val loadedItems by frequentItems.items.collectAsState(null)
   val suggestions = loadedItems.orEmpty()
+  // The picker's keyboard can still be opening when a person is chosen quickly; it covers the
+  // amount
+  // and the save button here. The dialogs have text fields of their own.
+  val keyboard = LocalSoftwareKeyboardController.current
+  val keyboardUp = WindowInsets.isImeVisible && !writingNote && !choosingDue
+  LaunchedEffect(keyboardUp) { if (keyboardUp) keyboard?.hide() }
+  // The sentence grows with the note, so it takes at most half the height and scrolls past that.
+  // The rest scrolls too when it does not fit, so neither squeezes the amount.
+  val scroll = rememberScrollState()
+  BoxWithConstraints(Modifier.fillMaxSize()) {
+    val saveHeight = maxHeight / 2
+    Column(Modifier.fillMaxSize().padding(start = 16.dp, end = 16.dp, bottom = 20.dp)) {
+      Column(
+          // Off while everything fits: a scrolling parent delays the keys' press feedback.
+          Modifier.fillMaxWidth().weight(1f).verticalScroll(scroll, enabled = scroll.maxValue > 0),
+          verticalArrangement = Arrangement.SpaceBetween,
+      ) {
+        AmountHead(state, model, fromContact)
+        AmountFigure(state, model, context)
+        AmountKeys(state, model, suggestions, { writingNote = true }, { choosingDue = true })
+      }
+      state.error?.let { message ->
+        Text(
+            text = message,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.error,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp).testTag(QuickAddTags.ERROR),
+        )
+      }
+      Column(
+          Modifier.fillMaxWidth().heightIn(max = saveHeight).verticalScroll(rememberScrollState())
+      ) {
+        SaveButton(
+            text =
+                when {
+                  state.blocked -> stringResource(R.string.quickadd_save_blocked)
+                  state.total <= Cents.ZERO -> stringResource(R.string.quickadd_preview_empty)
+                  else -> model.sentence(context)
+                },
+            payment = state.payment,
+            enabled = state.canSave,
+            onClick = { model.save(context) },
+        )
+      }
+    }
+  }
+
+  if (choosingDue) {
+    DueDateDialog(
+        current = state.dueDate,
+        onPick = {
+          model.onDueDateChange(it)
+          choosingDue = false
+        },
+        onDismiss = { choosingDue = false },
+    )
+  }
+  if (writingNote) {
+    NoteDialog(
+        current = state.note,
+        frequentItems = frequentItems,
+        onSave = {
+          model.onNoteChange(it)
+          writingNote = false
+        },
+        onDismiss = { writingNote = false },
+    )
+  }
+}
+
+/** Who the entry is about, and whether it is a debt or a payment. */
+@Composable
+private fun AmountHead(state: QuickAddState, model: QuickAddViewModel, fromContact: Boolean) {
+  val scheme = MaterialTheme.colorScheme
   val person = state.selected
   val supplier = person?.kind == ContactKind.SUPPLIER
-  Column(Modifier.fillMaxSize().padding(start = 16.dp, end = 16.dp, bottom = 20.dp)) {
+  Column(Modifier.fillMaxWidth()) {
     Row(
-        Modifier.fillMaxWidth().height(64.dp),
+        Modifier.fillMaxWidth().heightIn(min = 64.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -589,7 +669,7 @@ private fun AmountStep(
           )
         }
       }
-      PersonAvatar(supplier = supplier == true)
+      PersonAvatar(supplier = supplier)
       Column(Modifier.weight(1f)) {
         Text(
             person?.name.orEmpty(),
@@ -603,8 +683,7 @@ private fun AmountStep(
           Text(
               text =
                   stringResource(
-                      if (supplier == true) R.string.quickadd_supplier_badge
-                      else R.string.quickadd_customer
+                      if (supplier) R.string.quickadd_supplier_badge else R.string.quickadd_customer
                   ),
               style = MaterialTheme.typography.bodyMedium,
               color = scheme.onSurfaceVariant,
@@ -614,69 +693,94 @@ private fun AmountStep(
       }
     }
 
-    ModeToggle(state, model, supplier == true)
+    ModeToggle(state, model, supplier)
     Spacer(Modifier.height(12.dp))
+  }
+}
 
-    Column(
-        Modifier.fillMaxWidth().weight(1f),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-      // The amount and the keypad read left to right, as the board draws them, inside an RTL page.
-      CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-        Row(verticalAlignment = Alignment.Bottom) {
-          Text(
-              SHEKEL,
-              style = MaterialTheme.typography.headlineSmall,
-              fontWeight = FontWeight.SemiBold,
-              color = scheme.onSurface,
-          )
-          Spacer(Modifier.width(8.dp))
-          Text(
-              text =
-                  if (state.terms.isEmpty()) typedAmountLabel(state.amount)
-                  else formatAmount(state.total),
-              style = MaterialTheme.typography.displayMedium,
-              fontWeight = FontWeight.SemiBold,
-              color =
-                  if (state.terms.isEmpty() && state.amount.isEmpty())
-                      MaterialTheme.colorScheme.onSurfaceVariant
-                  else scheme.onSurface,
-              modifier = Modifier.testTag(QuickAddTags.AMOUNT),
-          )
-        }
-      }
-      if (state.terms.isNotEmpty()) {
-        // «12 + 30 +»: what the total is made of, read left to right like the amount.
-        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-          Text(
-              text =
-                  (if (state.amount.isEmpty()) state.terms else state.terms + state.amount)
-                      .joinToString(" + ")
-                      .let { if (state.amount.isEmpty()) "$it +" else it },
-              style = MaterialTheme.typography.bodyLarge,
-              color = scheme.onSurfaceVariant,
-              maxLines = 1,
-              modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-          )
-        }
-      }
-      val amount = state.total
-      val over = state.payment && amount > state.overBalance
-      Surface(
-          color = if (over) scheme.tertiaryContainer else Color.Transparent,
-          shape = MaterialTheme.shapes.medium,
-      ) {
+/** The amount being typed, the parts it adds up, and what it does to the balance. */
+@Composable
+private fun AmountFigure(state: QuickAddState, model: QuickAddViewModel, context: Context) {
+  val scheme = MaterialTheme.colorScheme
+  Column(
+      Modifier.fillMaxWidth(),
+      horizontalAlignment = Alignment.CenterHorizontally,
+  ) {
+    // The amount and the keypad read left to right, as the board draws them, inside an RTL page.
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+      Row(verticalAlignment = Alignment.Bottom) {
         Text(
-            text = model.preview(context),
-            style = MaterialTheme.typography.bodyMedium,
-            color = if (over) scheme.onTertiaryContainer else scheme.onSurfaceVariant,
-            modifier =
-                Modifier.padding(horizontal = 12.dp, vertical = 4.dp).testTag(QuickAddTags.PREVIEW),
+            SHEKEL,
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = scheme.onSurface,
+        )
+        Spacer(Modifier.width(8.dp))
+        Text(
+            text =
+                if (state.terms.isEmpty()) typedAmountLabel(state.amount)
+                else formatAmount(state.total),
+            style = MaterialTheme.typography.displayMedium,
+            // A long amount at a large font shrinks to its line: broken in two it reads wrong.
+            maxLines = 1,
+            softWrap = false,
+            autoSize =
+                TextAutoSize.StepBased(
+                    minFontSize = 8.sp,
+                    maxFontSize = MaterialTheme.typography.displayMedium.fontSize,
+                ),
+            fontWeight = FontWeight.SemiBold,
+            color =
+                if (state.terms.isEmpty() && state.amount.isEmpty())
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                else scheme.onSurface,
+            modifier = Modifier.testTag(QuickAddTags.AMOUNT),
         )
       }
     }
+    if (state.terms.isNotEmpty()) {
+      // «12 + 30 +»: what the total is made of, read left to right like the amount.
+      CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+        Text(
+            text =
+                (if (state.amount.isEmpty()) state.terms else state.terms + state.amount)
+                    .joinToString(" + ")
+                    .let { if (state.amount.isEmpty()) "$it +" else it },
+            style = MaterialTheme.typography.bodyLarge,
+            color = scheme.onSurfaceVariant,
+            maxLines = 1,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+        )
+      }
+    }
+    val amount = state.total
+    val over = state.payment && amount > state.overBalance
+    Surface(
+        color = if (over) scheme.tertiaryContainer else Color.Transparent,
+        shape = MaterialTheme.shapes.medium,
+    ) {
+      Text(
+          text = model.preview(context),
+          style = MaterialTheme.typography.bodyMedium,
+          color = if (over) scheme.onTertiaryContainer else scheme.onSurfaceVariant,
+          modifier =
+              Modifier.padding(horizontal = 12.dp, vertical = 4.dp).testTag(QuickAddTags.PREVIEW),
+      )
+    }
+  }
+}
 
+/** The note and due-date chips, or a payment's methods, above the keypad. */
+@Composable
+private fun AmountKeys(
+    state: QuickAddState,
+    model: QuickAddViewModel,
+    suggestions: List<String>,
+    onWriteNote: () -> Unit,
+    onChooseDue: () -> Unit,
+) {
+  val supplier = state.selected?.kind == ContactKind.SUPPLIER
+  Column(Modifier.fillMaxWidth()) {
     if (!state.payment) {
       // One scrollable row: «بدون بيان», «بيان آخر», the frequent items, then «الاستحقاق».
       val tokens = noteTokens(state.note)
@@ -697,7 +801,7 @@ private fun AmountStep(
         Chip(
             label = stringResource(R.string.quickadd_note_other),
             active = customNote,
-            onClick = { writingNote = true },
+            onClick = onWriteNote,
             tag = QuickAddTags.NOTE_CHIP,
         )
         for (item in suggestions) {
@@ -709,13 +813,13 @@ private fun AmountStep(
           )
         }
         // A due date belongs to what a customer owes; a supplier's goods have none.
-        if (supplier != true) {
+        if (!supplier) {
           Chip(
               label =
                   state.dueDate?.let { stringResource(R.string.quickadd_due_on, it) }
                       ?: stringResource(R.string.quickadd_due),
               active = state.dueDate != null,
-              onClick = { choosingDue = true },
+              onClick = onChooseDue,
               tag = QuickAddTags.DUE_CHIP,
           )
         }
@@ -739,60 +843,16 @@ private fun AmountStep(
         Chip(
             label = stringResource(R.string.quickadd_note_other),
             active = state.note.isNotBlank(),
-            onClick = { writingNote = true },
+            onClick = onWriteNote,
             tag = QuickAddTags.NOTE_CHIP,
         )
       }
     }
     Spacer(Modifier.height(12.dp))
 
-    state.error?.let { message ->
-      Text(
-          text = message,
-          style = MaterialTheme.typography.bodyMedium,
-          color = scheme.error,
-          textAlign = TextAlign.Center,
-          modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp).testTag(QuickAddTags.ERROR),
-      )
-    }
-
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
       Keypad(onKey = model::press, onLongKey = { model.press(".") }, onDelete = model::delete)
     }
-
-    if (choosingDue) {
-      DueDateDialog(
-          current = state.dueDate,
-          onPick = {
-            model.onDueDateChange(it)
-            choosingDue = false
-          },
-          onDismiss = { choosingDue = false },
-      )
-    }
-    if (writingNote) {
-      NoteDialog(
-          current = state.note,
-          frequentItems = frequentItems,
-          onSave = {
-            model.onNoteChange(it)
-            writingNote = false
-          },
-          onDismiss = { writingNote = false },
-      )
-    }
-
-    SaveButton(
-        text =
-            when {
-              state.blocked -> stringResource(R.string.quickadd_save_blocked)
-              state.total <= Cents.ZERO -> stringResource(R.string.quickadd_preview_empty)
-              else -> model.sentence(context)
-            },
-        payment = state.payment,
-        enabled = state.canSave,
-        onClick = { model.save(context) },
-    )
   }
 }
 
@@ -1111,7 +1171,9 @@ private fun SaveButton(text: String, payment: Boolean, enabled: Boolean, onClick
   Button(
       onClick = onClick,
       enabled = enabled,
-      shapes = ButtonDefaults.shapes(),
+      // One line of text makes the usual pill; a tall pill's ends would cut the first and last
+      // lines.
+      shapes = ButtonDefaults.shapes(shape = MaterialTheme.shapes.extraLarge),
       colors =
           ButtonDefaults.buttonColors(
               containerColor = if (payment) scheme.primary else scheme.error,

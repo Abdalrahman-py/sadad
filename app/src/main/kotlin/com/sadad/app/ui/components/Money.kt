@@ -108,6 +108,9 @@ fun formatShekels(cents: Cents): String {
   return if (number.startsWith('-')) "-$SHEKEL ${number.drop(1)}" else "$SHEKEL $number"
 }
 
+/** [amount] inside an Arabic sentence: isolated, or the line moves ₪ and the sign around it. */
+fun isolated(amount: String): String = "\u2066$amount\u2069"
+
 /** [formatShekels], laid out left to right inside the Arabic page. */
 @Composable
 fun MoneyText(

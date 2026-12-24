@@ -10,6 +10,7 @@ import com.sadad.app.feature.auth.MainDispatcherRule
 import com.sadad.app.ui.UiTestApplication
 import com.sadad.ledger.Cents
 import com.sadad.ledger.CommandType
+import com.sadad.ledger.ContactCreate
 import com.sadad.ledger.ContactKind
 import com.sadad.ledger.ContactView
 import com.sadad.ledger.DebtCreate
@@ -32,7 +33,6 @@ import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
@@ -92,6 +92,17 @@ class QuickAddFakeSourceTest {
     override val permissions = flowOf(emptyMap<String, Boolean>())
     override val blocked = flowOf(false)
 
+    @Volatile var openStore: String? = null
+
+    @Volatile var person: LedgerView? = null
+
+    override suspend fun personView(contactId: String) = person
+
+    override fun storeId() = openStore
+
+    override suspend fun isRecorded(entryId: String) =
+        store.holds.flatten().any { it.entityId == entryId }
+
     override fun open(): QuickAddStore = store
   }
 
@@ -105,6 +116,9 @@ class QuickAddFakeSourceTest {
     val discards = ConcurrentLinkedQueue<List<String>>()
     val appended = CompletableDeferred<List<LedgerCommand>>()
     @Volatile var holdError: Exception? = null
+
+    /** Keeps a hold from being written until it completes, for the app that dies meanwhile. */
+    @Volatile var holdGate: CompletableDeferred<Unit>? = null
     @Volatile var releaseError: Exception? = null
 
     override fun origin() = Events.origin
@@ -113,6 +127,7 @@ class QuickAddFakeSourceTest {
 
     override suspend fun hold(commands: List<LedgerCommand>) {
       holdError?.let { throw it }
+      holdGate?.await()
       holds += commands
     }
 
@@ -381,6 +396,275 @@ class QuickAddFakeSourceTest {
               summary(C2, "سارة", net = 0, openReceivable = 0, atHours = 1),
           ),
       )
+
+  private fun opened(
+      saved: SavedStateHandle,
+      contactId: String? = null,
+      payment: Boolean = false,
+      source: QuickAddSource = twoPeople(),
+  ) =
+      QuickAddViewModel(source, contactId, payment, saved, PendingEntries(100)).also {
+        viewModels.add(it)
+      }
+
+  /** What the system gives back after killing the process: the same values in a new handle. */
+  private fun SavedStateHandle.afterDeath() =
+      SavedStateHandle(keys().associateWith { key -> get<Any?>(key) })
+
+  @Test
+  fun aPaymentIsStillAPaymentAfterProcessDeathAndADebtADebt() = runBlocking {
+    withTimeout(5_000) {
+      val payment = SavedStateHandle()
+      val first = opened(payment)
+      first.state.first { it.loaded }
+      first.pick(C1)
+      first.toPayment()
+      first.onNoteChange("حوالة")
+      first.press("5")
+      val again = opened(payment.afterDeath()).state.first { it.selected != null }
+      assertTrue("a Payment came back as a Debt", again.payment)
+      assertEquals("5", again.amount)
+      assertEquals("حوالة", again.note)
+
+      val debt = SavedStateHandle()
+      val second = opened(debt, contactId = C1, payment = true)
+      second.state.first { it.selected != null }
+      second.toDebt()
+      second.press("7")
+      val back =
+          opened(debt.afterDeath(), contactId = C1, payment = true).state.first {
+            it.selected != null
+          }
+      assertFalse("a Debt came back as a Payment", back.payment)
+      assertEquals("7", back.amount)
+    }
+  }
+
+  /** Opened from خالد, then a new entry for سارة: her 30 must never reopen on him. */
+  @Test
+  fun processDeathBringsBackThePersonOnScreenNotTheOneTheFlowOpenedFor() = runBlocking {
+    withTimeout(5_000) {
+      val saved = SavedStateHandle()
+      val model = opened(saved, contactId = C1)
+      model.state.first { it.selected != null }
+      model.requestRestart()
+      model.pick(C2)
+      model.press("3")
+      model.press("0")
+      model.onNoteChange("خبز")
+      model.onDueDateChange("2026-12-31")
+
+      val again = opened(saved.afterDeath(), contactId = C1).state.first { it.selected != null }
+      assertEquals(C2, again.selected?.id)
+      assertEquals(QuickAddStep.AMOUNT, again.step)
+      assertEquals("30", again.amount)
+      assertEquals("خبز", again.note)
+      assertEquals("2026-12-31", again.dueDate)
+      assertFalse("the person can be changed, as before", again.fromContact)
+    }
+  }
+
+  @Test
+  fun processDeathInThePickerComesBackToAPickerWithNoAmount() = runBlocking {
+    withTimeout(5_000) {
+      val saved = SavedStateHandle()
+      val model = opened(saved, contactId = C1)
+      model.state.first { it.selected != null }
+      model.requestRestart()
+      model.pick(C2)
+      model.press("3")
+      model.backToPicker()
+
+      val again = opened(saved.afterDeath(), contactId = C1).state.first { it.loaded }
+      assertEquals(QuickAddStep.PICKER, again.step)
+      assertEquals(null, again.selected)
+      assertEquals("", again.amount)
+    }
+  }
+
+  @Test
+  fun aNewPersonsFirstEntrySurvivesProcessDeathWithTheirFields() = runBlocking {
+    withTimeout(5_000) {
+      val saved = SavedStateHandle()
+      val model = opened(saved, contactId = C1)
+      model.state.first { it.selected != null }
+      model.requestRestart()
+      model.onQueryChange("مخبز الأمل")
+      model.addNewPerson()
+      model.onNewPersonPhone("0599123456")
+      model.onNewPersonPrefix("972")
+      model.onNewPersonKind(ContactKind.SUPPLIER)
+      model.confirmNewPerson(context)
+      model.press("4")
+      model.chooseNoNote()
+      val id = checkNotNull(model.state.value.selected).id
+
+      val source = twoPeople()
+      val again = opened(saved.afterDeath(), contactId = C1, source = source)
+      again.state.first { it.loaded }
+      assertEquals(id, again.state.value.selected?.id)
+      again.save(context)
+      val commands = source.appended.await()
+      assertEquals(
+          listOf(CommandType.CONTACT_CREATE, CommandType.DEBT_CREATE),
+          commands.map { it.type },
+      )
+      val person = commands[0].payload() as ContactCreate
+      assertEquals(id, commands[0].entityId)
+      assertEquals("مخبز الأمل", person.name)
+      assertEquals("0599123456", person.phone)
+      assertEquals("972", person.whatsappCode)
+      assertEquals(ContactKind.SUPPLIER, person.kind)
+      assertEquals(Cents(400), (commands[1].payload() as DebtCreate).amountCents)
+    }
+  }
+
+  /** The app dies between the tap and the reset, and the held write lands. */
+  private suspend fun assertSavedOnce(source: FakeSource, choose: QuickAddViewModel.() -> Unit) {
+    val gate = CompletableDeferred<Unit>()
+    source.store.holdGate = gate
+    val saved = SavedStateHandle()
+    val model = opened(saved, source = source)
+    model.state.first { it.loaded }
+    model.choose()
+    model.press("4")
+    model.chooseNoNote()
+    model.save(context)
+    val left = saved.afterDeath()
+    gate.complete(Unit)
+    model.state.first { it.step == QuickAddStep.PICKER }
+
+    val again = opened(left, source = source)
+    val state = again.state.first { it.loaded }
+    assertEquals(QuickAddStep.PICKER, state.step)
+    assertEquals(null, state.selected)
+    assertEquals(null, state.newPerson)
+    assertEquals("", state.amount)
+    again.save(context)
+    delay(200)
+    assertEquals("the entry is recorded once", 1, source.store.holds.size)
+  }
+
+  @Test
+  fun aDebtSavedAsTheAppDiedDoesNotComeBackAsADraft() = runBlocking {
+    withTimeout(5_000) { assertSavedOnce(twoPeople()) { pick(C2) } }
+  }
+
+  @Test
+  fun aPaymentSavedAsTheAppDiedDoesNotComeBackAsADraft() = runBlocking {
+    withTimeout(10_000) {
+      val nothingOpen = ledger(contact(C1, "خالد"))
+      val threeOpen = nothingOpen.copy(debts = listOf(debt(C3, C1, 300, "2026-09-01T00:00:00Z")))
+      // The 4 is all credit, then a payment of 3 with 1 of credit.
+      for (view in listOf(nothingOpen, threeOpen)) {
+        assertSavedOnce(twoPeople().apply { person = view }) {
+          pick(C1)
+          toPayment()
+        }
+      }
+    }
+  }
+
+  @Test
+  fun aNewPersonsDebtSavedAsTheAppDiedDoesNotComeBackAsADraft() = runBlocking {
+    withTimeout(5_000) {
+      assertSavedOnce(twoPeople()) {
+        onQueryChange("منى")
+        addNewPerson()
+        confirmNewPerson(context)
+      }
+    }
+  }
+
+  /** The app died before the write: the draft is all there is, and it saves once. */
+  @Test
+  fun aSaveThatWasNeverWrittenComesBackAsADraft() = runBlocking {
+    withTimeout(5_000) {
+      val dying = twoPeople().apply { store.holdGate = CompletableDeferred() }
+      val saved = SavedStateHandle()
+      val model = opened(saved, source = dying)
+      model.state.first { it.loaded }
+      model.pick(C2)
+      model.press("4")
+      model.chooseNoNote()
+      model.save(context)
+
+      val source = twoPeople()
+      val again = opened(saved.afterDeath(), source = source)
+      val state = again.state.first { it.selected != null }
+      assertEquals(C2, state.selected?.id)
+      assertEquals("4", state.amount)
+      again.save(context)
+      assertEquals(listOf(CommandType.DEBT_CREATE), source.appended.await().map { it.type })
+    }
+  }
+
+  @Test
+  fun anEntryTypedInOneStoreIsNotCarriedIntoTheNext() = runBlocking {
+    withTimeout(5_000) {
+      val source = twoPeople().apply { openStore = "a" }
+      val model = opened(SavedStateHandle(), source = source)
+      model.state.first { it.loaded }
+      model.onQueryChange("منى")
+      model.addNewPerson()
+      model.confirmNewPerson(context)
+      model.press("4")
+
+      source.openStore = "b"
+      source.summaries.value = listOf(summary(C3, "سامي", net = 0, openReceivable = 0, atHours = 1))
+      val blank = model.state.first { it.step == QuickAddStep.PICKER }
+      assertEquals(null, blank.newPerson)
+      assertEquals(null, blank.selected)
+      assertEquals("", blank.amount)
+    }
+  }
+
+  /**
+   * A supplier is owed 100 and a first payment of 60 is held. The second 60 is tapped while the
+   * screen still shows 100: the save reads the person again, finds 40, and refuses.
+   */
+  @Test
+  fun aSupplierPaymentIsCheckedAgainAfterTheHeldFirstOne() = runBlocking {
+    withTimeout(5_000) {
+      val debt = debt(C3, C1, 10_000, "2026-09-01T00:00:00Z").copy(direction = Direction.PAYABLE)
+      fun view(remaining: Long) =
+          ledger(contact(C1, "مخبز الأمل").copy(kind = ContactKind.SUPPLIER))
+              .copy(debts = listOf(debt.copy(remaining = Cents(remaining))))
+      val source =
+          SummarySource(
+              jobs,
+              listOf(
+                  summary(C1, "مخبز الأمل", net = -10_000, openReceivable = 0, atHours = 1)
+                      .copy(kind = ContactKind.SUPPLIER, openPayable = 10_000)
+              ),
+              view = { store -> if (store.releases.isEmpty()) view(10_000) else view(4_000) },
+          )
+      val pending = PendingEntries(60_000)
+      val model =
+          QuickAddViewModel(source, null, true, SavedStateHandle(), pending).also {
+            viewModels.add(it)
+          }
+      suspend fun paySixty() {
+        model.pick(C1)
+        model.toPayment()
+        model.press("6")
+        model.press("0")
+        model.save(context)
+      }
+      model.state.first { it.loaded }
+      paySixty()
+      pending.current.first { it != null }
+      model.state.first { it.step == QuickAddStep.PICKER }
+
+      paySixty()
+      val refused = model.state.first { it.overBalance == Cents(4_000) }
+      assertEquals(QuickAddStep.AMOUNT, refused.step)
+      assertEquals("60", refused.amount)
+      assertFalse(refused.canSave)
+      assertEquals("المبلغ أكبر من الرصيد المفتوح ₪40", model.preview(context))
+      assertEquals("only the first payment is written", 1, source.store.holds.size)
+    }
+  }
 
   /**
    * The first entry's rows stay held and the second stays on screen, so one more tap saves both.
@@ -724,6 +1008,7 @@ class QuickAddFakeSourceTest {
       summaries: List<ContactSummaryEntity>,
       val person: LedgerView? = null,
       val personGate: CompletableDeferred<Unit>? = null,
+      val view: (HoldingStore) -> LedgerView? = { person },
   ) : QuickAddSource {
     val store = HoldingStore(jobs)
     val appended
@@ -734,11 +1019,10 @@ class QuickAddFakeSourceTest {
     override val permissions = flowOf(emptyMap<String, Boolean>())
     override val blocked = flowOf(false)
 
-    override fun personView(contactId: String): Flow<LedgerView?> =
-        kotlinx.coroutines.flow.flow {
-          personGate?.await()
-          emit(person)
-        }
+    override suspend fun personView(contactId: String): LedgerView? {
+      personGate?.await()
+      return view(store)
+    }
 
     override fun open(): QuickAddStore = store
   }

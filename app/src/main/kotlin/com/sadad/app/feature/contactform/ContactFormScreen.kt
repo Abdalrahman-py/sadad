@@ -276,6 +276,7 @@ private fun contactFormViewModel(contactId: String?, initialName: String): Conta
                   createSavedStateHandle(),
                   contactId,
                   initialName,
+                  graph.pendingEntries,
               )
             }
           }

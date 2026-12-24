@@ -37,6 +37,7 @@ import com.sadad.app.ui.components.EmptyState
 import com.sadad.app.ui.components.SegmentedGap
 import com.sadad.app.ui.components.SegmentedRow
 import com.sadad.app.ui.components.formatShekels
+import com.sadad.app.ui.components.isolated
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -140,7 +141,8 @@ private fun ReminderRow(
               if (event.stage == "today") R.string.reminder_when_today
               else R.string.reminder_when_tomorrow,
               event.dueDate,
-              formatShekels(event.amountCents),
+              // Unbreakable: a wrapped line must not part the shekel from its number.
+              isolated(formatShekels(event.amountCents).replace(' ', '\u00A0')),
           ),
       leading = {
         BadgedBox(badge = { if (!event.read) Badge() }) {

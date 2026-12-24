@@ -187,7 +187,7 @@ fun SadadApp(
           composable<Home> {
             HomeScreen(
                 onOpenContact = { navController.navigate(ContactDetail(it)) },
-                onRecord = { navController.navigate(QuickAdd()) },
+                onRecord = navController::record,
                 onOpenYesterday = navController::openYesterday,
             )
           }
@@ -604,10 +604,13 @@ internal fun NavHostController.openYesterday() =
 
 /** Whether yesterday's Statement is open, alone or under a page opened from it. */
 private fun NavHostController.holdsYesterday(): Boolean =
+    entryOrNull<Activity>()?.toRoute<Activity>()?.period == ROUTE_YESTERDAY
+
+private inline fun <reified T : Any> NavHostController.entryOrNull(): NavBackStackEntry? =
     try {
-      getBackStackEntry<Activity>().toRoute<Activity>().period == ROUTE_YESTERDAY
+      getBackStackEntry<T>()
     } catch (_: IllegalArgumentException) {
-      false // No Statement on the stack.
+      null // Not on the stack.
     }
 
 /** Switching tabs restores their state; tapping the current section returns to its root. */
@@ -625,6 +628,12 @@ private fun NavHostController.navigateTab(destination: Any) {
   // Already on this tab's own page: nothing to do. Navigating again rebuilt the page under the tap.
   if (currentDestination?.hasRoute(destination::class) == true && !yesterday) return
   val sameSection = activeTab(currentDestination) == target
+  if (entryOrNull<QuickAdd>() != null) {
+    // Kept on its own, not under the tab it was typed over, so «+» finds it from any page. The last
+    // one is kept, and Navigation would not replace an older one.
+    clearBackStack<QuickAdd>()
+    popBackStack<QuickAdd>(inclusive = true, saveState = true)
+  }
   navigate(destination) {
     popUpTo(graph.findStartDestination().id) { saveState = !sameSection && !yesterday }
     launchSingleTop = true
@@ -758,7 +767,11 @@ private fun NavHostController.record() {
     // Already adding an entry: the screen starts a new one, asking before typing is lost.
     entry.savedStateHandle[QUICK_ADD_RESTART] = true
   } else {
-    navigate(QuickAdd()) { launchSingleTop = true }
+    // An entry left on a tab switch opens as it was.
+    navigate(QuickAdd()) {
+      launchSingleTop = true
+      restoreState = true
+    }
   }
 }
 
