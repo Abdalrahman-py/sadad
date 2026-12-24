@@ -14,6 +14,12 @@ private val TIME_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm"
 fun formatDate(instant: Instant, zone: ZoneId = ZoneId.systemDefault()): String =
     DATE_FORMAT.withZone(zone).format(instant)
 
+private val DAY_MONTH: DateTimeFormatter =
+    DateTimeFormatter.ofPattern("d MMMM", Locale.forLanguageTag("ar-u-nu-latn"))
+
+/** «24 ديسمبر»: the day and Arabic month with Latin digits, no year. */
+fun formatDayMonth(date: LocalDate): String = DAY_MONTH.format(date)
+
 /** `HH:mm` with Latin digits, in the device time zone. */
 fun formatTime(instant: Instant, zone: ZoneId = ZoneId.systemDefault()): String =
     TIME_FORMAT.withZone(zone).format(instant)

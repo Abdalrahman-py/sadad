@@ -28,10 +28,13 @@ import com.sadad.app.feature.contacts.seedCommands
 import com.sadad.app.feature.history.HistoryTags
 import com.sadad.app.feature.home.HomeTags
 import com.sadad.app.feature.people.PeopleTags
+import com.sadad.app.feature.photo.PhotoKind
+import com.sadad.app.feature.photo.PhotoStore
 import com.sadad.app.feature.quickadd.QuickAddTags
 import com.sadad.app.feature.settings.SettingsTags
 import com.sadad.app.feature.settings.ThemePreference
 import com.sadad.app.testing.STORE_A
+import com.sadad.app.testing.STORE_B
 import com.sadad.app.testing.TestGraph
 import com.sadad.app.testing.seedContactPayment
 import com.sadad.app.testing.seedDebt
@@ -554,6 +557,79 @@ open class ScreenshotTest {
     empty()
     app(Store, dark)
     shot("52-settings-new-store", dark)
+  }
+
+  // Today's heading and the period chip, the store tab and the trash; again on a narrow phone at
+  // the largest font.
+
+  @Test fun movementsPeriods() = both { dark -> movements("90", dark) }
+
+  @Test
+  @Config(qualifiers = "w320dp-h640dp-xhdpi", fontScale = 2f)
+  fun movementsPeriodsLargeFont() = both { dark -> movements("90-large", dark) }
+
+  @Test fun storeCardAndEditor() = both { dark -> store("92", dark) }
+
+  @Test
+  @Config(qualifiers = "w320dp-h640dp-xhdpi", fontScale = 2f)
+  fun storeCardAndEditorLargeFont() = both { dark -> store("92-large", dark) }
+
+  @Test fun trashWithItems() = both { dark -> trashItems("94", dark) }
+
+  @Test
+  @Config(qualifiers = "w320dp-h640dp-xhdpi", fontScale = 2f)
+  fun trashWithItemsLargeFont() = both { dark -> trashItems("94-large", dark) }
+
+  private fun movements(name: String, dark: Boolean) {
+    seeded()
+    app(Home, dark)
+    tab(ScreenTag.NAV_ACTIVITY)
+    shot("$name-movements-today", dark)
+    compose.onNode(hasTestTag(HistoryTags.FILTER)).performClick()
+    settle()
+    compose.onNode(hasTestTag(HistoryTags.PERIOD_WEEK)).performClick()
+    settle()
+    shot("$name-movements-week", dark)
+  }
+
+  /** Two stores, the open one with a photo, so the switcher row is there too. */
+  private fun store(name: String, dark: Boolean) {
+    awaiting {
+      val graph = TestGraph.signedIn().also { fixture = it }
+      graph.graph.accounts.update(STORE_A) { it.copy(storeName = "بقالة الأمل") }
+      graph.signIn(STORE_B)
+      graph.activate(STORE_B)
+      graph.graph.accounts.update(STORE_B) {
+        it.copy(storeName = "مخبز وملحمة أبو محمد الشامي", ownerName = "أبو محمد")
+      }
+      val photo = Bitmap.createBitmap(96, 96, Bitmap.Config.ARGB_8888)
+      photo.eraseColor(0xFF8D6E63.toInt())
+      PhotoStore.get(ApplicationProvider.getApplicationContext<SadadApplication>())
+          .save(STORE_B, PhotoKind.STORE, photo)
+    }
+    app(Store, dark)
+    shot("$name-store", dark)
+    compose.onNode(hasTestTag(SettingsTags.SWITCHER)).performClick()
+    settle()
+    shot("$name-store-switcher", dark)
+    compose.onNode(hasTestTag(SettingsTags.PROFILE)).performClick()
+    settle()
+    shot("$name-store-editor", dark, popup = true)
+  }
+
+  private fun trashItems(name: String, dark: Boolean) {
+    awaiting {
+      val graph = TestGraph.signedIn().also { fixture = it }
+      val repository = checkNotNull(graph.graph.current.value).repository
+      for (person in listOf("مريم حسن", "عبد الرحمن محمد عبد الله الصالح")) {
+        val id = repository.addContact(person, "0599123456", null, null, null).getOrThrow()
+        graph.settleAll()
+        repository.archiveContact(id, "حذف الزبون من التطبيق").getOrThrow()
+        graph.settleAll()
+      }
+    }
+    app(Trash, dark)
+    shot("$name-trash", dark)
   }
 
   // Wide windows: a phone on its side, a 7" and a 10" tablet.

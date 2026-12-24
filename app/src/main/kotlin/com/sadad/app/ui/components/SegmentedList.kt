@@ -2,6 +2,7 @@ package com.sadad.app.ui.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -57,6 +58,8 @@ fun SegmentedRow(
     headlineMaxLines: Int = Int.MAX_VALUE,
     supportingStyle: TextStyle? = null,
     supportingMaxLines: Int = Int.MAX_VALUE,
+    /** Under [supporting]: actions too wide for [trailing]. */
+    below: (@Composable () -> Unit)? = null,
 ) {
   val shapes = ListItemDefaults.shapes(shape = segmentShape(index, count))
   val colors =
@@ -76,6 +79,16 @@ fun SegmentedRow(
       )
     }
   }
+  val underHeadline: (@Composable () -> Unit)? =
+      if (below == null) supportingText
+      else {
+        {
+          Column {
+            supportingText?.invoke()
+            below()
+          }
+        }
+      }
   val headlineText: @Composable () -> Unit = {
     Text(
         headline,
@@ -91,7 +104,7 @@ fun SegmentedRow(
         modifier = modifier,
         leadingContent = leadingCircle,
         trailingContent = trailing,
-        supportingContent = supportingText,
+        supportingContent = underHeadline,
         colors = colors,
         content = headlineText,
     )
@@ -102,7 +115,7 @@ fun SegmentedRow(
         modifier = modifier,
         leadingContent = leadingCircle,
         trailingContent = trailing,
-        supportingContent = supportingText,
+        supportingContent = underHeadline,
         colors = colors,
         content = headlineText,
     )

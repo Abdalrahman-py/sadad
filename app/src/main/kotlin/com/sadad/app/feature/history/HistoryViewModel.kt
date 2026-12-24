@@ -54,6 +54,8 @@ data class MonthTotals(val debts: Cents, val collected: Cents) {
 
 data class HistoryUiState(
     val period: Period = Period.All,
+    /** The day [period] is compared with: its movements are «اليوم». */
+    val today: LocalDate = LocalDate.now(),
     val newestFirst: Boolean = true,
     val query: String = "",
     /** Set while the period is a month, from every movement of it, not only the searched ones. */
@@ -157,6 +159,7 @@ class HistoryViewModel(
             HistoryUiState(
                 newestFirst = newestFirst,
                 period = period,
+                today = LocalDate.now(clock),
                 query = query,
                 totals = if (read is Period.Month && view != null) monthTotals(all) else null,
                 // The last period's list stays up, not loaded, until the new one is read.
@@ -175,6 +178,7 @@ class HistoryViewModel(
               HistoryUiState(
                   newestFirst = newestFirst.value,
                   period = period.value,
+                  today = LocalDate.now(clock),
                   query = query.value,
               ),
           )

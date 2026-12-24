@@ -174,7 +174,6 @@ fun StoreScreen(
             commands = settingsViewModel.store,
             storesOpen = storesOpen,
             onToggleStores = { storesOpen = !storesOpen },
-            onOpenPhoto = { showStorePhoto = true },
             onAddStore = onAddStore,
             onPickStore = { storesOpen = false },
         )
@@ -195,18 +194,21 @@ fun StoreScreen(
       }
     }
   }
-  if (showStorePhoto && openStore != null) {
-    PhotoEditor(openStore, PhotoKind.STORE, { showStorePhoto = false }) {
-      settingsViewModel.state.value.store.accounts.firstOrNull { it.active }?.storeUserId
-    }
-  }
   SettingsDialogs(
       state,
       settingsViewModel.store,
       settingsViewModel.security,
       settingsViewModel.account,
       settingsViewModel.ui,
+      openStore = openStore,
+      onOpenPhoto = { showStorePhoto = true },
   )
+  // After the dialogs: opened from the profile dialog, its window goes on top.
+  if (showStorePhoto && openStore != null) {
+    PhotoEditor(openStore, PhotoKind.STORE, { showStorePhoto = false }) {
+      settingsViewModel.state.value.store.accounts.firstOrNull { it.active }?.storeUserId
+    }
+  }
 }
 
 @Composable

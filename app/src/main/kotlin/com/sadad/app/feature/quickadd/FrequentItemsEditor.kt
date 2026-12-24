@@ -22,6 +22,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.sadad.app.R
+import com.sadad.app.ui.components.ButtonsRow
 import com.sadad.app.ui.components.SadadTextField
 
 object FrequentItemsTags {
@@ -82,31 +83,30 @@ internal fun FrequentItemsEditor(
           // Twelve rows at most: a plain scrolling column is enough.
           Column(Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState())) {
             items.forEachIndexed { index, item ->
-              Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    item,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.weight(1f),
-                )
-                TextButton(
-                    enabled = index > 0,
-                    onClick = { items = items.swap(index, index - 1) },
-                    modifier = Modifier.testTag(FrequentItemsTags.up(index)),
-                ) {
-                  Text(stringResource(R.string.quickadd_items_up))
-                }
-                TextButton(
-                    enabled = index < items.lastIndex,
-                    onClick = { items = items.swap(index, index + 1) },
-                    modifier = Modifier.testTag(FrequentItemsTags.down(index)),
-                ) {
-                  Text(stringResource(R.string.quickadd_items_down))
-                }
-                TextButton(
-                    onClick = { items = items.filterIndexed { i, _ -> i != index } },
-                    modifier = Modifier.testTag(FrequentItemsTags.remove(index)),
-                ) {
-                  Text(stringResource(R.string.quickadd_items_remove))
+              // The word above its buttons: all four do not fit side by side on a narrow phone.
+              Column(Modifier.fillMaxWidth()) {
+                Text(item, color = MaterialTheme.colorScheme.onSurface)
+                ButtonsRow {
+                  TextButton(
+                      enabled = index > 0,
+                      onClick = { items = items.swap(index, index - 1) },
+                      modifier = Modifier.testTag(FrequentItemsTags.up(index)),
+                  ) {
+                    Text(stringResource(R.string.quickadd_items_up))
+                  }
+                  TextButton(
+                      enabled = index < items.lastIndex,
+                      onClick = { items = items.swap(index, index + 1) },
+                      modifier = Modifier.testTag(FrequentItemsTags.down(index)),
+                  ) {
+                    Text(stringResource(R.string.quickadd_items_down))
+                  }
+                  TextButton(
+                      onClick = { items = items.filterIndexed { i, _ -> i != index } },
+                      modifier = Modifier.testTag(FrequentItemsTags.remove(index)),
+                  ) {
+                    Text(stringResource(R.string.quickadd_items_remove))
+                  }
                 }
               }
             }

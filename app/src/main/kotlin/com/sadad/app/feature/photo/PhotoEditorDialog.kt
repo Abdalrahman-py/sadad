@@ -8,7 +8,6 @@ import android.graphics.RectF
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.AlertDialog
@@ -31,6 +30,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import com.sadad.app.R
+import com.sadad.app.ui.components.ButtonsRow
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -93,7 +93,7 @@ fun PhotoEditorDialog(
                     contentDescription = description
                   },
           )
-          Row {
+          ButtonsRow {
             TextButton(
                 onClick = {
                   crop.rotate()
@@ -154,7 +154,7 @@ fun PhotoEditorDialog(
         }
       },
       dismissButton = {
-        Row {
+        ButtonsRow {
           TextButton(onClick = onDismiss, enabled = !busy) {
             Text(stringResource(R.string.photo_cancel))
           }

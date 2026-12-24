@@ -99,6 +99,7 @@ import com.sadad.app.R
 import com.sadad.app.feature.contactpicker.rememberPhoneContactPicker
 import com.sadad.app.requireGraph
 import com.sadad.app.ui.components.BalanceWord
+import com.sadad.app.ui.components.ButtonsRow
 import com.sadad.app.ui.components.CentredEmpty
 import com.sadad.app.ui.components.Chip as ComponentChip
 import com.sadad.app.ui.components.ChipFlow
@@ -1014,7 +1015,7 @@ private fun DueDateDialog(current: String?, onPick: (String?) -> Unit, onDismiss
       },
       dismissButton = {
         RightToLeft {
-          Row {
+          ButtonsRow {
             if (current != null) {
               TextButton(onClick = { onPick(null) }) {
                 Text(stringResource(R.string.quickadd_due_clear))
@@ -1090,7 +1091,7 @@ private fun NoteDialog(
         }
       },
       dismissButton = {
-        Row {
+        ButtonsRow {
           TextButton(
               enabled = loaded != null,
               onClick = { editing = true },
