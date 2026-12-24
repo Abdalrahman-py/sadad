@@ -23,7 +23,7 @@ A warning, such as the offline banner, never uses a money role.
 ## Shape, type, motion
 
 - Shapes: stock `Shapes()`. The components bring the Expressive shapes: pill buttons, 20dp cards, 28dp dialogs, 16dp FAB.
-- Type: stock M3 `Typography()` in the system face, all 30 styles, the Emphasized ones included, with `fontFeatureSettings = "tnum"`. The Quick Add amount uses `displayMedium`; Home's hero figure uses `displaySmall`, to fit one line.
+- Type: stock M3 `Typography()` in the system face, all 30 styles, the Emphasized ones included, with `fontFeatureSettings = "tnum"`. The Quick Add amount and the Contact page's balance (`HeroBox`) use `displayMedium`; Home's hero figure uses `displaySmall`, to fit one line.
 - Motion: `MotionScheme.expressive()`. Compose reads the system "remove animations" setting (animator duration scale) as a `MotionDurationScale`. At 0 the animations end at once (`MotionTest`).
 
 ## Roles
