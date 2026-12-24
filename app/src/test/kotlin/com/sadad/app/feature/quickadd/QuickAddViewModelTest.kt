@@ -426,6 +426,158 @@ class QuickAddViewModelTest {
     }
   }
 
+  /**
+   * Debt 100, then 60 and 60 inside one undo window: the second is built on what the first left.
+   */
+  @Test
+  fun aSecondPaymentInsideTheWindowPaysWhatIsLeftAndKeepsTheRestAsCredit() = runTest {
+    TestGraph.signedIn().use { fixture ->
+      val contact = fixture.settledContact("خالد")
+      val debt = fixture.openDebt(contact, 10_000)
+      val store = checkNotNull(fixture.graph.current.value)
+      val model = fixture.model(undoWindowMs = 60_000)
+      model.state.first { it.loaded && it.people.isNotEmpty() }
+
+      model.payAndHold(contact, "60")
+      model.payAndHold(contact, "60")
+      pending.commitAll()
+
+      store.awaitOutbox(3)
+      assertEquals(
+          listOf(debt to 6_000L, debt to 4_000L, null to 2_000L),
+          store.paidParts(),
+      )
+    }
+  }
+
+  @Test
+  fun aLargerSecondPaymentInsideTheWindowLeavesTheRightCredit() = runTest {
+    TestGraph.signedIn().use { fixture ->
+      val contact = fixture.settledContact("خالد")
+      val debt = fixture.openDebt(contact, 10_000)
+      val store = checkNotNull(fixture.graph.current.value)
+      val model = fixture.model(undoWindowMs = 60_000)
+      model.state.first { it.loaded && it.people.isNotEmpty() }
+
+      model.payAndHold(contact, "60")
+      model.payAndHold(contact, "150")
+      pending.commitAll()
+
+      store.awaitOutbox(3)
+      assertEquals(
+          listOf(debt to 6_000L, debt to 4_000L, null to 11_000L),
+          store.paidParts(),
+      )
+    }
+  }
+
+  /** «استلام دفعة» on the Contact page opens a new Quick Add over the same undo window. */
+  @Test
+  fun aSecondPaymentFromTheContactPageAlsoCountsTheHeldFirst() = runTest {
+    TestGraph.signedIn().use { fixture ->
+      val contact = fixture.settledContact("خالد")
+      val debt = fixture.openDebt(contact, 10_000)
+      val store = checkNotNull(fixture.graph.current.value)
+      val first = fixture.model(undoWindowMs = 60_000)
+      first.state.first { it.loaded && it.people.isNotEmpty() }
+      first.payAndHold(contact, "60")
+
+      val second =
+          QuickAddViewModel(
+                  fixture.graph.quickAddSource(),
+                  contact,
+                  true,
+                  SavedStateHandle(),
+                  pending,
+              )
+              .also { fixture.closeWithStore(it.viewModelScope) }
+      second.state.first { it.selected?.id == contact }
+      for (key in "60") second.press(key.toString())
+      second.save(context)
+      second.state.first { it.step == QuickAddStep.PICKER }
+      pending.commitAll()
+
+      store.awaitOutbox(3)
+      assertEquals(
+          listOf(debt to 6_000L, debt to 4_000L, null to 2_000L),
+          store.paidParts(),
+      )
+    }
+  }
+
+  @Test
+  fun choosingADifferentPersonKeepsTheUndoOffer() = runTest {
+    TestGraph.signedIn().use { fixture ->
+      val contact = fixture.settledContact("خالد")
+      val other = fixture.settledContact("سارة")
+      fixture.openDebt(contact, 10_000)
+      val store = checkNotNull(fixture.graph.current.value)
+      val model = fixture.model(undoWindowMs = 60_000)
+      model.state.first { it.loaded && it.people.size == 2 }
+      model.payAndHold(contact, "60")
+      val entry = pendingEntry()
+
+      model.pick(other)
+
+      assertTrue(pending.undo(entry))
+      store.awaitOutbox(0)
+    }
+  }
+
+  /** Somebody new, saved with a first Debt that is still held, is chosen again from the picker. */
+  @Test
+  fun aHeldNewPersonChosenAgainGetsTheirSecondDebtAfterTheFirst() = runTest {
+    TestGraph.signedIn().use { fixture ->
+      val store = checkNotNull(fixture.graph.current.value)
+      val model = fixture.model(undoWindowMs = 60_000)
+      model.state.first { it.loaded }
+      model.onQueryChange("منى")
+      model.addNewPerson()
+      model.confirmNewPerson(context)
+      model.press("5")
+      model.chooseNoNote()
+      model.save(context)
+      pendingEntry()
+      val picker = model.state.first { it.step == QuickAddStep.PICKER }
+      val id = checkNotNull(picker.recentId)
+      assertEquals("the new person is in the picker at once", id, picker.people.firstOrNull()?.id)
+
+      model.pick(id)
+      model.press("7")
+      model.chooseNoNote()
+      model.save(context)
+      model.state.first { it.step == QuickAddStep.PICKER }
+      pending.commitAll()
+
+      store.awaitOutbox(3)
+      val rows = store.outbox.snapshot()
+      assertEquals(
+          listOf(CommandType.CONTACT_CREATE, CommandType.DEBT_CREATE, CommandType.DEBT_CREATE),
+          rows.map { it.type },
+      )
+      assertEquals(listOf(rows[0].operationId), rows[2].command.dependsOn)
+      assertEquals(id, (rows[2].command.payload() as DebtCreate).contactId)
+    }
+  }
+
+  private suspend fun QuickAddViewModel.payAndHold(contact: String, amount: String) {
+    pick(contact)
+    toPayment()
+    for (key in amount) press(key.toString())
+    save(context)
+    state.first { it.step == QuickAddStep.PICKER }
+  }
+
+  /** Each queued Payment's Debt and cents, in queue order; a credit has no Debt it pays. */
+  private suspend fun com.sadad.app.data.session.StoreScope.paidParts(): List<Pair<String?, Long>> =
+      outbox.snapshot().map { row ->
+        when (val payload = row.command.payload()) {
+          is PaymentCreate -> payload.debtId to payload.amountCents.value
+          is DebtCreate -> null to payload.amountCents.value
+          else -> error("unexpected ${row.type}")
+        }
+      }
+
   @Test
   fun aSupplierPaymentAboveTheBalanceIsStillRefused() = runTest {
     TestGraph.signedIn().use { fixture ->

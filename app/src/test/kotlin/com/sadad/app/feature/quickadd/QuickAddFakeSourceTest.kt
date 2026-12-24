@@ -105,6 +105,7 @@ class QuickAddFakeSourceTest {
     val discards = ConcurrentLinkedQueue<List<String>>()
     val appended = CompletableDeferred<List<LedgerCommand>>()
     @Volatile var holdError: Exception? = null
+    @Volatile var releaseError: Exception? = null
 
     override fun origin() = Events.origin
 
@@ -116,6 +117,7 @@ class QuickAddFakeSourceTest {
     }
 
     override suspend fun release(operationIds: List<String>) {
+      releaseError?.let { throw it }
       releases += operationIds
       appended.complete(holds.flatten().filter { it.operationId in operationIds })
     }
@@ -379,6 +381,37 @@ class QuickAddFakeSourceTest {
               summary(C2, "سارة", net = 0, openReceivable = 0, atHours = 1),
           ),
       )
+
+  /**
+   * The first entry's rows stay held and the second stays on screen, so one more tap saves both.
+   */
+  @Test
+  fun aFailedReleaseDropsNeitherEntry() = runBlocking {
+    withTimeout(5_000) {
+      val pending = PendingEntries(60_000)
+      val (source, model) = savedDebt(pending)
+      val first = pending.current.first { it != null }
+      model.state.first { it.step == QuickAddStep.PICKER }
+      source.store.releaseError = IllegalStateException("disk full")
+      model.pick(C1)
+      model.press("4")
+      model.chooseNoNote()
+      model.save(context)
+
+      model.state.first { it.error != null }
+      assertEquals(QuickAddStep.AMOUNT, model.state.value.step)
+      assertEquals("4", model.state.value.amount)
+      assertEquals("the second is not written yet", 1, source.store.holds.size)
+      assertTrue(source.store.discards.isEmpty())
+
+      source.store.releaseError = null
+      model.save(context)
+      pending.current.first { it != null && it !== first }
+      val (a, b) = source.store.holds.toList()
+      assertEquals(a, source.appended.await())
+      assertTrue(b.isNotEmpty())
+    }
+  }
 
   @Test
   fun aFailedHoldStaysOnTheAmountWithTheFailedTextAndStartsNoWindow() = runBlocking {
