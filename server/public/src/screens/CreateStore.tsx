@@ -25,17 +25,24 @@ const seg =
 const segButton =
   "h-7 rounded-[5px] px-3 text-[var(--muted)] aria-pressed:bg-[#ffffff14] aria-pressed:text-ink";
 
-function usernameHelp(username: string, taken: boolean, complete: boolean): [string, string] {
+function usernameHelp(
+  username: string,
+  taken: boolean,
+  stores: { complete: boolean; loading: boolean },
+): [string, string] {
   if (!username) {
     return [
       "",
       "يكتبه صاحب المتجر عند الدخول، مثل amal-grocery. حروف إنجليزية صغيرة وأرقام وشرطة.",
     ];
   }
-  if (!complete) return ["", "يتحقق من توفّر الاسم…"];
   if (taken) return ["error", "مستخدم من متجر آخر."];
-  if (USERNAME.test(username)) return ["ok", "متاح."];
-  return ["error", "حروف إنجليزية صغيرة وأرقام وشرطة فقط، من 3 إلى 30، بلا شرطة في الطرفين."];
+  if (!USERNAME.test(username)) {
+    return ["error", "حروف إنجليزية صغيرة وأرقام وشرطة فقط، من 3 إلى 30، بلا شرطة في الطرفين."];
+  }
+  if (stores.complete) return ["ok", "متاح."];
+  if (stores.loading) return ["", "يتحقق من توفّر الاسم…"];
+  return ["", "تعذّر التحقق من توفّر الاسم الآن؛ يُفحص عند الإنشاء."];
 }
 
 function Field(props: {
@@ -106,15 +113,14 @@ export function CreateStore() {
   }
   if (state.done) return <Created done={state.done} />;
 
-  const complete = model.stores.complete;
-  const taken = complete && model.stores.rows.some((store) => store.username === state.username);
-  const [helpClass, help] = usernameHelp(state.username, taken, complete);
+  // The server refuses a taken name, so a list that failed or is capped never blocks submit.
+  const taken = model.stores.rows.some((store) => store.username === state.username);
+  const [helpClass, help] = usernameHelp(state.username, taken, model.stores);
   const validUser = USERNAME.test(state.username);
   const ready =
     state.name.trim().length >= 2 &&
     validUser &&
     !taken &&
-    complete &&
     state.allowedDevices.trim() !== "" &&
     state.debtorLimit.trim() !== "" &&
     !state.busy;
