@@ -87,8 +87,10 @@ fun NotificationsScreen(
   LaunchedEffect(storeUserId, events.map { it.id }) {
     if (storeUserId.isNotEmpty()) reminders.markAllRead(storeUserId)
   }
-  val lines by
-      remember(refused) { refused?.lines ?: flowOf(emptyList()) }.collectAsState(emptyList())
+  // The value, not the state: the list would read the state itself and could lay the new rows out
+  // before the effect below has asked for the top.
+  val lines =
+      remember(refused) { refused?.lines ?: flowOf(emptyList()) }.collectAsState(emptyList()).value
   val list = rememberLazyListState()
   DisposableEffect(lines.map { it.entry.operationId }) {
     // They arrive after the first frame, above a keyed item the list would otherwise stay on.

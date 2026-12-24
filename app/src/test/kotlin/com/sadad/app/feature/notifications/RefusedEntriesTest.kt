@@ -3,14 +3,14 @@ package com.sadad.app.feature.notifications
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertAll
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.isNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
-import androidx.compose.ui.test.onFirst
-import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.sadad.app.data.ledger.OutboxState
@@ -166,9 +166,11 @@ class RefusedEntriesTest {
     waitFor("سامي")
     compose.onAllNodesWithText("سامي").assertCountEquals(2)
 
-    // Newest first: the Debt is the last row.
-    compose.onAllNodesWithText("تجاهل").onLast().performClick()
-    compose.onAllNodesWithText("تجاهل").onFirst().assertIsNotEnabled()
+    // Newest first: the Debt is the lower row. Semantics order is not screen order in a lazy list.
+    val buttons = compose.onAllNodesWithText("تجاهل")
+    val tops = buttons.fetchSemanticsNodes().map { it.boundsInRoot.top }
+    buttons[tops.indexOf(tops.max())].performClick()
+    buttons.assertAll(isNotEnabled())
     compose.mainClock.advanceTimeBy(6_000)
 
     compose.waitUntil(10_000) { rows() == 0 }
