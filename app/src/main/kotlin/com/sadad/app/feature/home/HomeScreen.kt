@@ -4,12 +4,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -49,14 +48,14 @@ import com.sadad.app.requireGraph
 import com.sadad.app.ui.components.BalanceTone
 import com.sadad.app.ui.components.CentredEmpty
 import com.sadad.app.ui.components.MoneyText
-import com.sadad.app.ui.components.MovementCircle
 import com.sadad.app.ui.components.MovementRow
 import com.sadad.app.ui.components.SadadButton
 import com.sadad.app.ui.components.SegmentedGap
 import com.sadad.app.ui.components.formatTime
 import com.sadad.app.ui.components.sadadPageBackground
+import com.sadad.app.ui.components.segmentShape
 import com.sadad.app.ui.components.toneColor
-import com.sadad.app.ui.theme.sadadBrand
+import com.sadad.app.ui.theme.bold
 import com.sadad.ledger.Cents
 import java.time.Instant
 import java.time.LocalDate
@@ -83,10 +82,10 @@ object HomeTags {
 }
 
 /**
- * Everything still unpaid, both ways, in a green card; then today: the date, the day's Debts and
- * Payments in two tiles, and the day's newest Movements, opened in place to the whole day. A new
- * store sees how to start instead, and a store that cannot reach the server is told how many
- * entries wait and until when it may keep recording.
+ * What people owe the store in a solid card and what the store owes in a row under it; then today:
+ * the date, the day's Debts and Payments in two rows, and the day's newest Movements, opened in
+ * place to the whole day. A new store sees how to start instead, and a store that cannot reach the
+ * server is told how many entries wait and until when it may keep recording.
  */
 @Composable
 fun HomeScreen(
@@ -217,81 +216,115 @@ private fun OfflineBanner(offline: HomeOffline) {
 
 /* ------------------------------------------------------------------- hero */
 
+/**
+ * What people owe the store alone in the solid card, what the store owes as a plain row under it,
+ * then today's date and its two rows.
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun Hero(state: HomeUiState) {
-  val scheme = MaterialTheme.colorScheme
-  Column(
-      Modifier.fillMaxWidth().testTag(HomeTags.HERO),
-      verticalArrangement = Arrangement.spacedBy(12.dp),
-  ) {
-    Surface(
-        shape = RoundedCornerShape(28.dp),
-        color = scheme.primaryContainer,
-        contentColor = sadadBrand.onHero,
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-      Column(
-          Modifier.padding(horizontal = 20.dp, vertical = 24.dp),
-          verticalArrangement = Arrangement.spacedBy(20.dp),
+  val type = MaterialTheme.typography
+  Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+      Surface(
+          shape = RoundedCornerShape(28.dp),
+          color = MaterialTheme.colorScheme.primary,
+          contentColor = MaterialTheme.colorScheme.onPrimary,
+          modifier = Modifier.fillMaxWidth().testTag(HomeTags.HERO),
       ) {
-        HeroFigure(R.string.home_owed_to_store, state.owedToStore, HomeTags.OWED)
-        HeroFigure(R.string.home_store_owes, state.storeOwes, HomeTags.OWES)
+        Column(
+            Modifier.padding(24.dp).testTag(HomeTags.OWED).semantics(mergeDescendants = true) {}
+        ) {
+          Text(
+              stringResource(R.string.home_owed_to_store),
+              style = type.titleLargeEmphasized.bold(),
+          )
+          MoneyText(state.owedToStore, style = type.displayLargeEmphasized, oneLine = true)
+        }
+      }
+      LabelAndAmount(
+          Modifier.padding(horizontal = 24.dp, vertical = 12.dp).testTag(HomeTags.OWES).semantics(
+              mergeDescendants = true
+          ) {}
+      ) {
+        Text(stringResource(R.string.home_store_owes), style = type.titleLargeEmphasized.bold())
+        MoneyText(state.storeOwes, style = type.headlineMediumEmphasized, oneLine = true)
       }
     }
     // Under the card, not on it: the date belongs to today's figures, not to the balances.
     Text(
         dayName(state.today),
-        style = MaterialTheme.typography.titleMedium,
-        modifier = Modifier.padding(top = 4.dp).testTag(HomeTags.DATE),
+        style = type.titleLargeEmphasized.bold(),
+        modifier = Modifier.padding(start = 24.dp).testTag(HomeTags.DATE),
     )
-    Row(
-        Modifier.fillMaxWidth().height(IntrinsicSize.Min),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-      DayTile(
+    Column(verticalArrangement = Arrangement.spacedBy(SegmentedGap)) {
+      DayRow(
+          0,
           MovementKind.DEBT,
           state.debts,
           stringResource(R.string.home_today_debts),
-          Modifier.weight(1f).testTag(HomeTags.DEBTS),
+          Modifier.testTag(HomeTags.DEBTS),
       )
-      DayTile(
+      DayRow(
+          1,
           MovementKind.PAYMENT,
           state.collected,
           stringResource(R.string.home_today_collected),
-          Modifier.weight(1f).testTag(HomeTags.COLLECTED),
+          Modifier.testTag(HomeTags.COLLECTED),
       )
     }
   }
 }
 
-/** A balance, not a Movement: its title and the amount, no sign, spoken together. */
+/**
+ * The label at the start and the amount at the end; the amount drops below when both do not fit.
+ */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun HeroFigure(title: Int, amount: Cents, tag: String) {
-  Column(Modifier.fillMaxWidth().testTag(tag).semantics(mergeDescendants = true) {}) {
-    Text(stringResource(title), style = MaterialTheme.typography.titleMedium)
-    MoneyText(amount, style = MaterialTheme.typography.displaySmall, oneLine = true)
+private fun LabelAndAmount(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+  FlowRow(
+      modifier.fillMaxWidth(),
+      horizontalArrangement = Arrangement.SpaceBetween,
+      itemVerticalAlignment = Alignment.CenterVertically,
+  ) {
+    content()
   }
 }
 
-/** The Movement's circle, the tile's title, and the day's figure on a line of its own. */
+/** Row [index] of today's two: the Movement's sign, the word and the day's figure. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun DayTile(kind: MovementKind, amount: Cents, title: String, modifier: Modifier) {
+private fun DayRow(
+    index: Int,
+    kind: MovementKind,
+    amount: Cents,
+    title: String,
+    modifier: Modifier,
+) {
+  val debt = kind == MovementKind.DEBT
+  val tone = toneColor(if (debt) BalanceTone.OWES else BalanceTone.CREDIT)
   Surface(
-      shape = RoundedCornerShape(24.dp),
-      color = MaterialTheme.colorScheme.surfaceContainerLow,
-      modifier = modifier.fillMaxHeight().semantics(mergeDescendants = true) {},
+      shape = segmentShape(index, 2),
+      color = MaterialTheme.colorScheme.surfaceContainerHigh,
+      modifier = modifier.fillMaxWidth().semantics(mergeDescendants = true) {},
   ) {
-    Column(
-        Modifier.padding(horizontal = 12.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-      MovementCircle(kind)
-      Text(title, style = MaterialTheme.typography.titleSmall)
+    LabelAndAmount(Modifier.padding(horizontal = 24.dp, vertical = 16.dp)) {
+      Row(
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+          verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Icon(
+            painterResource(if (debt) R.drawable.ic_sign_minus else R.drawable.ic_sign_plus),
+            contentDescription = null,
+            tint = tone,
+            modifier = Modifier.size(24.dp),
+        )
+        Text(title, style = MaterialTheme.typography.titleLargeEmphasized.bold())
+      }
       MoneyText(
           amount,
-          style = MaterialTheme.typography.titleLarge,
-          color =
-              toneColor(if (kind == MovementKind.DEBT) BalanceTone.OWES else BalanceTone.CREDIT),
+          style = MaterialTheme.typography.headlineMediumEmphasized,
+          color = tone,
           oneLine = true,
       )
     }
@@ -308,13 +341,13 @@ private fun TodayHeader(
 ) {
   val quiet = state.movements.isEmpty()
   Row(
-      Modifier.fillMaxWidth().padding(bottom = 4.dp),
+      Modifier.fillMaxWidth().padding(start = 24.dp, bottom = 8.dp),
       horizontalArrangement = Arrangement.SpaceBetween,
       verticalAlignment = Alignment.CenterVertically,
   ) {
     Text(
         stringResource(if (quiet) R.string.home_today_none else R.string.home_today_title),
-        style = MaterialTheme.typography.titleMedium,
+        style = MaterialTheme.typography.titleMedium.bold(),
         modifier = Modifier.weight(1f, fill = false),
     )
     when {

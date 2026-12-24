@@ -23,14 +23,14 @@ A warning, such as the offline banner, never uses a money role.
 ## Shape, type, motion
 
 - Shapes: stock `Shapes()`. The components bring the Expressive shapes: pill buttons, 20dp cards, 28dp dialogs, 16dp FAB.
-- Type: stock M3 `Typography()` in the system face, all 30 styles, the Emphasized ones included, with `fontFeatureSettings = "tnum"`. The Quick Add amount and the Contact page's balance (`HeroBox`) use `displayMedium`; Home's hero figure uses `displaySmall`, to fit one line.
+- Type: stock M3 `Typography()` in the system face, all 30 styles, the Emphasized ones included, with `fontFeatureSettings = "tnum"`. The Quick Add amount and the Contact page's balance (`HeroBox`) use `displayMedium`. Home's labels are bold (`bold()` in `SadadTheme.kt`, because the Arabic face has no Medium), and its one total in the card uses `displayLargeEmphasized` and shrinks to stay on one line.
 - Motion: `MotionScheme.expressive()`. Compose reads the system "remove animations" setting (animator duration scale) as a `MotionDurationScale`. At 0 the animations end at once (`MotionTest`).
 
 ## Roles
 
 Both schemes are Material Theme Builder's standard-contrast light and dark from the Sadad greens (source `#12512E`, tertiary `#005B66`), chosen 2026-12-20. They replace the canvas prompt's high-contrast green, whose dark scheme had pale containers and pure white text that glared at night. `surfaceTint` is transparent and `scrim` is black.
 
-Consequences: light `primaryContainer` is pale green with dark green text, so the hero and the avatar circles are pale in light mode and dark green in dark mode. Neither `onSurface` is pure black or pure white.
+Consequences: light `primaryContainer` is pale green with dark green text, so the Contact page's hero and the avatar circles are pale in light mode and dark green in dark mode. Home's card is solid `primary` with `onPrimary`. Neither `onSurface` is pure black or pure white.
 
 | Role | Light | Dark |
 | --- | --- | --- |
