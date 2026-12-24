@@ -201,6 +201,11 @@ interface OutboxDao {
 
   @Query("SELECT * FROM outbox ORDER BY seq") suspend fun all(): List<OutboxEntity>
 
+  @Query(
+      "SELECT EXISTS(SELECT 1 FROM outbox WHERE entityId = :entityId AND state NOT IN ('rejected', 'cancelled'))"
+  )
+  suspend fun hasEntity(entityId: String): Boolean
+
   @Query("SELECT * FROM outbox ORDER BY seq") fun observe(): Flow<List<OutboxEntity>>
 
   @Query("SELECT * FROM outbox WHERE state = 'queued' ORDER BY seq LIMIT :limit")

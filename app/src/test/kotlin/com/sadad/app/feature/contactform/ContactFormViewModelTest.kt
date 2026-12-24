@@ -573,7 +573,7 @@ class ContactFormViewModelTest {
             Direction.RECEIVABLE,
             Cents(5_000),
         )
-    store.hold(listOf(debt))
+    store.hold(listOf(debt), debt.entityId)
     pending.add(store, contactId, listOf(debt.operationId), "سجّل ₪50 على سامي")
   }
 

@@ -27,6 +27,9 @@
     <string name="quickadd_credit_note">رصيد من دفعة زائدة</string>
 
     <string name="quickadd_failed">تعذّر الحفظ، حاول مرة أخرى</string>
+    <string name="quickadd_recorded">هذا القيد مسجّل سابقًا</string>
+    <string name="quickadd_recorded_edited">القيد السابق مسجّل، أما هذا فلم يُحفظ بعد</string>
+    <string name="quickadd_unchecked">تعذّر التحقق من القيد السابق، حاول مرة أخرى</string>
 
     <!-- The picker. -->
     <string name="quickadd_nobody">لا أشخاص بعد</string>

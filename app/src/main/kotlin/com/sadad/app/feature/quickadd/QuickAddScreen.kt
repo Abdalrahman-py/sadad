@@ -94,7 +94,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -168,6 +170,13 @@ object QuickAddTags {
  */
 const val QUICK_ADD_RESTART = "quickadd:restart-signal"
 
+/** In the back stack entry's handle: false while leaving this entry would lose nothing typed. */
+const val QUICK_ADD_TYPED = "quickadd:typed"
+
+/** The one line under the entry: a failure, else what became of an earlier save. */
+@Composable
+private fun QuickAddState.message(): String? = error ?: notice?.let { stringResource(it) }
+
 /** Records for a saved person, or for a new one created inside the flow with their first debt. */
 @Composable
 fun QuickAddScreen(
@@ -176,7 +185,10 @@ fun QuickAddScreen(
     onOpenTrash: () -> Unit,
     viewModel: QuickAddViewModel = quickAddViewModel(contactId, payment),
     frequentItems: FrequentItems = FrequentItems.get(LocalContext.current),
-    /** This screen's back stack entry's handle, where the bottom bar sets [QUICK_ADD_RESTART]. */
+    /**
+     * This screen's back stack entry's handle: the bottom bar sets [QUICK_ADD_RESTART] in it and
+     * reads [QUICK_ADD_TYPED].
+     */
     restartSignal: SavedStateHandle? =
         (LocalViewModelStoreOwner.current as? NavBackStackEntry)?.savedStateHandle,
 ) {
@@ -185,6 +197,7 @@ fun QuickAddScreen(
   // The shell's bar owns back; inside the flow, back returns to the picker.
   BackHandler(enabled = state.step == QuickAddStep.NEW_PERSON) { viewModel.leaveNewPerson() }
   if (restartSignal != null) {
+    LaunchedEffect(restartSignal, state.typed) { restartSignal[QUICK_ADD_TYPED] = state.typed }
     val restart by
         remember(restartSignal) { restartSignal.getStateFlow(QUICK_ADD_RESTART, false) }
             .collectAsState()
@@ -195,6 +208,7 @@ fun QuickAddScreen(
       }
     }
   }
+  LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.recheck() }
   // A picked phone number of someone in the archive: they are restored from the trash, not here.
   LaunchedEffect(state.openTrash) {
     if (state.openTrash) {
@@ -231,7 +245,7 @@ fun QuickAddScreen(
                   stringResource(
                       R.string.quickadd_anomaly_sentence,
                       viewModel.sentence(context),
-                  ),
+                  )
               )
             }
           },
@@ -329,7 +343,7 @@ private fun PickerStep(state: QuickAddState, model: QuickAddViewModel) {
     )
     if (canAdd) contactsRow(0, 1)
     if (state.blocked) BlockedCard()
-    state.error?.let {
+    state.message()?.let {
       Text(
           it,
           color = MaterialTheme.colorScheme.error,
@@ -599,7 +613,7 @@ private fun AmountStep(
         AmountFigure(state, model, context)
         AmountKeys(state, model, suggestions, { writingNote = true }, { choosingDue = true })
       }
-      state.error?.let { message ->
+      state.message()?.let { message ->
         Text(
             text = message,
             style = MaterialTheme.typography.bodyMedium,
@@ -619,7 +633,8 @@ private fun AmountStep(
                   else -> model.sentence(context)
                 },
             payment = state.payment,
-            enabled = state.canSave,
+            // While unchecked a tap says why, and asks again.
+            enabled = state.canSave || (state.unchecked && state.total > Cents.ZERO),
             onClick = { model.save(context) },
         )
       }

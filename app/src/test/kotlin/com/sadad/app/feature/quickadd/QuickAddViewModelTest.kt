@@ -208,7 +208,7 @@ class QuickAddViewModelTest {
         fixture ->
       val store = checkNotNull(fixture.graph.quickAddSource().open())
       val entry = Commands.contactCreate(Events.origin, Events.at(0), name = "خالد")
-      store.hold(listOf(entry))
+      store.hold(listOf(entry), entry.entityId)
       asked.clear()
 
       // The crash: the store closes with the row still held and nothing released it.
@@ -550,16 +550,58 @@ class QuickAddViewModelTest {
               Direction.RECEIVABLE,
               Cents(4_000),
           )
-      assertFalse(source.isRecorded(debt.entityId))
+      assertEquals(false, source.isRecorded(debt.entityId))
 
       store.outbox.hold(listOf(debt))
-      assertTrue("held", source.isRecorded(debt.entityId))
+      assertEquals("held", true, source.isRecorded(debt.entityId))
 
       store.outbox.release(listOf(debt.operationId))
       fixture.settleAll()
       store.outbox.compact(store.store::present)
       assertTrue(store.outbox.snapshot().isEmpty())
-      assertTrue("confirmed", source.isRecorded(debt.entityId))
+      assertEquals("confirmed", true, source.isRecorded(debt.entityId))
+      assertFalse(checkNotNull(source.open()).hold(listOf(debt), debt.entityId))
+    }
+  }
+
+  /** A repeat has its own operation id, so only the entry's id can tell it from a new entry. */
+  @Test
+  fun aHeldEntryRefusesARepeatUntilItIsRejected() = runTest {
+    TestGraph.signedIn().use { fixture ->
+      val contact = fixture.settledContact("خالد")
+      val store = checkNotNull(fixture.graph.current.value)
+      val source = fixture.graph.quickAddSource()
+      val quick = checkNotNull(source.open())
+      val entryId = java.util.UUID.randomUUID().toString()
+      fun debt() =
+          Commands.debtCreate(
+              checkNotNull(store.origin()),
+              Instant.now(),
+              contact,
+              Direction.RECEIVABLE,
+              Cents(4_000),
+              entityId = entryId,
+          )
+      val first = debt()
+
+      assertTrue(quick.hold(listOf(first), entryId))
+      assertFalse("the repeat", quick.hold(listOf(debt()), entryId))
+      assertEquals(1, store.outbox.snapshot().size)
+
+      store.outbox.release(listOf(first.operationId))
+      store.outbox.settle(
+          listOf(
+              com.sadad.app.data.ledger.receiptOf(
+                  first,
+                  com.sadad.ledger.ReceiptStatus.REJECTED,
+                  "invalid_input",
+              )
+          )
+      )
+      assertEquals("rejected", false, source.isRecorded(entryId))
+      store.outbox.dismiss(first.operationId)
+      assertEquals("dismissed", false, source.isRecorded(entryId))
+      assertTrue(quick.hold(listOf(debt()), entryId))
     }
   }
 
@@ -1046,6 +1088,8 @@ class QuickAddViewModelTest {
           override val permissions = flowOf(emptyMap<String, Boolean>())
           override val blocked = flowOf(false)
 
+          override suspend fun isRecorded(entryId: String) = false
+
           override fun open(): QuickAddStore =
               object : QuickAddStore {
                 override val jobs = jobs
@@ -1054,7 +1098,10 @@ class QuickAddViewModelTest {
 
                 override fun isOnline() = true
 
-                override suspend fun hold(commands: List<com.sadad.ledger.LedgerCommand>) {}
+                override suspend fun hold(
+                    commands: List<com.sadad.ledger.LedgerCommand>,
+                    entryId: String,
+                ) = true
 
                 override suspend fun release(operationIds: List<String>) {}
 
@@ -1164,7 +1211,8 @@ class QuickAddViewModelTest {
       model.pick(contact)
       model.press("5")
       model.chooseNoNote()
-      assertEquals(true, saved.get<Boolean>("quickadd:no-note"))
+      // The write to the handle can run on another thread here, so it is waited for.
+      saved.getStateFlow<Boolean?>("quickadd:no-note", null).first { it == true }
 
       val again =
           QuickAddViewModel(
@@ -1184,7 +1232,7 @@ class QuickAddViewModelTest {
       again.chooseNoNote()
       again.requestRestart()
       again.confirmRestart()
-      assertEquals(false, saved.get<Boolean>("quickadd:no-note"))
+      saved.getStateFlow<Boolean?>("quickadd:no-note", null).first { it == false }
       assertFalse(again.state.value.noNote)
     }
   }
