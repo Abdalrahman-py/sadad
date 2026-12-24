@@ -69,7 +69,7 @@ sealed interface DismissResult {
  * rows are one Room transaction ([OutboxDao.insertAll] and [OutboxDao.update] wrap their lists).
  */
 class Outbox(private val dao: OutboxDao, private val dataKey: SecretKey) {
-  // A command never changes, so opening it once per operationId is enough.
+  // A stored command never changes, so it is opened once; deleting it drops it from here.
   // shortcut: entries for compacted rows stay for the process; clear the map when a store closes
   // if the queue ever outgrows the process.
   private val decoded = ConcurrentHashMap<String, LedgerCommand>()
@@ -79,6 +79,9 @@ class Outbox(private val dao: OutboxDao, private val dataKey: SecretKey) {
 
   /** The rows as they are now, for a write that has to check the queue before appending. */
   suspend fun snapshot(): List<OutboxRow> = dao.all().map { it.toRow() }
+
+  /** Whether a row, in any state, is for [entityId]; answered without opening a payload. */
+  suspend fun has(entityId: String): Boolean = dao.hasEntity(entityId)
 
   /** Writes every command in one transaction, sealed, in queue order. */
   suspend fun append(commands: List<LedgerCommand>) {
@@ -103,6 +106,8 @@ class Outbox(private val dao: OutboxDao, private val dataKey: SecretKey) {
   /** Deletes the held rows [operationIds] names: the undo of a [hold]. */
   suspend fun discardHeld(operationIds: List<String>) {
     if (operationIds.isNotEmpty()) dao.deleteHeld(operationIds)
+    // A retried save reuses its ids, possibly with another amount.
+    operationIds.forEach(decoded::remove)
   }
 
   /** Queues every held row, the ones a process death left behind; returns how many. */
@@ -202,6 +207,7 @@ class Outbox(private val dao: OutboxDao, private val dataKey: SecretKey) {
     }
     if (dependent != null) return DismissResult.Blocked(dependent.operationId)
     dao.deleteDismissed(operationId)
+    decoded.remove(operationId)
     return DismissResult.Dismissed
   }
 

@@ -14,6 +14,7 @@ import com.sadad.ledger.ContactCreate
 import com.sadad.ledger.ContactKind
 import com.sadad.ledger.ContactView
 import com.sadad.ledger.DebtCreate
+import com.sadad.ledger.DebtOrigin
 import com.sadad.ledger.DebtView
 import com.sadad.ledger.Direction
 import com.sadad.ledger.LedgerCommand
@@ -770,7 +771,8 @@ class QuickAddFakeSourceTest {
       assertEquals(payment[0], payment[1])
 
       // A debt settled from the credit the person holds.
-      val credit = owing.copy(debts = listOf(owed.copy(direction = Direction.PAYABLE)))
+      val overpaid = owed.copy(direction = Direction.PAYABLE, origin = DebtOrigin.OVERPAYMENT)
+      val credit = owing.copy(debts = listOf(overpaid))
       val offset = savedTwice(credit, "9") { pick(C1) }
       assertEquals(2, offset[0].size)
       assertEquals(offset[0], offset[1])

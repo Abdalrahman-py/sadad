@@ -112,6 +112,7 @@ import com.sadad.app.feature.people.PeopleScreen
 import com.sadad.app.feature.people.peopleViewModel
 import com.sadad.app.feature.quickadd.PendingEntrySnackbar
 import com.sadad.app.feature.quickadd.QUICK_ADD_RESTART
+import com.sadad.app.feature.quickadd.QUICK_ADD_TYPED
 import com.sadad.app.feature.quickadd.QuickAddScreen
 import com.sadad.app.feature.recovery.RecoveryScreen
 import com.sadad.app.feature.settings.StoreScreen
@@ -625,10 +626,11 @@ private fun NavHostController.navigateTab(destination: Any) {
   // Already on this tab's own page: nothing to do. Navigating again rebuilt the page under the tap.
   if (currentDestination?.hasRoute(destination::class) == true && !yesterday) return
   val sameSection = activeTab(currentDestination) == target
-  if (entryOrNull<QuickAdd>() != null) {
-    // Kept on its own, not under the tab it was typed over, so «+» finds it from any page. The last
-    // one is kept, and Navigation would not replace an older one.
-    clearBackStack<QuickAdd>()
+  val adding = entryOrNull<QuickAdd>()
+  if (adding != null) {
+    // Kept on its own, not under the tab it was typed over, so «+» finds it from any page.
+    // Navigation does not replace an older kept one, so it is cleared for a typed entry only.
+    if (adding.savedStateHandle.get<Boolean>(QUICK_ADD_TYPED) != false) clearBackStack<QuickAdd>()
     popBackStack<QuickAdd>(inclusive = true, saveState = true)
   }
   navigate(destination) {

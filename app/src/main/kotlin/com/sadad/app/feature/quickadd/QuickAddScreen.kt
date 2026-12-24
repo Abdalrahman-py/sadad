@@ -178,7 +178,10 @@ fun QuickAddScreen(
     onOpenTrash: () -> Unit,
     viewModel: QuickAddViewModel = quickAddViewModel(contactId, payment),
     frequentItems: FrequentItems = FrequentItems.get(LocalContext.current),
-    /** This screen's back stack entry's handle, where the bottom bar sets [QUICK_ADD_RESTART]. */
+    /**
+     * This screen's back stack entry's handle: the bottom bar sets [QUICK_ADD_RESTART] in it and
+     * reads [QUICK_ADD_TYPED].
+     */
     restartSignal: SavedStateHandle? =
         (LocalViewModelStoreOwner.current as? NavBackStackEntry)?.savedStateHandle,
 ) {
@@ -187,6 +190,9 @@ fun QuickAddScreen(
   // The shell's bar owns back; inside the flow, back returns to the picker.
   BackHandler(enabled = state.step == QuickAddStep.NEW_PERSON) { viewModel.leaveNewPerson() }
   if (restartSignal != null) {
+    // A new person's fields are typed text too, though «+» does not ask before dropping them.
+    val typed = state.typed || state.newPerson != null
+    LaunchedEffect(restartSignal, typed) { restartSignal[QUICK_ADD_TYPED] = typed }
     val restart by
         remember(restartSignal) { restartSignal.getStateFlow(QUICK_ADD_RESTART, false) }
             .collectAsState()
