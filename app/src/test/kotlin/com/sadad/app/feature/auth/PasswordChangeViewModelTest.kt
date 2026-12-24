@@ -6,6 +6,8 @@ import androidx.test.core.app.ApplicationProvider
 import com.sadad.app.testing.STORE_A
 import com.sadad.app.testing.TestGraph
 import com.sadad.app.ui.Home
+import com.sadad.app.ui.Login
+import java.io.IOException
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import mockwebserver3.MockResponse
@@ -220,6 +222,103 @@ class PasswordChangeViewModelTest {
       assertEquals(TEMPORARY, fixture.graph.sessions.temporaryPassword)
     }
   }
+
+  @Test
+  fun aRefusedRefreshDuringTheChangeGoesToLogin() = runTest {
+    TestGraph.unsigned().use { fixture ->
+      fixture.signIn(STORE_A, expiresInSeconds = 30)
+      fixture.activate(STORE_A)
+      val model = fromSettings(fixture)
+      fixture.server.enqueue(
+          MockResponse.Builder().code(400).body("""{"code":"invalid_grant"}""").build()
+      )
+
+      model.change()
+
+      val state = model.state.first { !it.busy && it.destination != null }
+      assertEquals(Login, state.destination)
+      assertEquals(listOf("", "", ""), listOf(state.current, state.new, state.confirm))
+    }
+  }
+
+  @Test
+  fun aSessionSyncDroppedWhileTheScreenIsOpenGoesToLogin() = runTest {
+    TestGraph.signedIn(STORE_A).use { fixture ->
+      val model = fromSettings(fixture)
+      fixture.graph.sessions.invalidateForSync(STORE_A)
+
+      model.change()
+
+      val state = model.state.first { !it.busy && it.destination != null }
+      assertEquals(Login, state.destination)
+    }
+  }
+
+  @Test
+  fun aChangeAfterAnOfflineColdStartShowsTheOfflineTextAndKeepsTheSession() = runTest {
+    TestGraph.signedIn(STORE_A).use { fixture ->
+      // What a new process has: the sealed refresh token, and no access token in memory.
+      fixture.graph.sessions.leave(STORE_A)
+      fixture.server.close()
+      val model = fromSettings(fixture)
+
+      model.change()
+
+      val state = model.state.first { !it.busy && it.error != null }
+      assertEquals("تعذر إتمام الطلب. احتفظ بالإدخال وحاول مجددًا.", state.error)
+      assertNull(state.destination)
+      assertEquals("refresh-$STORE_A", fixture.graph.accounts.refreshToken(STORE_A))
+    }
+  }
+
+  @Test
+  fun aChangeWhoseNewSignInFailsAsksForThePasswordJustChosen() = runTest {
+    TestGraph.unsigned().use { fixture ->
+      val model = afterForcedSignIn(fixture)
+      fixture.server.enqueue(MockResponse.Builder().body("""{"ok":true}""").build())
+      fixture.server.enqueue(MockResponse.Builder().code(500).body("{}").build())
+      model.onNewChange("new-password-long")
+      model.onConfirmChange("new-password-long")
+
+      model.change()
+
+      val state = model.state.first { !it.busy && it.error != null }
+      assertTrue(state.asksCurrent)
+      assertEquals("", state.current)
+    }
+  }
+
+  @Test
+  fun aChangeWhoseNewSignInLosesTheNetworkAsksForThePasswordJustChosen() = runTest {
+    TestGraph.unsigned().use { fixture ->
+      afterForcedSignIn(fixture)
+      val real = fixture.graph.authSource()
+      val source =
+          object : AuthSource by real {
+            override suspend fun changePassword(current: String, new: String) {
+              // Sessions has dropped the held password by the time the new sign-in fails.
+              fixture.graph.sessions.leave(STORE_A)
+              throw IOException("offline")
+            }
+          }
+      val model = PasswordChangeViewModel(source, context)
+      model.onNewChange("new-password-long")
+      model.onConfirmChange("new-password-long")
+
+      model.change()
+
+      val state = model.state.first { !it.busy && it.error != null }
+      assertTrue(state.asksCurrent)
+      assertEquals("", state.current)
+    }
+  }
+
+  private fun fromSettings(fixture: TestGraph) =
+      viewModel(fixture).apply {
+        onCurrentChange("old-password-long")
+        onNewChange("new-password-long")
+        onConfirmChange("new-password-long")
+      }
 
   @Test
   fun theStateNeverPrintsAPassword() {
