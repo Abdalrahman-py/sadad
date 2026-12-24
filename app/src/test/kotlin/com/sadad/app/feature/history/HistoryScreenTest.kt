@@ -31,7 +31,6 @@ import com.sadad.app.testing.seedContactPayment
 import com.sadad.app.testing.seedDebt
 import com.sadad.app.ui.UiTestApplication
 import com.sadad.app.ui.WithAppSnackbar
-import com.sadad.app.ui.components.formatSignedAmount
 import com.sadad.app.ui.theme.SadadTheme
 import com.sadad.ledger.Cents
 import com.sadad.ledger.Direction
@@ -259,18 +258,6 @@ class HistoryScreenTest {
 
   @Test
   fun aMonthThatCollectedMoreThanItLentShowsAMinusNet() {
-    val at = java.time.Instant.parse("2026-10-20T11:05:00Z")
-    fun row(kind: MovementKind, cents: Long) =
-        HistoryMovement(
-            kind.name,
-            "c",
-            "سامي",
-            kind,
-            Direction.RECEIVABLE,
-            Cents(cents),
-            at,
-            false,
-        )
     compose.setContent {
       SadadTheme {
         WithAppSnackbar {
@@ -278,8 +265,7 @@ class HistoryScreenTest {
               state =
                   HistoryUiState(
                       period = Period.Month(java.time.YearMonth.of(2026, 10)),
-                      movements =
-                          listOf(row(MovementKind.DEBT, 1_000), row(MovementKind.PAYMENT, 4_000)),
+                      totals = MonthTotals(debts = Cents(1_000), collected = Cents(4_000)),
                       loaded = true,
                   ),
               onNewestFirst = {},
@@ -291,10 +277,8 @@ class HistoryScreenTest {
         }
       }
     }
-    val net =
-        hasText(formatSignedAmount(Cents(-3_000))) and
-            hasAnyAncestor(hasTestTag(HistoryTags.TOTALS))
-    assertEquals("₪ −30", formatSignedAmount(Cents(-3_000)))
+    // The shared signed form: the sign touches the digits.
+    val net = hasText("₪ −30") and hasAnyAncestor(hasTestTag(HistoryTags.TOTALS))
     compose.onNode(net, useUnmergedTree = true).assertExists()
   }
 
