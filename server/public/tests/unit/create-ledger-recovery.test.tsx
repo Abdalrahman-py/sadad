@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DetailInstallation } from "../../src/api";
 import { DAY_MS, day } from "../../src/format";
@@ -136,12 +136,28 @@ describe("create store form", () => {
   it("does not say the username is available until the store list is complete", () => {
     const model = createModel();
     model.stores.complete = false;
+    model.stores.loading = true;
     model.stores.rows = [];
+    renderApp(model);
+    type("اسم المستخدم", "new-shop");
+    expect(screen.queryByText("متاح.")).toBeNull();
+    expect(screen.getByText(/يتحقق من توفّر الاسم/)).toBeTruthy();
+  });
+
+  it("still submits when the store list cannot be read in full", () => {
+    const model = createModel();
+    model.stores.complete = false;
+    model.stores.loading = false;
     renderApp(model);
     type("اسم المتجر", "بقالة");
     type("اسم المستخدم", "new-shop");
     expect(screen.queryByText("متاح.")).toBeNull();
-    expect(screen.getByText(/يتحقق من توفّر الاسم/)).toBeTruthy();
+    expect(screen.getByText(/يُفحص عند الإنشاء/)).toBeTruthy();
+    expect(button("إنشاء المتجر").disabled).toBe(false);
+
+    // A name already seen in the partial list is still refused.
+    type("اسم المستخدم", "corner-shop");
+    expect(screen.getByText("مستخدم من متجر آخر.")).toBeTruthy();
     expect(button("إنشاء المتجر").disabled).toBe(true);
   });
 
@@ -307,6 +323,24 @@ describe("recovery", () => {
     }
     renderApp(model);
     expect(screen.getByText("تم اعتماد الاسترداد")).toBeTruthy();
+    expect(screen.getByText("permit-1")).toBeTruthy();
+  });
+
+  it("returns to step 1 after approval", () => {
+    const { controller } = renderApp(recoveryModel());
+    fireEvent.change(screen.getByLabelText("الهاتف القديم"), { target: { value: REVOKED_ID } });
+    fireEvent.change(screen.getByLabelText("الهاتف المعتمد الآن"), {
+      target: { value: ACTIVE_ID },
+    });
+    fireEvent.click(button("التالي"));
+    type("أو الصق محتوى القائمة", manifest());
+    fireEvent.click(button("متابعة"));
+
+    // The same model patch a successful approval makes.
+    const permit = { permitId: "permit-1", expiresAt: "2026-12-22T10:00:00Z" };
+    act(() => controller["patchRecovery"]({ permit }));
+
+    expect(screen.getByLabelText("الهاتف القديم")).toBeTruthy();
     expect(screen.getByText("permit-1")).toBeTruthy();
   });
 
