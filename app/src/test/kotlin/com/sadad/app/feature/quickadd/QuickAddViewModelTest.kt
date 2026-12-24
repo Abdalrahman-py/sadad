@@ -1211,7 +1211,8 @@ class QuickAddViewModelTest {
       model.pick(contact)
       model.press("5")
       model.chooseNoNote()
-      assertEquals(true, saved.get<Boolean>("quickadd:no-note"))
+      // The write to the handle can run on another thread here, so it is waited for.
+      saved.getStateFlow<Boolean?>("quickadd:no-note", null).first { it == true }
 
       val again =
           QuickAddViewModel(
@@ -1231,7 +1232,7 @@ class QuickAddViewModelTest {
       again.chooseNoNote()
       again.requestRestart()
       again.confirmRestart()
-      assertEquals(false, saved.get<Boolean>("quickadd:no-note"))
+      saved.getStateFlow<Boolean?>("quickadd:no-note", null).first { it == false }
       assertFalse(again.state.value.noNote)
     }
   }
