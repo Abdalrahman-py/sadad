@@ -15,6 +15,12 @@ interface AuthSource {
 
   suspend fun signIn(username: String, password: String)
 
+  /** Keeps the password just signed in with, in memory, for the change the server forces next. */
+  suspend fun holdTemporaryPassword(password: String)
+
+  /** The held temporary password, or null when the owner has to type the current one. */
+  fun temporaryPassword(): String?
+
   suspend fun changePassword(current: String, new: String)
 
   /**
@@ -44,6 +50,11 @@ fun AppGraph.authSource(): AuthSource {
     override suspend fun signIn(username: String, password: String) {
       graph.sessions.signIn(username, password)
     }
+
+    override suspend fun holdTemporaryPassword(password: String) =
+        graph.sessions.holdTemporaryPassword(password)
+
+    override fun temporaryPassword() = graph.sessions.temporaryPassword
 
     override suspend fun changePassword(current: String, new: String) =
         graph.sessions.changePassword(current, new)

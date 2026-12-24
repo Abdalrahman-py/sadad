@@ -46,6 +46,7 @@
     <string name="approval_retry">تعذر الآن؛ حاول مجددًا بعد قليل.</string>
 
     <string name="error_invalid_credentials">اسم المستخدم أو كلمة المرور غير صحيحة.</string>
+    <string name="error_password_current_required">اكتب كلمة المرور الحالية.</string>
     <string name="error_password_length">استخدم 8 أحرف على الأقل لكلمة المرور.</string>
     <string name="error_password_mismatch">كلمتا المرور غير متطابقتين.</string>
     <string name="error_password_same">كلمة المرور الجديدة مطابقة للحالية.</string>
