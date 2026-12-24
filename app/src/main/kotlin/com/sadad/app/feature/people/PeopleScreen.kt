@@ -299,6 +299,7 @@ private fun PeopleSearch(
     onFilter: (PeopleFilter) -> Unit,
 ) {
   val hint = stringResource(R.string.people_search)
+  val label = stringResource(R.string.people_search_label)
   // The field owns its text: a value that comes back through the view model's flow arrives late,
   // and the cursor jumps while the owner types. Only a reset to empty flows back in.
   var text by rememberSaveable { mutableStateOf(value) }
@@ -327,7 +328,7 @@ private fun PeopleSearch(
                 ),
             modifier =
                 Modifier.fillMaxWidth().testTag(PeopleTags.SEARCH).semantics {
-                  contentDescription = hint
+                  contentDescription = label
                   this[SadadFieldHint] = hint
                 },
         )

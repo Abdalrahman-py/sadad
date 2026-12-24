@@ -386,7 +386,6 @@ class PeopleScreenTest {
           supplier = supplier,
           net = net,
           lastActiveAt = Instant.EPOCH,
-          activity = "أمس",
           lateDays = null,
       )
 

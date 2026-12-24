@@ -19,7 +19,6 @@ import com.sadad.ledger.LedgerView
 import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
-import java.time.YearMonth
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -125,12 +124,10 @@ class HistoryViewModel(
     private val saved: SavedStateHandle,
     private val clock: Clock = Clock.systemDefaultZone(),
     /**
-     * The period a first open shows: today, or this month when the route's `period` is `month`.
-     * Once the user picks one, the saved filter wins, also across tab switches.
+     * The period a first open shows. Once the user picks one, the saved filter wins, also across
+     * tab switches.
      */
-    initialPeriod: Period =
-        if (saved.get<String>(ROUTE_PERIOD) == ROUTE_MONTH) Period.Month(YearMonth.now(clock))
-        else Period.Day(LocalDate.now(clock)),
+    initialPeriod: Period = Period.Day(LocalDate.now(clock)),
 ) : ViewModel() {
   private val newestFirst = MutableStateFlow(saved.get<Boolean>(NEWEST_FIRST) ?: true)
   private val period =
@@ -263,10 +260,6 @@ class HistoryViewModel(
   )
 
   companion object {
-    /** The `Activity` route's argument, read from its saved state. */
-    private const val ROUTE_PERIOD = "period"
-    /** The route value that opens this month, as Home's month card does. */
-    const val ROUTE_MONTH = "month"
     private const val NEWEST_FIRST = "history:newest-first"
     private const val PERIOD = "history:period"
     private const val QUERY = "history:query"

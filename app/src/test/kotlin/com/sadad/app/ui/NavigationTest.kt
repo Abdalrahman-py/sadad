@@ -268,11 +268,38 @@ class NavigationTest {
     compose.onNodeWithTag(HistoryTags.PERIOD).assertTextContains("هذا الشهر")
   }
 
+  /** «عرض الأمس» is a visit: from any page after it, «الحركات» is today's Statement again. */
   @Test
-  fun theMonthArgumentOpensTheStatementOnThisMonth() {
+  fun theStatementTabOpensTodayAfterAVisitToYesterday() {
     showShell()
-    compose.runOnIdle { nav.navigate(Activity(period = HistoryViewModel.ROUTE_MONTH)) }
-    compose.onNodeWithTag(HistoryTags.PERIOD).assertTextContains("هذا الشهر")
+    fun tapStatement() {
+      compose.onNodeWithTag(ScreenTag.NAV_ACTIVITY).performClick()
+      compose.runOnIdle { assertEquals(Activity(), nav.currentBackStackEntry?.toRoute<Activity>()) }
+    }
+    fun openYesterdayFromHome() {
+      compose.onNodeWithTag(ScreenTag.NAV_HOME).performClick()
+      compose.runOnIdle { nav.openYesterday() }
+      compose.runOnIdle {
+        assertEquals("yesterday", nav.currentBackStackEntry?.toRoute<Activity>()?.period)
+      }
+    }
+
+    // While yesterday is on screen.
+    openYesterdayFromHome()
+    tapStatement()
+    // After another tab.
+    openYesterdayFromHome()
+    compose.onNodeWithTag(ScreenTag.NAV_PEOPLE).performClick()
+    tapStatement()
+    // After a Contact opened from yesterday's list, then another tab.
+    openYesterdayFromHome()
+    compose.runOnIdle { nav.navigate(ContactDetail("c1")) }
+    compose.onNodeWithTag(ScreenTag.NAV_STORE).performClick()
+    tapStatement()
+    // After «+» from yesterday's list.
+    openYesterdayFromHome()
+    compose.runOnIdle { nav.navigate(QuickAdd()) }
+    tapStatement()
   }
 
   @Test

@@ -51,7 +51,8 @@ fun PersonAvatar(supplier: Boolean = false, modifier: Modifier = Modifier) {
 /**
  * One person in the connected Material 3 Expressive list style: the solid person icon, the name at
  * title size (wrapping to two lines before it is cut), the whole phone number and the balance word.
- * People and Quick Add's picker both draw this row, so they never drift apart.
+ * People and Quick Add's picker both draw this row, so they never drift apart. [tag] («الآن») sits
+ * above the balance, part of the row, so TalkBack reads it with the person.
  */
 @Composable
 fun PersonRow(
@@ -62,6 +63,7 @@ fun PersonRow(
     count: Int,
     modifier: Modifier = Modifier,
     supplier: Boolean = false,
+    tag: String? = null,
     syncFailed: Boolean = false,
     onClick: (() -> Unit)? = null,
 ) {
@@ -80,6 +82,14 @@ fun PersonRow(
             horizontalAlignment = Alignment.End,
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
+          if (tag != null) {
+            Badge(
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
+            ) {
+              Text(tag)
+            }
+          }
           if (supplier) Badge { Text(stringResource(R.string.people_supplier)) }
           if (syncFailed) {
             Text(

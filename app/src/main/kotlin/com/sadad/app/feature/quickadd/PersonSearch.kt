@@ -4,7 +4,6 @@ import com.sadad.app.ui.components.BalanceWordText
 import com.sadad.app.ui.components.balanceWord
 import com.sadad.ledger.Cents
 import com.sadad.ledger.ContactKind
-import java.time.Duration
 import java.time.Instant
 import java.util.Locale
 
@@ -18,8 +17,6 @@ data class QuickAddPerson(
     val net: Cents,
     /** When the store last recorded anything with them; null for a person with no entries yet. */
     val lastActivity: Instant?,
-    /** The projection's moment: what [detailLine] counts days from. */
-    val asOf: Instant,
 ) {
   /**
    * The folded name, computed once when the person is built. Outside the constructor, so it is not
@@ -31,8 +28,6 @@ data class QuickAddPerson(
   val phoneDigits: String = phone.filter { it.isDigit() }
 
   val balance: BalanceWordText = balanceWord(net.value)
-
-  val detailLine: String = PersonSearch.detailLine(this, asOf)
 }
 
 /**
@@ -109,31 +104,5 @@ internal object PersonSearch {
                 .thenBy { it.id }
         )
         .take(limit)
-  }
-
-  /** «…342 · اليوم»: the phone's last three digits and when the store last dealt with them. */
-  fun detailLine(person: QuickAddPerson, now: Instant): String {
-    val tail = person.phone.filter { it.isDigit() }.takeLast(3)
-    val activity = lastActivityText(person.lastActivity, now)
-    return when {
-      tail.isEmpty() -> activity
-      activity.isEmpty() -> "…$tail"
-      else -> "…$tail · $activity"
-    }
-  }
-
-  /** Day-granularity, in the app's own words: the picker only needs "recently" or "a while ago". */
-  fun lastActivityText(activity: Instant?, now: Instant): String {
-    if (activity == null) return ""
-    val days = Duration.between(activity, now).toDays()
-    return when {
-      days <= 0 -> "اليوم"
-      days == 1L -> "أمس"
-      days < 7 -> "قبل $days أيام"
-      days < 14 -> "قبل أسبوع"
-      days < 30 -> "قبل ${days / 7} أسابيع"
-      days < 60 -> "قبل شهر"
-      else -> "قبل ${days / 30} أشهر"
-    }
   }
 }

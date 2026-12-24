@@ -9,21 +9,6 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
 class XlsxWriter(private val labels: ExportLabels) {
-  fun write(
-      statements: List<ContactStatement>,
-      store: String,
-      owner: String,
-      period: String,
-      out: OutputStream,
-  ) {
-    require(statements.isNotEmpty()) { "No contacts to export" }
-    val names = sheetNames(statements.map { it.contact.name })
-    val sheets = statements.mapIndexed { index, statement ->
-      names[index] to sheet(statement, store, owner, period)
-    }
-    writeWorkbook(sheets, out)
-  }
-
   /**
    * The store's by-day workbook: a summary sheet (one row per day) then one sheet per day named by
    * its date. [singleDay] writes only the day's detail sheet, with no summary.
@@ -37,15 +22,14 @@ class XlsxWriter(private val labels: ExportLabels) {
       out: OutputStream,
       zone: ZoneId = ZoneId.systemDefault(),
   ) {
-    val raw = mutableListOf<Pair<String, String>>()
+    val sheets = mutableListOf<Pair<String, String>>()
     if (!singleDay || days.isEmpty()) {
-      raw += labels[ExportLabel.SUMMARY] to summarySheet(days, store, owner, period)
+      sheets += labels[ExportLabel.SUMMARY] to summarySheet(days, store, owner, period)
     }
     for (day in days) {
-      raw += day.date.toString() to daySheet(day, store, owner, period, zone)
+      sheets += day.date.toString() to daySheet(day, store, owner, period, zone)
     }
-    val names = sheetNames(raw.map { it.first })
-    writeWorkbook(names.zip(raw.map { it.second }), out)
+    writeWorkbook(sheets, out)
   }
 
   private fun writeWorkbook(sheets: List<Pair<String, String>>, out: OutputStream) {
@@ -215,7 +199,7 @@ class XlsxWriter(private val labels: ExportLabels) {
               listOf(
                   time.format(movement.date),
                   movement.contactName,
-                  labels[if (isDebt) ExportLabel.DEBT else ExportLabel.PAYMENT],
+                  labels[movement.label],
                   (if (isDebt) movement.debt else movement.payment).decimal(),
                   movement.note,
                   movement.createdBy,
@@ -226,49 +210,6 @@ class XlsxWriter(private val labels: ExportLabels) {
     }
     append(
         """</sheetData><autoFilter ref="A4:F${number - 1}"/><pageMargins left="0.3" right="0.3" top="0.5" bottom="0.5" header="0.2" footer="0.2"/></worksheet>"""
-    )
-  }
-
-  private fun sheet(
-      statement: ContactStatement,
-      store: String,
-      owner: String,
-      period: String,
-  ): String = buildString {
-    append(
-        """$XML<worksheet xmlns="$MAIN"><sheetViews><sheetView workbookViewId="0" rightToLeft="1"><pane ySplit="6" topLeftCell="A7" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols><col min="1" max="1" width="23" customWidth="1"/><col min="2" max="6" width="18" customWidth="1"/><col min="7" max="7" width="48" customWidth="1"/></cols><sheetData>"""
-    )
-    row(
-        1,
-        TableRow(
-            listOf("${labels[ExportLabel.STORE]}: $store", "${labels[ExportLabel.OWNER]}: $owner")
-        ),
-    )
-    row(
-        2,
-        TableRow(
-            listOf(
-                "${labels[ExportLabel.CONTACT]}: ${statement.contact.name}",
-                "${labels[ExportLabel.PHONE]}: ${statement.contact.phone}",
-                "${labels[ExportLabel.CATEGORY]}: ${statement.contact.category}",
-            )
-        ),
-    )
-    row(3, TableRow(listOf("${labels[ExportLabel.PERIOD]}: $period")))
-    row(
-        4,
-        TableRow(
-            listOf(labels[ExportLabel.OPENING], "", "", "", statement.opening.decimal()),
-            setOf(4),
-        ),
-    )
-    row(5, TableRow(listOf("${labels[ExportLabel.CONTACT_NOTE]}: ${statement.contact.note}")))
-    row(6, TableRow(labels.columns), header = true)
-    var number = 7
-    for (tableRow in statement.tableRows(labels)) row(number++, tableRow)
-    // Exclude the totals row; even an empty period retains a filterable opening row.
-    append(
-        """</sheetData><autoFilter ref="A6:G${number - 2}"/><mergeCells count="1"><mergeCell ref="A5:G5"/></mergeCells><pageMargins left="0.3" right="0.3" top="0.5" bottom="0.5" header="0.2" footer="0.2"/></worksheet>"""
     )
   }
 
@@ -283,33 +224,6 @@ class XlsxWriter(private val labels: ExportLabels) {
       else append(""" t="inlineStr"><is><t xml:space="preserve">${escape(value)}</t></is></c>""")
     }
     append("</row>")
-  }
-
-  private fun sheetNames(names: List<String>): List<String> {
-    val used = mutableSetOf<String>()
-    return names.map { original ->
-      val base =
-          cleanXml(original)
-              .replace(Regex("[\t\r\n]"), " ")
-              .replace(Regex("[\\\\/\\[\\]:*?]"), "-")
-              .replace("'", "")
-              .trim()
-              .ifEmpty { labels[ExportLabel.CONTACT] }
-      var suffix = ""
-      var index = 1
-      var name: String
-      do {
-        name = truncate(base, 31 - suffix.length) + suffix
-        suffix = " (${++index})"
-      } while (name.equals("History", ignoreCase = true) || !used.add(name.lowercase(Locale.ROOT)))
-      name
-    }
-  }
-
-  private fun truncate(text: String, limit: Int): String {
-    var end = minOf(text.length, limit)
-    if (end < text.length && end > 0 && Character.isHighSurrogate(text[end - 1])) end--
-    return text.substring(0, end)
   }
 
   private fun ZipOutputStream.entry(name: String, xml: String) {

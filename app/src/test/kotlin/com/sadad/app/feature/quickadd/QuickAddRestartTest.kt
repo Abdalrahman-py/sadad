@@ -186,7 +186,6 @@ class QuickAddRestartTest {
                 QuickAddScreen(
                     contactId = contact,
                     payment = false,
-                    onOpenContact = {},
                     onOpenTrash = {},
                     viewModel = model,
                 )

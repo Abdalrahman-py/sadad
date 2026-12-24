@@ -695,7 +695,7 @@ class ContactDetailScreenTest {
       compose.onNodeWithText("اتصال").assertIsDisplayed()
       compose.onNodeWithText("تذكير واتساب").assertIsDisplayed()
       compose.onNodeWithText("زبون", substring = true).assertDoesNotExist()
-      compose.onNodeWithText("مورّد").assertDoesNotExist()
+      compose.onNodeWithText("مورد").assertDoesNotExist()
       compose.onNodeWithText("التصنيف").assertDoesNotExist()
     }
   }
@@ -704,7 +704,7 @@ class ContactDetailScreenTest {
   fun aSupplierWithoutPhoneOrNoteShowsTheirKindAndNoCallButton() {
     val person = contact("مخبز", contactId(1), kind = ContactKind.SUPPLIER)
     showPage(person) {
-      compose.onNodeWithText("مورّد").assertIsDisplayed()
+      compose.onNodeWithText("مورد").assertIsDisplayed()
       compose.onNodeWithText("اتصال").assertDoesNotExist()
       compose.onNodeWithText("تذكير واتساب").assertIsDisplayed()
       compose.onNodeWithText("ملاحظات", substring = true).assertDoesNotExist()
@@ -757,6 +757,62 @@ class ContactDetailScreenTest {
       compose.waitUntil(10_000) { launched != null }
       assertEquals("https://wa.me/970599123456", launched?.dataString)
     }
+  }
+
+  @Test
+  fun aReminderSaysWhatThePersonOwes() {
+    val person = contact("سامي", contactId(1), phone = "0599123456", whatsappCode = "972")
+    val launched = reminderFor(listOf(person, debt(person.entityId, 7_000, minute = 1)))
+    assertEquals("https://wa.me/972599123456", launched.dataString?.substringBefore('?'))
+    val text = launched.data?.getQueryParameter("text").orEmpty()
+    assertTrue(text, text.startsWith("مرحبًا سامي، معك "))
+    assertTrue(text, text.endsWith(". تذكير ودّي: عليك دين ₪ 70."))
+  }
+
+  @Test
+  fun aReminderThatFirstAsksForTheCodeSaysTheSame() {
+    val person = contact("هدى", contactId(1), phone = "0599123456")
+    val launched = reminderFor(listOf(person, debt(person.entityId, 7_000, minute = 1)))
+    assertEquals("https://wa.me/970599123456", launched.dataString?.substringBefore('?'))
+    val text = launched.data?.getQueryParameter("text").orEmpty()
+    assertTrue(text, text.endsWith(". تذكير ودّي: عليك دين ₪ 70."))
+  }
+
+  @Test
+  fun aPersonInCreditGetsNoReminderText() {
+    val person = contact("سامي", contactId(1), phone = "0599123456", whatsappCode = "972")
+    val launched = reminderFor(listOf(person, creditDebt(person.entityId, 2_000, minute = 1)))
+    assertEquals("https://wa.me/972599123456", launched.dataString)
+  }
+
+  /** Taps «تذكير واتساب» for the first of [commands], answering 970 when it asks for a code. */
+  private fun reminderFor(commands: List<LedgerCommand>): Intent {
+    var launched: Intent? = null
+    val context =
+        object : ContextWrapper(ApplicationProvider.getApplicationContext<Context>()) {
+          override fun startActivity(intent: Intent) {
+            launched = intent
+          }
+        }
+    val fixture = runBlocking { TestGraph.signedIn().also { it.seedCommands(commands) } }
+    fixture.use {
+      val model = model(fixture, commands.first().entityId)
+      compose.setContent {
+        CompositionLocalProvider(LocalContext provides context) {
+          SadadTheme { ContactDetailScreen(model, {}, {}, {}, {}) }
+        }
+      }
+      compose.waitUntil(10_000) {
+        with(model.state.value) { balance > Cents.ZERO || payable > Cents.ZERO }
+      }
+      compose.onNodeWithText("تذكير واتساب").performClick()
+      compose.waitUntil(10_000) { launched != null || model.state.value.codeQuestion != null }
+      if (launched == null) {
+        compose.onNodeWithText("970", substring = true).performClick()
+        compose.waitUntil(10_000) { launched != null }
+      }
+    }
+    return checkNotNull(launched)
   }
 
   @Test

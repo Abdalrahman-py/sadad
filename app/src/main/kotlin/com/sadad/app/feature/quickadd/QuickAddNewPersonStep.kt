@@ -20,7 +20,7 @@ import androidx.compose.ui.unit.dp
 import com.sadad.app.R
 import com.sadad.app.feature.contactform.KindField
 import com.sadad.app.feature.contactform.PersonFields
-import com.sadad.app.feature.contactform.suppliersEnabled
+import com.sadad.app.feature.contactform.suppliersSetting
 import com.sadad.app.ui.components.SadadButton
 import com.sadad.app.ui.components.SadadButtonStyle
 import com.sadad.app.ui.components.SegmentedRow
@@ -57,10 +57,12 @@ internal fun NewPersonStep(state: QuickAddState, model: QuickAddViewModel) {
           model::onNewPersonPrefix,
           model::onNewPersonPhone,
       )
-      if (suppliersEnabled()) {
+      val suppliers = suppliersSetting()
+      if (suppliers == true) {
         KindField(fields.kind, model::onNewPersonKind, enabled = !fields.busy)
-      } else {
-        // A draft set to supplier before the switch went off saves as a customer.
+      } else if (suppliers == false) {
+        // A draft set to supplier before the switch went off saves as a customer. Not while the
+        // setting is unread: that turned a supplier back on re-entry.
         LaunchedEffect(Unit) { model.onNewPersonKind(ContactKind.CUSTOMER) }
       }
       if (fields.duplicate != null) {

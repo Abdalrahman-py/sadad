@@ -26,7 +26,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -112,6 +111,7 @@ import com.sadad.app.ui.components.SegmentedGap
 import com.sadad.app.ui.components.balanceWord
 import com.sadad.app.ui.components.formatAmount
 import com.sadad.app.ui.components.sadadPageBackground
+import com.sadad.ledger.Cents
 import com.sadad.ledger.ContactKind
 import com.sadad.ledger.PaymentMethod
 import java.time.Instant
@@ -144,7 +144,6 @@ object QuickAddTags {
   const val PAY = "quickadd:mode-pay"
   const val ANOMALY = "quickadd:anomaly"
   const val RESTART = "quickadd:restart"
-  const val NOW = "quickadd:now"
   const val EMPTY = "quickadd:empty"
 
   fun person(id: String) = "quickadd:person-$id"
@@ -167,7 +166,6 @@ const val QUICK_ADD_RESTART = "quickadd:restart-signal"
 fun QuickAddScreen(
     contactId: String?,
     payment: Boolean,
-    onOpenContact: (String) -> Unit = {},
     onOpenTrash: () -> Unit,
     viewModel: QuickAddViewModel = quickAddViewModel(contactId, payment),
     frequentItems: FrequentItems = FrequentItems.get(LocalContext.current),
@@ -313,15 +311,10 @@ private fun PickerStep(state: QuickAddState, model: QuickAddViewModel) {
     return
   }
   Column(
-      Modifier.fillMaxSize().imePadding().padding(horizontal = 16.dp),
+      Modifier.fillMaxSize().imePadding().padding(start = 16.dp, top = 8.dp, end = 16.dp),
       verticalArrangement = Arrangement.spacedBy(12.dp),
   ) {
     // Close and the flow's title are the shell's bar.
-    Text(
-        stringResource(R.string.quickadd_picker_title),
-        style = MaterialTheme.typography.titleLarge,
-        modifier = Modifier.padding(top = 8.dp),
-    )
     SearchField(
         query = state.query,
         onQuery = model::onQueryChange,
@@ -380,14 +373,9 @@ private fun EmptyPicker(
     onNewPerson: () -> Unit,
 ) {
   Column(
-      Modifier.fillMaxSize().padding(horizontal = 16.dp),
+      Modifier.fillMaxSize().padding(start = 16.dp, top = 8.dp, end = 16.dp),
       verticalArrangement = Arrangement.spacedBy(12.dp),
   ) {
-    Text(
-        stringResource(R.string.quickadd_picker_title),
-        style = MaterialTheme.typography.titleLarge,
-        modifier = Modifier.padding(top = 8.dp),
-    )
     if (state.blocked) BlockedCard()
     CentredEmpty(
         line = stringResource(R.string.quickadd_nobody),
@@ -416,6 +404,7 @@ private fun EmptyPicker(
 @Composable
 private fun SearchField(query: String, onQuery: (String) -> Unit, onClear: () -> Unit) {
   val hint = stringResource(R.string.quickadd_search_hint)
+  val label = stringResource(R.string.people_search_label)
   val focus = remember { FocusRequester() }
   val keyboard = LocalSoftwareKeyboardController.current
   // The field owns its text: a value that comes back through the view model's flow arrives a frame
@@ -471,7 +460,7 @@ private fun SearchField(query: String, onQuery: (String) -> Unit, onClear: () ->
                     .focusRequester(focus)
                     .testTag(QuickAddTags.SEARCH)
                     .semantics {
-                      contentDescription = hint
+                      contentDescription = label
                       this[SadadFieldHint] = hint
                     },
         )
@@ -520,40 +509,17 @@ private fun QuickAddPersonRow(
     recent: Boolean,
     onClick: () -> Unit,
 ) {
-  val row: @Composable (Modifier) -> Unit = { modifier ->
-    SharedPersonRow(
-        name = person.name,
-        phone = person.phone,
-        balance = person.balance,
-        index = index,
-        count = count,
-        supplier = person.kind == ContactKind.SUPPLIER,
-        onClick = onClick,
-        modifier = modifier,
-    )
-  }
-  if (!recent) {
-    row(Modifier.testTag(QuickAddTags.person(person.id)))
-    return
-  }
-  Box(Modifier.fillMaxWidth()) {
-    row(Modifier.fillMaxWidth().testTag(QuickAddTags.person(person.id)))
-    Surface(
-        color = MaterialTheme.colorScheme.primary,
-        contentColor = MaterialTheme.colorScheme.onPrimary,
-        shape = RoundedCornerShape(8.dp),
-        modifier =
-            Modifier.align(Alignment.TopEnd)
-                .padding(top = 4.dp, end = 8.dp)
-                .testTag(QuickAddTags.NOW),
-    ) {
-      Text(
-          stringResource(R.string.quickadd_now),
-          style = MaterialTheme.typography.labelSmall,
-          modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-      )
-    }
-  }
+  SharedPersonRow(
+      name = person.name,
+      phone = person.phone,
+      balance = person.balance,
+      index = index,
+      count = count,
+      supplier = person.kind == ContactKind.SUPPLIER,
+      tag = if (recent) stringResource(R.string.quickadd_now) else null,
+      onClick = onClick,
+      modifier = Modifier.testTag(QuickAddTags.person(person.id)),
+  )
 }
 
 @Composable
@@ -755,7 +721,12 @@ private fun AmountStep(
         }
       }
     } else {
-      Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+      Row(
+          Modifier.fillMaxWidth()
+              .horizontalScroll(rememberScrollState())
+              .testTag(QuickAddTags.NOTE_ROW),
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+      ) {
         for (method in QUICK_METHODS) {
           Chip(
               label = methodLabel(method),
@@ -764,7 +735,13 @@ private fun AmountStep(
               tag = QuickAddTags.method(method),
           )
         }
-        Spacer(Modifier.weight(1f))
+        // A Payment's note is optional: no «بدون بيان», and saving never waits for it.
+        Chip(
+            label = stringResource(R.string.quickadd_note_other),
+            active = state.note.isNotBlank(),
+            onClick = { writingNote = true },
+            tag = QuickAddTags.NOTE_CHIP,
+        )
       }
     }
     Spacer(Modifier.height(12.dp))
@@ -809,7 +786,7 @@ private fun AmountStep(
         text =
             when {
               state.blocked -> stringResource(R.string.quickadd_save_blocked)
-              state.amount.isEmpty() -> stringResource(R.string.quickadd_preview_empty)
+              state.total <= Cents.ZERO -> stringResource(R.string.quickadd_preview_empty)
               else -> model.sentence(context)
             },
         payment = state.payment,
@@ -1070,8 +1047,8 @@ private fun NoteDialog(
     onSave: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
-  var text by remember { mutableStateOf(current) }
-  var editing by remember { mutableStateOf(false) }
+  var text by rememberSaveable { mutableStateOf(current) }
+  var editing by rememberSaveable { mutableStateOf(false) }
   // Null until the file is read: the editor must not open on an empty list and save it.
   val loaded by frequentItems.items.collectAsState(null)
   val suggestions = loaded.orEmpty()
@@ -1102,15 +1079,7 @@ private fun NoteDialog(
             ChipFlow(
                 chips = suggestions.map { ComponentChip(it, it) },
                 selected = "",
-                onSelect = { word ->
-                  // A tap fills the line: «كولا» on its own, a second tap joins with « و».
-                  text =
-                      when {
-                        text.isBlank() -> word
-                        text.split(" و").any { it.trim() == word } -> text
-                        else -> "${text.trim()} و$word"
-                      }.take(NOTE_MAX_CHARS)
-                },
+                onSelect = { word -> text = noteWith(text, word) },
             )
           }
         }
@@ -1135,8 +1104,6 @@ private fun NoteDialog(
   )
 }
 
-private const val NOTE_MAX_CHARS = 200
-
 /** The stock save button: `error` for a debt, `primary` for a payment. */
 @Composable
 private fun SaveButton(text: String, payment: Boolean, enabled: Boolean, onClick: () -> Unit) {
@@ -1150,13 +1117,11 @@ private fun SaveButton(text: String, payment: Boolean, enabled: Boolean, onClick
               containerColor = if (payment) scheme.primary else scheme.error,
               contentColor = if (payment) scheme.onPrimary else scheme.onError,
           ),
-      modifier = Modifier.fillMaxWidth().height(56.dp).testTag(QuickAddTags.SAVE),
+      modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag(QuickAddTags.SAVE),
   ) {
-    Text(text, style = MaterialTheme.typography.titleMedium)
+    Text(text, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
   }
 }
-
-/* --------------------------------------------------------- small parts */
 
 /* --------------------------------------------------------------- text */
 

@@ -163,8 +163,9 @@ internal fun ContactDetailScreen(
       viewModel::undoMovementDelete,
   )
   fun openWhatsApp(number: String) {
+    val text = viewModel.reminderText()?.let { "?text=${Uri.encode(it)}" }.orEmpty()
     try {
-      context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/$number")))
+      context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/$number$text")))
       // Armed only after a successful launch: a failed one must not bypass the PIN.
       AppLock.get(context).skipNextLock()
     } catch (_: ActivityNotFoundException) {

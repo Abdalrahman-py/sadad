@@ -140,7 +140,8 @@ private fun ReminderRow(
               if (event.stage == "today") R.string.reminder_when_today
               else R.string.reminder_when_tomorrow,
               event.dueDate,
-          ) + " " + stringResource(R.string.reminder_owes, formatShekels(event.amountCents)),
+              formatShekels(event.amountCents),
+          ),
       leading = {
         BadgedBox(badge = { if (!event.read) Badge() }) {
           Icon(painterResource(R.drawable.ic_notifications), null, Modifier.size(24.dp))

@@ -208,7 +208,6 @@ class QuickAddA11yTest {
     QuickAddScreen(
         contactId = null,
         payment = false,
-        onOpenContact = {},
         onOpenTrash = {},
         viewModel = model,
     )

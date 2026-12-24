@@ -7,8 +7,11 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -19,12 +22,14 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.lifecycle.SavedStateHandle
 import androidx.test.core.app.ApplicationProvider
 import com.sadad.app.R
+import com.sadad.app.data.ledger.FirstDebt
 import com.sadad.app.feature.auth.MainDispatcherRule
 import com.sadad.app.feature.contactpicker.PickedContact
 import com.sadad.app.testing.STORE_A
 import com.sadad.app.testing.TestGraph
 import com.sadad.app.ui.UiTestApplication
 import com.sadad.app.ui.theme.SadadTheme
+import com.sadad.ledger.Cents
 import com.sadad.ledger.CommandType
 import com.sadad.ledger.ContactCreate
 import com.sadad.ledger.ContactKind
@@ -154,7 +159,7 @@ class ContactFormScreenTest {
       compose
           .onNodeWithText(context.getString(R.string.contactform_pick_contacts))
           .assertIsDisplayed()
-      compose.onNodeWithText(context.getString(R.string.contactform_subtitle)).assertDoesNotExist()
+      compose.onNodeWithText("الاسم ورقم الهاتف يساعدان على وضوح الكشوفات").assertDoesNotExist()
       compose
           .onNodeWithText(context.getString(R.string.contactform_name))
           .performScrollTo()
@@ -219,7 +224,7 @@ class ContactFormScreenTest {
   fun onlyTheEditFormShowsTheSupplierSwitchAndSavingKeepsHiddenDetails() {
     val fixture = runBlocking { TestGraph.signedIn() }
     fixture.use {
-      val customCategory = generalCategories(ContactKind.CUSTOMER, context)[2]
+      val customCategory = "جار"
       val hiddenNote = "يدفع آخر الشهر"
       var existing: String? = null
       runBlocking {
@@ -233,9 +238,7 @@ class ContactFormScreenTest {
       compose.setContent { WithSuppliers(true) { ContactFormScreen(model) } }
       compose.waitUntil(timeoutMillis = 10_000) { model.state.value.name == "نمر" }
       compose.waitForIdle()
-      compose
-          .onNodeWithText(context.getString(R.string.contactform_more_details))
-          .assertDoesNotExist()
+      compose.onNodeWithText("تفاصيل أكثر").assertDoesNotExist()
       compose
           .onNodeWithText(context.getString(R.string.contactform_kind_customer))
           .assertDoesNotExist()
@@ -300,14 +303,9 @@ class ContactFormScreenTest {
   }
 
   private fun assertDetailsAbsent() {
-    listOf(
-            R.string.contactform_more_details,
-            R.string.contactform_kind_customer,
-            R.string.contactform_kind_supplier,
-            R.string.contactform_category,
-            R.string.contactform_note,
-        )
-        .forEach { compose.onNodeWithText(context.getString(it)).assertDoesNotExist() }
+    listOf("تفاصيل أكثر", "زبون", "مورد", "التصنيف", "ملاحظات").forEach {
+      compose.onNodeWithText(it).assertDoesNotExist()
+    }
   }
 
   @Test
@@ -333,7 +331,31 @@ class ContactFormScreenTest {
       }
       assertTrue(create.phone.isNullOrBlank())
       assertEquals(ContactKind.CUSTOMER, create.kind)
-      assertEquals(generalCategories(ContactKind.CUSTOMER, context).first(), create.category)
+      assertEquals("عميل", create.category)
+    }
+  }
+
+  @Test
+  fun aPersonWithAnOpenDebtHasTheSwitchOffLimitsAndSaysWhy() {
+    val fixture = runBlocking { TestGraph.signedIn() }
+    fixture.use {
+      var existing: String? = null
+      runBlocking {
+        fixture.seed {
+          existing = addContact("نمر", null, null, null, FirstDebt(Cents(4_000))).getOrThrow()
+        }
+        fixture.settleAll()
+      }
+      val model = fixture.model(contactId = existing)
+      compose.setContent { WithSuppliers(true) { ContactFormScreen(model) } }
+      compose.waitUntil(timeoutMillis = 10_000) { model.state.value.kindLocked }
+      compose.waitForIdle()
+
+      compose
+          .onNodeWithText("لا يتغير النوع حتى يصبح الحساب مسددًا.")
+          .performScrollTo()
+          .assertIsDisplayed()
+      compose.onNode(isToggleable()).assertIsNotEnabled().assertIsOff()
     }
   }
 

@@ -53,6 +53,7 @@ import com.sadad.ledger.Cents
 import com.sadad.ledger.Commands
 import com.sadad.ledger.ContactKind
 import com.sadad.ledger.Direction
+import com.sadad.ledger.PaymentMethod
 import java.io.File
 import java.time.Duration
 import java.time.Instant
@@ -342,6 +343,41 @@ open class ScreenshotTest {
     shot("65-statement-filtered", dark)
   }
 
+  /** Collected more than was lent this month: the net has its minus. */
+  @Test
+  fun statementMonthMinusNet() = both { dark ->
+    awaiting {
+      val graph = TestGraph.signedIn().also { fixture = it }
+      val now = Instant.now()
+      val before = now.minus(Duration.ofDays(40))
+      val person = Commands.contactCreate(Events.origin, before, name = "مريم حسن")
+      val debt =
+          Commands.debtCreate(
+              Events.origin,
+              before,
+              contactId = person.entityId,
+              direction = Direction.RECEIVABLE,
+              amount = Cents(112_000),
+          )
+      val paid =
+          Commands.paymentCreate(
+              Events.origin,
+              now,
+              debtId = debt.entityId,
+              amount = Cents(30_000),
+              method = PaymentMethod.CASH,
+          )
+      graph.seedCommands(listOf(person, debt, paid))
+    }
+    app(Home, dark)
+    tab(ScreenTag.NAV_ACTIVITY)
+    compose.onNode(hasTestTag(HistoryTags.FILTER)).performClick()
+    settle()
+    compose.onNode(hasTestTag(HistoryTags.PERIOD_MONTH)).performClick()
+    settle()
+    shot("83-statement-month-minus-net", dark)
+  }
+
   @Test
   fun statementMonthTotals() = both { dark ->
     seeded()
@@ -403,6 +439,18 @@ open class ScreenshotTest {
     }
     settle()
     shot("34-edit-person-supplier", dark)
+  }
+
+  @Test
+  fun editPersonWithAnOpenDebt() = both { dark ->
+    saveSuppliers(true)
+    val people = seeded()
+    app(ContactForm(people.first()), dark)
+    compose.waitUntil(10_000) {
+      compose.onAllNodes(hasText("مريم حسن")).fetchSemanticsNodes().isNotEmpty()
+    }
+    settle()
+    shot("82-edit-person-kind-locked", dark)
   }
 
   @Test

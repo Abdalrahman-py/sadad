@@ -3,6 +3,8 @@ package com.sadad.app.export
 import com.sadad.app.data.db.Events
 import com.sadad.ledger.Cents
 import com.sadad.ledger.Commands
+import com.sadad.ledger.ContactKind
+import com.sadad.ledger.DebtOrigin
 import com.sadad.ledger.Direction
 import com.sadad.ledger.PaymentMethod
 import java.time.Instant
@@ -185,6 +187,84 @@ class StatementByDayTest {
     assertEquals(Cents(5000), second.totalDebt)
     assertEquals(Cents.ZERO, second.totalPaid)
     assertEquals(Cents(5000), second.net)
+  }
+
+  @Test
+  fun aSuppliersMovementsAreListedButStayOutOfTheTotals() {
+    val sami =
+        Commands.contactCreate(
+            Events.origin,
+            start(oct17),
+            "سامي",
+            entityId = "00000000-0000-4000-8000-000000000001",
+        )
+    val bakery =
+        Commands.contactCreate(
+            Events.origin,
+            start(oct17),
+            "المخبز",
+            kind = ContactKind.SUPPLIER,
+            entityId = "00000000-0000-4000-8000-000000000003",
+        )
+    val samiDebt = debt(local(oct17, 9), sami.entityId, 10000)
+    val goods = debt(local(oct17, 10), bakery.entityId, 7000, direction = Direction.PAYABLE)
+    // The 18th holds nothing but a payment to the supplier.
+    val paidOut =
+        Commands.paymentCreate(
+            Events.origin,
+            local(oct18, 11),
+            goods.entityId,
+            Cents(2000),
+            PaymentMethod.CASH,
+            entityId = "00000000-0000-4000-8000-000000000102",
+        )
+
+    val days =
+        Statement.buildByDay(
+            exportView(sami, bakery, samiDebt, goods, paidOut),
+            null,
+            null,
+            null,
+            zone,
+        )
+
+    assertEquals(listOf(oct17, oct18), days.map { it.date })
+    assertEquals(listOf(samiDebt.entityId, goods.entityId), days[0].movements.map { it.id })
+    assertEquals(Cents(7000), days[0].movements[1].debt)
+    assertEquals(Cents(10000), days[0].totalDebt)
+    assertEquals(Cents(10000), days[0].net)
+    assertEquals(listOf(paidOut.entityId), days[1].movements.map { it.id })
+    assertEquals(Cents(2000), days[1].movements.single().payment)
+    assertEquals(Cents.ZERO, days[1].totalPaid)
+    assertEquals(Cents.ZERO, days[1].net)
+  }
+
+  /** A customer who owed nothing paid: the whole amount is credit, and it was still collected. */
+  @Test
+  fun aPaymentKeptWhollyAsCreditIsOneCollectedPayment() {
+    val sami =
+        Commands.contactCreate(
+            Events.origin,
+            start(oct17),
+            "سامي",
+            entityId = "00000000-0000-4000-8000-000000000001",
+        )
+    val credit =
+        Commands.debtCreate(
+            Events.origin,
+            local(oct17, 9),
+            sami.entityId,
+            Direction.PAYABLE,
+            Cents(5000),
+            debtOrigin = DebtOrigin.OVERPAYMENT,
+            entityId = "00000000-0000-4000-8000-000000000021",
+        )
+
+    val day = Statement.buildByDay(exportView(sami, credit), null, null, null, zone).single()
+
+    assertEquals(listOf(MovementKind.PAYMENT), day.movements.map { it.kind })
+    assertEquals(Cents(5000), day.totalPaid)
+    assertEquals(Cents.ZERO, day.totalDebt)
   }
 
   @Test
