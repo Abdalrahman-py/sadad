@@ -48,6 +48,12 @@ class PersonLedger(
           }
           .flowOn(Dispatchers.Default)
 
+  /** [observe] with the person's unsynced edits on their row, for the pages that edit them. */
+  fun observeEdited(contactId: String): Flow<ContactRecords?> =
+      combine(observe(contactId), outbox.rows) { records, rows ->
+        records?.withQueuedEdits(contactId, rows)
+      }
+
   /**
    * One period for Activity, re-read when the ledger or the outbox change. Every queued command is
    * projected, and [LedgerStore.loadPeriod] holds each row they name, so a list cut to `[from, to)`

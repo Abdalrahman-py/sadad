@@ -2,6 +2,7 @@ package com.sadad.app.feature.contactform
 
 import android.content.Context
 import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.viewModelScope
 import androidx.test.core.app.ApplicationProvider
 import com.sadad.app.data.ledger.FakeSession
 import com.sadad.app.data.ledger.LedgerRepository
@@ -86,13 +87,14 @@ class ContactFormViewModelTest {
   ): ContactFormViewModel {
     val scope = checkNotNull(graph.current.value) { "the fixture has no open store" }
     return ContactFormViewModel(
-        scope.repository,
-        scope.personLedger,
-        STORE_A,
-        context,
-        saved,
-        contactId,
-    )
+            scope.repository,
+            scope.personLedger,
+            STORE_A,
+            context,
+            saved,
+            contactId,
+        )
+        .also { closeWithStore(it.viewModelScope) }
   }
 
   private suspend fun TestGraph.rows(): List<OutboxRow> =

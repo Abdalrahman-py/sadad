@@ -10,8 +10,10 @@ import com.sadad.app.data.ledger.PersonLedger
 import com.sadad.app.data.ledger.Refusal
 import com.sadad.app.data.ledger.WhatsAppPhone
 import com.sadad.app.feature.contactpicker.PickedContact
+import com.sadad.ledger.Cents
 import com.sadad.ledger.ContactKind
 import com.sadad.ledger.ContactView
+import com.sadad.ledger.LedgerView
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -33,6 +35,8 @@ data class ContactFormState(
     val phone: String = "",
     /** The Contact's type, chosen in the full form. */
     val kind: ContactKind = ContactKind.CUSTOMER,
+    /** An open Debt keeps its direction, so the kind may not change under it. */
+    val kindLocked: Boolean = false,
     val category: String = "",
     val note: String = "",
     val nameError: String? = null,
@@ -93,16 +97,24 @@ class ContactFormViewModel(
     // Room holds the rows (ticket 168), so the person's own ledger flows it in; no whole store.
     viewModelScope.launch {
       val editing = contactId ?: return@launch
-      if (prefilled) return@launch
-      val contact =
-          staff
-              .observe(editing)
-              .mapNotNull { records ->
-                records?.ledger?.contacts?.firstOrNull { it.id == editing }
-              }
-              .first()
-      prefillFrom(contact)
+      val (contact, hasOpenDebt) =
+          staff.observeEdited(editing).mapNotNull { it?.ledger?.contactAndDebts(editing) }.first()
+      if (!prefilled) prefillFrom(contact)
+      if (hasOpenDebt) lockKind(contact.kind)
     }
+  }
+
+  /** The Contact, and whether any of their Debts, a credit too, is still open. */
+  private fun LedgerView.contactAndDebts(id: String): Pair<ContactView, Boolean>? =
+      contacts
+          .firstOrNull { it.id == id }
+          ?.let { contact ->
+            contact to debts.any { it.contactId == id && it.remaining > Cents.ZERO }
+          }
+
+  private fun lockKind(kind: ContactKind) {
+    saved[KIND] = kind.name
+    mutable.update { it.copy(kind = kind, kindLocked = true) }
   }
 
   /** Copies [contact] into the fields and the saved state, once. */
@@ -141,7 +153,9 @@ class ContactFormViewModel(
   fun onPhoneChange(value: String) =
       edit(PHONE, value) { copy(phone = value, phoneError = null, duplicate = null) }
 
-  fun onKindChange(value: ContactKind) = edit(KIND, value.name) { copy(kind = value) }
+  fun onKindChange(value: ContactKind) {
+    if (!mutable.value.kindLocked) edit(KIND, value.name) { copy(kind = value) }
+  }
 
   fun onCategoryChange(value: String) = edit(CATEGORY, value) { copy(category = value) }
 
@@ -191,6 +205,20 @@ class ContactFormViewModel(
         val draft = validate() ?: return@launch
         mutable.update { it.copy(busy = true, message = null) }
         val editing = contactId
+        // Read again: a Debt may have opened since the form did.
+        val (contact, hasOpenDebt) =
+            editing?.let { staff.observeEdited(it).first()?.ledger?.contactAndDebts(it) }
+                ?: (null to false)
+        if (contact != null && hasOpenDebt && contact.kind != draft.kind) {
+          lockKind(contact.kind)
+          mutable.update {
+            it.copy(
+                busy = false,
+                message = appContext.getString(R.string.contactform_kind_locked),
+            )
+          }
+          return@launch
+        }
         val outcome: Result<String> =
             if (editing == null) {
               repository.addContact(

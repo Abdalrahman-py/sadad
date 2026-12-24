@@ -184,14 +184,17 @@ private fun PrefixMenu(prefix: String, enabled: Boolean, onSelect: (String) -> U
 val LocalSuppliers = staticCompositionLocalOf<Boolean?> { null }
 
 /** Settings' «الموردون» switch, read live. Off, no screen offers the supplier choice. */
+@Composable internal fun suppliersEnabled(): Boolean = suppliersSetting() == true
+
+/** [suppliersEnabled] before it is on or off: null until the setting has been read. */
 @Composable
-internal fun suppliersEnabled(): Boolean {
+internal fun suppliersSetting(): Boolean? {
   LocalSuppliers.current?.let {
     return it
   }
   val context = LocalContext.current
   val flow = remember(context) { ThemePreference.get(context.applicationContext).suppliers }
-  return flow.collectAsState(false).value
+  return flow.collectAsState(null).value
 }
 
 /** A customer or a supplier, as an M3 segmented button. */

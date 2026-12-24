@@ -17,6 +17,7 @@
     <string name="contactform_kind">النوع</string>
     <string name="contactform_kind_customer">زبون</string>
     <string name="contactform_kind_supplier">مورد</string>
+    <string name="contactform_kind_locked">لا يتغير النوع حتى يصبح الحساب مسددًا.</string>
     <string name="contactform_category">التصنيف</string>
     <string name="contactform_category_hint">اختر تصنيفًا</string>
     <string-array name="contactform_categories_customer">
