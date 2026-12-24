@@ -130,6 +130,7 @@ class QuickAddRestartTest {
       model.pick(contact)
       model.press("4")
       model.press("0")
+      model.chooseNoNote()
       model.save(context)
       pending.current.first { it != null }
       assertEquals(QuickAddStep.PICKER, model.state.first { it.selected == null }.step)
@@ -185,7 +186,6 @@ class QuickAddRestartTest {
                 QuickAddScreen(
                     contactId = contact,
                     payment = false,
-                    onOpenContact = {},
                     onOpenTrash = {},
                     viewModel = model,
                 )

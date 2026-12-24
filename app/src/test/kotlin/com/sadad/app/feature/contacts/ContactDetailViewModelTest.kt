@@ -7,15 +7,20 @@ import com.sadad.app.R
 import com.sadad.app.data.db.Events
 import com.sadad.app.data.ledger.OutboxRow
 import com.sadad.app.data.ledger.OutboxState
+import com.sadad.app.data.ledger.Refusal
 import com.sadad.app.export.MovementKind
 import com.sadad.app.feature.auth.MainDispatcherRule
 import com.sadad.app.feature.people.peopleSource
 import com.sadad.app.testing.TestGraph
 import com.sadad.app.testing.seedContactPayment
+import com.sadad.app.testing.seedDebt
 import com.sadad.app.testing.seedPayment
 import com.sadad.ledger.Cents
 import com.sadad.ledger.CommandType
 import com.sadad.ledger.Commands
+import com.sadad.ledger.ContactKind
+import com.sadad.ledger.ContactUpdate
+import com.sadad.ledger.ContactView
 import com.sadad.ledger.DebtCorrect
 import com.sadad.ledger.Direction
 import com.sadad.ledger.LedgerView
@@ -144,6 +149,31 @@ class ContactDetailViewModelTest {
   }
 
   @Test
+  fun theTopBalanceIsTheStoredSummaryIncludingAQueuedEntry() = runTest {
+    TestGraph.signedIn().use { fixture ->
+      val store = checkNotNull(fixture.graph.current.value)
+      val person = contact("سامي", contactId(1), minute = 0)
+      fixture.seedCommands(listOf(person, debt(person.entityId, amount = 10_000, minute = 1)))
+      val summaries = store.database.contactSummaryDao()
+      // Numbers no sum of the Debts gives: only the stored row can put them on the page.
+      summaries.upsert(summaries.all().map { it.copy(openReceivable = 7_700, openPayable = 300) })
+
+      val model =
+          ContactDetailViewModel(fixture.graph.contactDetailSource(), person.entityId, context)
+              .also { fixture.closeWithStore(it.viewModelScope) }
+      val stored = model.state.first { it.loaded }
+      assertEquals(Cents(7_700), stored.balance)
+      assertEquals(Cents(300), stored.payable)
+
+      store.seedDebt(person.entityId, amount = Cents(4_000))
+
+      val queued = model.state.first { it.movements.size == 2 && it.balance == Cents(14_000) }
+      assertEquals(Cents.ZERO, queued.payable)
+      assertEquals(14_000L, summaries.all().single().openReceivable)
+    }
+  }
+
+  @Test
   fun theBalanceIsTheSumOfTheRemainingReceivableDebts() = runTest {
     TestGraph.signedIn().use { fixture ->
       val person = contact("سامي", contactId(1), minute = 0)
@@ -192,6 +222,132 @@ class ContactDetailViewModelTest {
   }
 
   @Test
+  fun changingTheCodeFromTheMenuQueuesOneContactEditThatKeepsEverythingElse() = runTest {
+    TestGraph.signedIn().use { fixture ->
+      val person =
+          contact(
+              "مخبز الأمل",
+              contactId(1),
+              phone = "0599123456",
+              kind = ContactKind.SUPPLIER,
+              note = "التوريد كل أحد",
+          )
+      fixture.seedCommands(listOf(person))
+      val model = detailModel(fixture, person.entityId)
+      model.state.first { it.loaded }
+
+      model.askCode()
+      model.state.first { it.codeQuestion != null }
+      // From the menu nothing opens afterwards.
+      assertNull(model.chooseCode("972"))
+
+      val edit = awaitOutbox(fixture, 1).single().command.payload() as ContactUpdate
+      assertEquals("مخبز الأمل", edit.name)
+      assertEquals("0599123456", edit.phone)
+      assertEquals("التوريد كل أحد", edit.note)
+      assertEquals(ContactKind.SUPPLIER, edit.kind)
+      assertEquals("972", edit.whatsappCode)
+      // Before any sync the page already dials the picked code.
+      model.state.first { it.whatsappCode == "972" }
+      assertEquals("972599123456", model.remind())
+
+      // And going back is an edit of its own, not «the code it already had».
+      model.askCode()
+      model.state.first { it.codeQuestion != null }
+      model.chooseCode("970")
+      val back = awaitOutbox(fixture, 2).last().command.payload() as ContactUpdate
+      assertEquals("970", back.whatsappCode)
+      model.state.first { it.whatsappCode == "970" }
+    }
+  }
+
+  @Test
+  fun theFirstReminderAsksForTheCodeAndTheNextOneDoesNot() = runTest {
+    TestGraph.signedIn().use { fixture ->
+      val person = contact("سامي", contactId(1), phone = "0599123456")
+      fixture.seedCommands(listOf(person))
+      val model = detailModel(fixture, person.entityId)
+      model.state.first { it.loaded }
+
+      assertNull(model.remind())
+      model.state.first { it.codeQuestion != null }
+      model.dismissCode()
+      model.state.first { it.codeQuestion == null }
+      // Dismissed is not answered: asked again.
+      assertNull(model.remind())
+      model.state.first { it.codeQuestion != null }
+
+      assertEquals("970599123456", model.chooseCode("970"))
+      model.state.first { it.codeQuestion == null }
+      // The code it already had needs no edit.
+      assertTrue(outboxRows(fixture).isEmpty())
+
+      val again = detailModel(fixture, person.entityId)
+      again.state.first { it.loaded }
+      assertEquals("970599123456", again.remind())
+      assertNull(again.state.value.codeQuestion)
+    }
+  }
+
+  @Test
+  fun aChosen972IsNeverAskedAbout() = runTest {
+    TestGraph.signedIn().use { fixture ->
+      val person = contact("هدى", contactId(1), phone = "0599123456", whatsappCode = "972")
+      fixture.seedCommands(listOf(person))
+      val model = detailModel(fixture, person.entityId)
+      model.state.first { it.loaded }
+
+      assertEquals("972599123456", model.remind())
+    }
+  }
+
+  @Test
+  fun aRefusedCodeChangeSaysWhyAndOpensNothing() = runTest {
+    val offline = context.getString(R.string.contacts_code_offline)
+    val failed = context.getString(R.string.contacts_code_failed)
+    val cases =
+        listOf(
+            Refusal.OnlineOnly to offline,
+            Refusal.OfflineNotAllowed to offline,
+            Refusal.Invalid("رقم غير صالح") to "رقم غير صالح",
+            Refusal.Unknown to failed,
+        )
+    TestGraph.signedIn().use { fixture ->
+      val person = contact("سامي", contactId(1), phone = "0599123456")
+      fixture.seedCommands(listOf(person))
+      val real = fixture.graph.contactDetailSource()
+      for ((refusal, sentence) in cases) {
+        val source =
+            object : ContactDetailSource by real {
+              override fun open(): ContactDetailStore =
+                  object : ContactDetailStore by checkNotNull(real.open()) {
+                    override suspend fun setWhatsAppCode(contact: ContactView, code: String) =
+                        Result.failure<Unit>(refusal)
+                  }
+            }
+        val model =
+            ContactDetailViewModel(source, person.entityId, context).also {
+              fixture.closeWithStore(it.viewModelScope)
+            }
+        model.state.first { it.loaded }
+        assertNull(model.remind())
+        model.state.first { it.codeQuestion != null }
+
+        assertNull("$refusal", model.chooseCode("972"))
+
+        assertEquals("$refusal", sentence, model.state.first { it.error != null }.error)
+        assertEquals("970", model.state.value.whatsappCode)
+      }
+      assertTrue(outboxRows(fixture).isEmpty())
+    }
+  }
+
+  private fun detailModel(fixture: TestGraph, id: String) =
+      ContactDetailViewModel(fixture.graph.contactDetailSource(), id, context).also {
+        fixture.closeWithStore(it.viewModelScope)
+      }
+
+  @Test
   fun onePaymentSettlingTwoDebtsIsOneMovementAndCanBeReversedTogether() = runTest {
     TestGraph.signedIn().use { fixture ->
       val person = contact("سامي", contactId(1), minute = 0)
@@ -211,7 +367,11 @@ class ContactDetailViewModelTest {
       fixture.settleAll()
       val state =
           model.state.first {
-            it.loaded && it.balance == Cents.ZERO && it.movements.none { row -> row.pending }
+            // Not the empty list a sync can show between settling the queue and applying the page.
+            it.loaded &&
+                it.balance == Cents.ZERO &&
+                it.movements.any { row -> row.kind == MovementKind.PAYMENT } &&
+                it.movements.none { row -> row.pending }
           }
       val payments = state.movements.filter { it.kind == MovementKind.PAYMENT }
       assertEquals("one 150 payment, not separate 100 and 50 rows", 1, payments.size)
@@ -634,8 +794,7 @@ class ContactDetailViewModelTest {
       assertEquals(Cents(10_000), waiting.balance)
       assertFalse(waiting.movements.single().canDelete)
       fixture.settleAll()
-      val after = model.state.first { it.movements.isEmpty() }
-      assertEquals(Cents.ZERO, after.balance)
+      val after = model.state.first { it.movements.isEmpty() && it.balance == Cents.ZERO }
       assertNull(after.deleting)
     }
   }
@@ -657,7 +816,7 @@ class ContactDetailViewModelTest {
       model.deleteConfirmed(row.id)
       awaitOutbox(fixture, 1)
       fixture.settleAll()
-      val after = model.state.first { it.balance == Cents(13_000) }
+      val after = model.state.first { it.balance == Cents(13_000) && it.movements.size == 1 }
       assertEquals(listOf(original.entityId), after.movements.map { it.id })
     }
   }
@@ -704,6 +863,12 @@ class ContactDetailViewModelTest {
       assertFalse(row.canDelete)
       assertEquals(context.getString(R.string.contacts_delete_debt_paid), row.blockedReason)
       assertTrue(rows.first { it.id == paid.entityId }.canDelete)
+
+      // The reason is said when the delete is tried, and no confirm opens.
+      model.askDeleteMovement(row.id)
+      val refused = model.state.first { it.error != null }
+      assertEquals(context.getString(R.string.contacts_delete_debt_paid), refused.error)
+      assertEquals(null, refused.deleting)
     }
   }
 
@@ -739,10 +904,9 @@ class ContactDetailViewModelTest {
               ContactDetailViewModel(fixture.graph.contactDetailSource(), b, context).also {
                 fixture.closeWithStore(it.viewModelScope)
               }
-          val stateB = modelB.state.first { it.loaded && it.movements.size == 3 }
+          val stateB = modelB.state.first { it.movements.size == 3 && it.balance == Cents(1_000) }
 
           // B's page still shows their confirmed payment and the queued one.
-          assertEquals(Cents(1_000), stateB.balance)
           assertEquals(
               setOf(debtB.entityId, paidB.entityId, queuedPayment),
               stateB.movements.map { it.id }.toSet(),
@@ -860,64 +1024,130 @@ class ContactDetailViewModelTest {
       newest.timeline.filterIsInstance<ContactTimelineRow.Movement>().forEach { row ->
         assertEquals(expected[row.movement.id], row.balanceAfter)
       }
-
-      model.toggleOrder()
-      val oldest = model.state.first { !it.newestFirst && it.movements.size == 3 }
-      assertEquals(5, oldest.timeline.size)
-      assertTrue(oldest.timeline[0] is ContactTimelineRow.Month)
-      assertEquals(octMonth, (oldest.timeline[0] as ContactTimelineRow.Month).month)
-      assertTrue(oldest.timeline[1] is ContactTimelineRow.Movement)
-      assertEquals(
-          octDebt.entityId,
-          (oldest.timeline[1] as ContactTimelineRow.Movement).movement.id,
-      )
-      assertEquals(10_000L, (oldest.timeline[1] as ContactTimelineRow.Movement).balanceAfter)
-      assertTrue(oldest.timeline[2] is ContactTimelineRow.Movement)
-      assertEquals(
-          octPayment.entityId,
-          (oldest.timeline[2] as ContactTimelineRow.Movement).movement.id,
-      )
-      assertEquals(6_000L, (oldest.timeline[2] as ContactTimelineRow.Movement).balanceAfter)
-      assertTrue(oldest.timeline[3] is ContactTimelineRow.Month)
-      assertEquals(novMonth, (oldest.timeline[3] as ContactTimelineRow.Month).month)
-      assertTrue(oldest.timeline[4] is ContactTimelineRow.Movement)
-      assertEquals(
-          novPayable.entityId,
-          (oldest.timeline[4] as ContactTimelineRow.Movement).movement.id,
-      )
-      assertEquals(4_000L, (oldest.timeline[4] as ContactTimelineRow.Movement).balanceAfter)
-      oldest.timeline.filterIsInstance<ContactTimelineRow.Movement>().forEach { row ->
-        assertEquals(expected[row.movement.id], row.balanceAfter)
-      }
     }
   }
 
   @Test
-  fun aPayableMovementWithNoPayableBalanceStillShowsTheSupplierLook() = runTest {
+  fun theSavedKindDecidesTheSupplierLookNotAPayableMovement() = runTest {
     TestGraph.signedIn().use { fixture ->
-      val person = contact("سامي", contactId(1), minute = 0)
-      val payableDebt =
+      // A customer's «له» credit is a payable debt; they stay a customer.
+      val customer = contact("سامي", contactId(1), minute = 0)
+      val credit =
           debt(
-              person.entityId,
+              customer.entityId,
               3_000,
               direction = Direction.PAYABLE,
               id = contactId(11),
               minute = 1,
           )
-      val paid = payment(payableDebt.entityId, 3_000, id = contactId(12), minute = 2)
-      fixture.seedCommands(listOf(person, payableDebt, paid))
+      val supplier = contact("مورد", contactId(2), minute = 2, kind = ContactKind.SUPPLIER)
+      fixture.seedCommands(listOf(customer, credit, supplier))
 
-      val model =
-          ContactDetailViewModel(fixture.graph.contactDetailSource(), person.entityId, context)
-              .also {
-                fixture.closeWithStore(it.viewModelScope)
-              }
-      val state = model.state.first { it.loaded && it.movements.size == 2 }
-
-      assertEquals(Cents.ZERO, state.payable)
-      assertTrue(state.isSupplier)
+      fun model(id: String) =
+          ContactDetailViewModel(fixture.graph.contactDetailSource(), id, context).also {
+            fixture.closeWithStore(it.viewModelScope)
+          }
+      val asCustomer = model(customer.entityId).state.first { it.loaded && it.movements.size == 1 }
+      assertFalse(asCustomer.isSupplier)
+      assertTrue(model(supplier.entityId).state.first { it.loaded }.isSupplier)
     }
   }
+
+  @Test
+  fun settledDebtsAndTheirPaymentsLeaveTheOpenList() = runTest {
+    TestGraph.signedIn().use { fixture ->
+      val person = contact("سامي", contactId(1), minute = 0)
+      val first = debt(person.entityId, 10_000, id = contactId(11), minute = 1)
+      val second = debt(person.entityId, 5_000, id = contactId(12), minute = 2)
+      // One Payment over both Debts: 100 settles the first, 20 is part of the second.
+      val whole = payment(first.entityId, 10_000, id = contactId(13), minute = 3)
+      val part = payment(second.entityId, 2_000, id = contactId(14), minute = 3)
+      fixture.seedCommands(listOf(person, first, second, whole, part))
+      val model = modelFor(fixture, person.entityId)
+
+      val partly = model.state.first { it.loaded && it.movements.size == 3 }
+      assertEquals(listOf(whole.entityId, second.entityId), ids(partly.timeline))
+      assertEquals(listOf(first.entityId), ids(partly.settledTimeline))
+      assertEquals(1, partly.settledCount)
+
+      // Queued, not synced: the outbox entry settles the rest straight away.
+      checkNotNull(fixture.graph.current.value).seedContactPayment(person.entityId, Cents(3_000))
+      val paid = model.state.first { it.settledCount == 4 }
+      assertTrue(paid.timeline.isEmpty())
+      assertEquals(4, ids(paid.settledTimeline).size)
+    }
+  }
+
+  @Test
+  fun aCreditOnlyPaymentStaysOpenUntilItsCreditIsUsed() = runTest {
+    TestGraph.signedIn().use { fixture ->
+      val person = contact("سامي", contactId(1), minute = 0)
+      // Nothing owed when it was paid: only the credit Debt is written.
+      val credit = creditDebt(person.entityId, amount = 3_000, minute = 1)
+      fixture.seedCommands(listOf(person, credit))
+      val model = modelFor(fixture, person.entityId)
+
+      val unspent = model.state.first { it.loaded && it.movements.size == 1 }
+      assertEquals(0, unspent.settledCount)
+      assertEquals(1, ids(unspent.timeline).size)
+
+      val later = debt(person.entityId, amount = 3_000, minute = 2)
+      checkNotNull(fixture.graph.current.value)
+          .outbox
+          .append(listOf(later, offset(later.entityId, credit.entityId, 3_000, minute = 2)))
+      val spent = model.state.first { it.movements.size == 2 && it.settledCount == 2 }
+      assertTrue(spent.timeline.isEmpty())
+    }
+  }
+
+  @Test
+  fun anOverpaymentWithUnspentCreditStaysOpenBesideItsSettledDebt() = runTest {
+    TestGraph.signedIn().use { fixture ->
+      val person = contact("سامي", contactId(1), minute = 0)
+      val owed = debt(person.entityId, 10_000, id = contactId(11), minute = 1)
+      val paid = payment(owed.entityId, 10_000, minute = 2)
+      val excess = creditDebt(person.entityId, amount = 5_000, minute = 2)
+      fixture.seedCommands(listOf(person, owed, paid, excess))
+      val model = modelFor(fixture, person.entityId)
+
+      val state = model.state.first { it.loaded && it.movements.size == 2 }
+      assertEquals(listOf(owed.entityId), ids(state.settledTimeline))
+      assertEquals(MovementKind.PAYMENT, state.movements.single { !it.isSettled }.kind)
+    }
+  }
+
+  @Test
+  fun aPartlyPaidDebtCarriesWhatIsLeftAndEveryRowItsFullHistoryBalance() = runTest {
+    TestGraph.signedIn().use { fixture ->
+      val person = contact("سامي", contactId(1), minute = 0)
+      val first = debt(person.entityId, 10_000, id = contactId(11), minute = 1)
+      val second = debt(person.entityId, 5_000, id = contactId(12), minute = 2)
+      val whole = payment(first.entityId, 10_000, id = contactId(13), minute = 3)
+      val part = payment(second.entityId, 2_000, id = contactId(14), minute = 3)
+      fixture.seedCommands(listOf(person, first, second, whole, part))
+
+      val state = modelFor(fixture, person.entityId).state.first { it.movements.size == 3 }
+      val rows =
+          (state.timeline + state.settledTimeline)
+              .filterIsInstance<ContactTimelineRow.Movement>()
+              .associateBy { it.movement.id }
+      assertEquals(Cents(3_000), rows.getValue(second.entityId).movement.left)
+      assertNull(rows.getValue(first.entityId).movement.left)
+      assertNull(rows.getValue(whole.entityId).movement.left)
+      // The settled first Debt still counts in the open rows' balances.
+      assertEquals(10_000L, rows.getValue(first.entityId).balanceAfter)
+      assertEquals(15_000L, rows.getValue(second.entityId).balanceAfter)
+      assertEquals(3_000L, rows.getValue(whole.entityId).balanceAfter)
+    }
+  }
+
+  private fun modelFor(fixture: TestGraph, id: String) =
+      ContactDetailViewModel(fixture.graph.contactDetailSource(), id, context).also {
+        fixture.closeWithStore(it.viewModelScope)
+      }
+
+  private fun ids(rows: List<ContactTimelineRow>) =
+      rows.filterIsInstance<ContactTimelineRow.Movement>().map { it.movement.id }
 
   private fun ContactDetailViewModel.deleteConfirmed(movementId: String) {
     askDeleteMovement(movementId)

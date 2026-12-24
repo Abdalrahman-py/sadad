@@ -18,8 +18,9 @@ folded into `LedgerState` and projected with the outbox into `LedgerView`.
 
 **Contact** (`شخص`) — a customer or a supplier (`sadid_contacts`, `ContactRow`, `ContactView`).
 Its `kind` (`زبون` / `مورد`, `ContactKind`) is required and decides a Debt's direction
-(`ContactKind.debtDirection`); it is editable and existing Debts keep their direction. Balances are
-derived, never stored: `LedgerView.net` is open receivable minus open payable for the person.
+(`ContactKind.debtDirection`); it cannot change while a Debt of theirs is
+open. Balances are derived, never stored: `LedgerView.net` is open receivable minus open payable
+for the person.
 Its phone is optional and stored as owners write it: a 10-digit mobile number, `05` plus 8 digits
 (`WhatsAppPhone.parse` reads anything typed or imported into that form). Its WhatsApp code
 (`whatsappCode`, `970` or `972`, default `970`) is a separate field; the `wa.me` link is the code
@@ -78,12 +79,20 @@ the installation private key is never exported.
 **Activity** — the latest 200 change events (`ChangeEvent` from `sadid_events`) kept on the device (no
 server routine). Not the «الحركات» tab: that is the Statement.
 
-**Balance word** (`عليه` / `له` / `مسدد`) — a Contact's net balance read from the store's side:
-«عليه» the contact owes the store, «له» the store owes the contact, «مسدد» nothing is open.
+**Balance sign** (`−` / `+`) — the sign a movement's amount carries, from the owner's side, for every
+Contact kind: a Debt is red `−` and a Payment teal `+`.
+
+**Balance word** (`دين` / `رصيد` / `مسدد`) — how a Contact's balance reads: what they owe the store is
+«دين» and the amount with no sign, in red; money the store holds or owes is «رصيد» and a `+` amount,
+in blue (`tertiary`); zero is «مسدد» (`balanceWord`).
 _Avoid_: مدين / دائن, debtor / creditor.
 
 **Movement** (`حركة`) — one dated Debt or Payment as the owner sees it in a list.
 _Avoid_: transaction, entry (in lists).
+
+**Day** — a calendar day in the phone's time zone, midnight to midnight. Home's «today», the
+Statement's «اليوم» and an export's day sheets all use it; there is no business-day cut-off and no
+"close the day" action (`Statement.buildByDay`). _Avoid_: business day, closing day.
 
 **Statement** (`الحركات`) — the Movements of a chosen period, shown in the «الحركات» tab and exported
 as a file (`HistoryScreen`, `StatementSource`). It opens on today.

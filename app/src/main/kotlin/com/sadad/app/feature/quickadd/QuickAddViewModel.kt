@@ -15,6 +15,7 @@ import com.sadad.app.feature.contactpicker.ContactRow
 import com.sadad.app.feature.contactpicker.DeviceContact
 import com.sadad.app.feature.contactpicker.NumberStatus
 import com.sadad.app.feature.contactpicker.SadadPeople
+import com.sadad.app.ui.components.balanceWord
 import com.sadad.app.ui.components.formatAmount
 import com.sadad.app.ui.components.parseCents
 import com.sadad.ledger.Cents
@@ -67,6 +68,8 @@ data class QuickAddState(
     val query: String = "",
     /** The picker's rows: everyone when the query is empty, the matches otherwise. */
     val people: List<QuickAddPerson> = emptyList(),
+    /** The person just saved in this flow: first in the picker, tagged «الآن». */
+    val recentId: String? = null,
     val selected: QuickAddPerson? = null,
     /** True when the amount being entered is a payment; false for a debt. */
     val payment: Boolean = false,
@@ -77,14 +80,16 @@ data class QuickAddState(
     /** `yyyy-MM-dd`, exactly as the wire carries it. */
     val dueDate: String? = null,
     val note: String = "",
+    /** «بدون بيان» was chosen: an empty note is deliberate, so a Debt may be saved without one. */
+    val noNote: Boolean = false,
     /** An unusually large amount waiting for «المبلغ صحيح، احفظ»; nothing is queued yet. */
     val anomaly: Cents? = null,
     /** The selected Contact's open Debts: a payment above this is refused inline. */
     val overBalance: Cents = Cents.ZERO,
     val error: String? = null,
     val busy: Boolean = false,
-    /** Saved from a Contact's «دين / دفعة»: the screen returns to this Contact, then clears it. */
-    val openContact: String? = null,
+    /** Opened for a Contact and still on that first entry: the bar's back returns to them. */
+    val fromContact: Boolean = false,
     /** The new person's fields; kept through the amount step, saved with the debt as one batch. */
     val newPerson: ContactFormState? = null,
     /** A picked number belongs to someone in the archive: the screen leaves for the trash. */
@@ -106,14 +111,16 @@ data class QuickAddState(
     get() = (terms + amount).joinToString("+")
 
   /**
-   * Whether the amount on screen may be saved: a positive amount, and a supplier payment within the
-   * debt. A customer's payment above what is open becomes credit instead of being refused.
+   * Whether the amount on screen may be saved: a positive amount, a Debt with a note or a
+   * deliberate «بدون بيان», and a supplier payment within the debt. A customer's payment above what
+   * is open becomes credit instead of being refused; a Payment's note stays optional.
    */
   val canSave: Boolean
     get() {
       val value = total
       if (value <= Cents.ZERO) return false
       if (blocked) return false
+      if (!payment && note.isBlank() && !noNote) return false
       if (payment && value > overBalance && selected?.kind != ContactKind.CUSTOMER) return false
       return true
     }
@@ -145,9 +152,11 @@ class QuickAddViewModel(
       MutableStateFlow(
           QuickAddState(
               payment = payment,
+              fromContact = contactId != null,
               amount = saved.get<String>(AMOUNT).orEmpty(),
               terms = saved.get<String>(TERMS)?.split(',')?.filter { it.isNotEmpty() }.orEmpty(),
               note = saved.get<String>(NOTE).orEmpty(),
+              noNote = saved.get<Boolean>(NO_NOTE) ?: false,
               dueDate = saved.get<String>(DUE),
               method = saved.get<String>(METHOD)?.let(::methodOf) ?: PaymentMethod.CASH,
           )
@@ -161,19 +170,11 @@ class QuickAddViewModel(
    */
   private val queries = MutableStateFlow("" to 0)
 
-  /**
-   * The chosen person's own ledger view, for the save: allocations read it, never the whole store.
-   * Null until the first read for the watched person lands.
-   */
-  private val personView = MutableStateFlow<PersonView?>(null)
-
-  /** The person the person view is being read for; prefetched when they are picked. */
-  @Volatile private var watchedId: String? = null
-
-  private var personJob: Job? = null
-
-  /** A save waiting for the chosen person's first read; a new pick or save replaces it. */
+  /** A save reading the chosen person's ledger; a new pick or save replaces it. */
   private var saveJob: Job? = null
+
+  /** A new person whose first entry is still held, so the store's people do not list them yet. */
+  @Volatile private var heldPerson: QuickAddPerson? = null
 
   /** Every visible person, for the new-person checks and the phone-contacts lookup. */
   @Volatile private var allContacts: List<ContactView> = emptyList()
@@ -199,7 +200,18 @@ class QuickAddViewModel(
   @Volatile private var holdJob: Job? = null
   private var anomalyApproved: String? = null
 
+  /** The entry just saved, while its person carries «الآن». */
+  private var recentEntry: PendingEntries.Entry? = null
+
   init {
+    viewModelScope.launch {
+      pending.undone.collect { entry ->
+        if (entry == null || entry !== recentEntry) return@collect
+        heldPerson = null
+        mutable.update { it.copy(recentId = null) }
+        findRows()
+      }
+    }
     viewModelScope.launch {
       queries
           .mapLatest { (query, _) ->
@@ -244,13 +256,17 @@ class QuickAddViewModel(
           }
           .flowOn(Dispatchers.Default)
           .collect { facts ->
+            if (facts.people.any { it.id == heldPerson?.id }) heldPerson = null
             allPeople = facts.people
+            var startedNow = false
             mutable.update { current ->
               val people = facts.people
               // A new person is not in the store until the batch commits; keep them selected.
               val chosen =
                   current.selected?.let { selected -> people.firstOrNull { it.id == selected.id } }
-                      ?: current.selected?.takeIf { current.newPerson != null }
+                      ?: current.selected?.takeIf {
+                        current.newPerson != null || it.id == heldPerson?.id
+                      }
               // The route's Contact is applied once, on the first projection that can resolve it:
               // going back to the picker must not drag the flow to the amount step again.
               val started =
@@ -260,8 +276,8 @@ class QuickAddViewModel(
                     null
                   }
               if (started != null) startContactApplied = true
+              startedNow = started != null
               val selected = chosen ?: started
-              if (selected != null) watchPerson(selected.id)
               // The rows were found off the main thread for the query as it stood then; if it moved
               // since, the queries collector finds the new rows.
               val searched = current.query == facts.searchedQuery
@@ -281,28 +297,53 @@ class QuickAddViewModel(
                       },
               )
             }
-            if (mutable.value.query != facts.searchedQuery) {
-              val query = mutable.value.query
-              queries.value = query to queries.value.second + 1
-            }
+            if (startedNow && contactId != null) subjectIs(contactId)
+            if (mutable.value.query != facts.searchedQuery) findRows()
           }
     }
   }
 
   fun onQueryChange(value: String) {
     mutable.update { it.copy(query = value, error = null) }
-    queries.value = value to queries.value.second + 1
+    findRows()
+  }
+
+  /** Asks for the picker's rows again, for the query and the people as they are now. */
+  private fun findRows() {
+    queries.value = mutable.value.query to queries.value.second + 1
   }
 
   fun clearQuery() = onQueryChange("")
 
+  /**
+   * The entry is now about [personId]. The note, «بدون بيان» and the due date belong to one person:
+   * a different one starts without them. Saved, so a restored draft knows whose it was. An entry of
+   * theirs still inside its undo window is queued, so the balance here counts it.
+   */
+  private fun subjectIs(personId: String) {
+    pending.commitFor(personId)
+    val before = saved.get<String>(PERSON)
+    saved[PERSON] = personId
+    if (before == null || before == personId) return
+    clearNote()
+    onDueDateChange(null)
+  }
+
+  private fun clearNote() {
+    saved[NOTE] = ""
+    saved[NO_NOTE] = false
+    mutable.update { it.copy(note = "", noNote = false) }
+  }
+
   /** The picker's tap: the flow continues at the amount with that person's debts in view. */
   fun pick(personId: String) {
+    subjectIs(personId)
     mutable.update { current ->
       // Everyone, not only the query's rows: a phone contact can name someone the query missed.
       val person =
           allPeople.firstOrNull { it.id == personId }
               ?: current.selected?.takeIf { it.id == personId }
+              ?: heldPerson?.takeIf { it.id == personId }
       current.copy(
           selected = person,
           step = if (person == null) current.step else QuickAddStep.AMOUNT,
@@ -314,16 +355,21 @@ class QuickAddViewModel(
       )
     }
     saveJob?.cancel()
-    watchPerson(personId)
   }
 
-  fun toDebt() = mutable.update { it.copy(payment = false, anomaly = null, error = null) }
+  fun toDebt() = setPayment(false)
 
   fun toPayment() {
     val current = mutable.value
     // A person created in this flow has nothing to pay yet.
     if (current.restricted || current.newPerson != null) return
-    mutable.update { it.copy(payment = true, anomaly = null, error = null) }
+    setPayment(true)
+  }
+
+  /** What a Debt was for says nothing about a Payment, so a real change drops the note. */
+  private fun setPayment(payment: Boolean) {
+    if (mutable.value.payment != payment) clearNote()
+    mutable.update { it.copy(payment = payment, anomaly = null, error = null) }
   }
 
   fun backToPicker() {
@@ -375,6 +421,7 @@ class QuickAddViewModel(
     }
     // One id per new person, so saving again after «تراجع» names the same person.
     newPersonId = newId()
+    subjectIs(newPersonId)
     mutable.update {
       it.copy(
           step = QuickAddStep.NEW_PERSON,
@@ -421,7 +468,6 @@ class QuickAddViewModel(
                         kind = fields.kind,
                         net = Cents.ZERO,
                         lastActivity = null,
-                        asOf = Instant.now(),
                     ),
                 amount = "",
                 terms = emptyList(),
@@ -516,7 +562,25 @@ class QuickAddViewModel(
 
   fun onNoteChange(value: String) {
     saved[NOTE] = value
-    mutable.update { it.copy(note = value) }
+    saved[NO_NOTE] = false
+    mutable.update { it.copy(note = value, noNote = false) }
+  }
+
+  /** «بدون بيان»: an empty note on purpose, so a Debt may be saved without one. */
+  fun chooseNoNote() {
+    saved[NOTE] = ""
+    saved[NO_NOTE] = true
+    mutable.update { it.copy(note = "", noNote = true) }
+  }
+
+  /**
+   * One frequent-item chip: sets the note when it is empty, and appends with «، » when a note is
+   * already there. Tapping an item already in the note changes nothing.
+   */
+  fun tapFrequentItem(item: String) {
+    val word = item.trim()
+    if (word.isEmpty()) return
+    onNoteChange(noteWith(mutable.value.note, word))
   }
 
   fun onDueDateChange(value: String?) {
@@ -538,37 +602,62 @@ class QuickAddViewModel(
       mutable.update { it.copy(anomaly = amount) }
       return
     }
-    // The commands read the chosen person's own view; until its first read lands, wait off the main
-    // thread and save then. A person created in this flow has no view yet and needs none.
-    val chosen = current.selected
-    if (chosen != null && current.newPerson == null && personView.value?.id != chosen.id) {
-      watchPerson(chosen.id)
-      saveJob?.cancel()
-      saveJob = viewModelScope.launch {
-        personView.first { it?.id == chosen.id }
-        // Save what was tapped: an edit made while waiting needs its own tap.
-        val now = mutable.value
-        if (
-            now.selected?.id == chosen.id &&
-                now.entry == current.entry &&
-                now.payment == current.payment
-        ) {
-          save(context)
-        }
-      }
-      return
-    }
-    val commands = commandsFor(current, amount, context.getString(R.string.quickadd_credit_note))
-    if (commands.isEmpty()) {
-      mutable.update { it.copy(error = context.getString(R.string.quickadd_failed)) }
-      return
-    }
-    val sentence = sentence(context)
+    val chosen = current.selected ?: return
     val store = source.open()
     if (store == null) {
       mutable.update { it.copy(error = context.getString(R.string.quickadd_failed)) }
       return
     }
+    // The commands are built from a fresh read of the person, after anything of theirs still held
+    // is queued: an older view would pay the same Debt twice. On the store's jobs, like the hold.
+    saveJob?.cancel()
+    saveJob =
+        store.jobs.launch(Dispatchers.Main.immediate) {
+          // A person created in this flow has no ledger yet.
+          var view: LedgerView? = null
+          if (current.newPerson == null) {
+            if (!pending.settle(chosen.id)) {
+              mutable.update { it.copy(error = context.getString(R.string.quickadd_failed)) }
+              return@launch
+            }
+            view = source.personView(chosen.id).first()
+          }
+          // Save what was tapped: an edit made while reading needs its own tap.
+          val now = mutable.value
+          if (
+              now.selected?.id == chosen.id &&
+                  now.entry == current.entry &&
+                  now.payment == current.payment &&
+                  now.canSave
+          ) {
+            hold(context, store, now, view)
+          }
+        }
+  }
+
+  /** Writes the entry's commands held and starts its undo window. */
+  private fun hold(
+      context: Context,
+      store: QuickAddStore,
+      current: QuickAddState,
+      view: LedgerView?,
+  ) {
+    val person = current.selected ?: return
+    if (current.payment && person.kind == ContactKind.SUPPLIER && view != null) {
+      // The balance on screen can be a moment older than the view.
+      val open = PaymentAllocation.openBalance(view, person.id, person.kind.debtDirection)
+      if (current.total > open) {
+        mutable.update { it.copy(overBalance = open) }
+        return
+      }
+    }
+    val creditNote = context.getString(R.string.quickadd_credit_note)
+    val commands = commandsFor(current, current.total, creditNote, view)
+    if (commands.isEmpty()) {
+      mutable.update { it.copy(error = context.getString(R.string.quickadd_failed)) }
+      return
+    }
+    val sentence = sentence(context)
     val failed = context.getString(R.string.quickadd_failed)
     // The hold runs on the store's jobs, not the screen's: a screen torn down mid-write still gets
     // its window. A store closed mid-write leaves the row held; the next open queues it.
@@ -582,29 +671,17 @@ class QuickAddViewModel(
             mutable.update { it.copy(error = failed) }
             return@launch
           }
-          pending.add(store, commands.map { it.operationId }, sentence)
+          val entry = pending.add(store, person.id, commands.map { it.operationId }, sentence)
           // Inside the hold job, so a tap before the reset lands cannot save the entry twice.
-          withContext(Dispatchers.Main.immediate) { afterSave(current) }
+          withContext(Dispatchers.Main.immediate) {
+            // Written: from here a tap is the next entry's, even before this job ends.
+            holdJob = null
+            if (current.newPerson != null) heldPerson = person
+            startOver(person.id)
+            recentEntry = entry
+          }
         }
   }
-
-  /** From a Contact: back to them. From «+»: a blank entry, the picker's search focused. */
-  private fun afterSave(entry: QuickAddState) {
-    val person = entry.selected
-    if (contactId != null && person != null) {
-      // Emptied, so a tap in the frame before the screen leaves cannot save the entry twice.
-      saved[AMOUNT] = ""
-      saved[TERMS] = ""
-      mutable.update {
-        it.copy(openContact = person.id, amount = "", terms = emptyList(), anomaly = null)
-      }
-    } else {
-      startOver()
-    }
-  }
-
-  /** The screen has gone back to the Contact. */
-  fun onContactOpened() = mutable.update { it.copy(openContact = null) }
 
   fun confirmAnomaly() {
     val current = mutable.value
@@ -615,22 +692,31 @@ class QuickAddViewModel(
 
   fun dismissAnomaly() = mutable.update { it.copy(anomaly = null) }
 
-  /** A new blank entry at the picker; the undo window of a saved one runs on in [pending]. */
-  private fun startOver() {
+  /**
+   * A new blank entry at the picker; the undo window of a saved one runs on in [pending]. After a
+   * save, [recentId] is the person just recorded for: first and tagged «الآن» until «تراجع».
+   */
+  private fun startOver(recentId: String? = null) {
     anomalyApproved = null
     saved[AMOUNT] = ""
     saved[TERMS] = ""
     saved[NOTE] = ""
+    saved[NO_NOTE] = false
     saved[DUE] = null
+    saved[PERSON] = null
+    recentEntry = null
     mutable.update {
       QuickAddState(
           step = QuickAddStep.PICKER,
           loaded = it.loaded,
           blocked = it.blocked,
           restricted = it.restricted,
-          people = it.people,
+          people = withRecent(it.people, recentId, query = ""),
+          recentId = recentId,
       )
     }
+    // The rows above may still be a search's.
+    findRows()
   }
 
   /**
@@ -643,6 +729,7 @@ class QuickAddViewModel(
         current.amount.isNotEmpty() ||
             current.terms.isNotEmpty() ||
             current.note.isNotBlank() ||
+            current.noNote ||
             current.dueDate != null
     if (typed) {
       mutable.update { it.copy(restartAsk = true, anomaly = null) }
@@ -663,14 +750,26 @@ class QuickAddViewModel(
     val name = current.personName
     val amount = formatAmount(current.total)
     val supplier = current.selected?.kind == ContactKind.SUPPLIER
+    val note = current.note.trim()
     val template =
         when {
-          supplier && !current.payment -> R.string.quickadd_sentence_supplier_debt
-          supplier -> R.string.quickadd_sentence_supplier_payment
-          current.payment -> R.string.quickadd_sentence_payment
+          supplier && !current.payment ->
+              if (note.isEmpty()) R.string.quickadd_sentence_supplier_debt
+              else R.string.quickadd_sentence_supplier_debt_note
+          supplier ->
+              if (note.isEmpty()) R.string.quickadd_sentence_supplier_payment
+              else R.string.quickadd_sentence_supplier_payment_note
+          current.payment ->
+              if (note.isEmpty()) R.string.quickadd_sentence_payment
+              else R.string.quickadd_sentence_payment_note
+          note.isNotEmpty() -> R.string.quickadd_sentence_debt_note
           else -> R.string.quickadd_sentence_debt
         }
-    return context.getString(template, amount, name)
+    return if (note.isEmpty()) {
+      context.getString(template, amount, name)
+    } else {
+      context.getString(template, amount, name, note)
+    }
   }
 
   /** The line under the amount that states what the entry does to the balance. */
@@ -679,27 +778,9 @@ class QuickAddViewModel(
     val amount = current.total
     if (amount <= Cents.ZERO) return context.getString(R.string.quickadd_preview_empty)
     val supplier = current.selected?.kind == ContactKind.SUPPLIER
-    if (current.payment && amount > current.overBalance) {
-      if (supplier) {
-        return context.getString(R.string.quickadd_preview_over, formatAmount(current.overBalance))
-      }
-      // A customer's excess is kept as credit: the statement says what settles and what is left.
-      val owed = current.overBalance
-      if (owed > Cents.ZERO) {
-        return context.getString(
-            R.string.quickadd_preview_overpay,
-            formatAmount(owed),
-            formatAmount(amount - owed),
-        )
-      }
-      val all =
-          previewWords(
-              before = current.selected?.net ?: Cents.ZERO,
-              amount = amount,
-              payment = true,
-              supplier = false,
-          )
-      return context.getString(R.string.quickadd_preview_overpay_all, after(context, all.after))
+    val owed = current.overBalance
+    if (current.payment && supplier && amount > owed) {
+      return context.getString(R.string.quickadd_preview_over, formatAmount(owed))
     }
     val words =
         previewWords(
@@ -708,24 +789,15 @@ class QuickAddViewModel(
             payment = current.payment,
             supplier = supplier,
         )
+    val after = after(context, words.after)
     val line =
-        if (words.deduct != null) {
-          val left = words.after
-          if (left < Cents.ZERO) {
-            context.getString(
-                R.string.quickadd_preview_deduct_left,
-                formatAmount(words.deduct),
-                formatAmount(Cents(-left.value)),
-            )
-          } else {
-            context.getString(
-                R.string.quickadd_preview_deduct,
-                formatAmount(words.deduct),
-                after(context, left),
-            )
-          }
-        } else {
-          after(context, words.after)
+        when {
+          words.deduct != null ->
+              context.getString(R.string.quickadd_preview_deduct, formatAmount(words.deduct), after)
+          // A customer's excess is kept as credit: the line says what settles, then what is left.
+          current.payment && owed > Cents.ZERO && amount > owed ->
+              context.getString(R.string.quickadd_preview_overpay, formatAmount(owed), after)
+          else -> after
         }
     return if (!current.payment && amount >= ANOMALY_LIMIT) {
       context.getString(R.string.quickadd_preview_large, line)
@@ -734,18 +806,18 @@ class QuickAddViewModel(
     }
   }
 
-  /** «يصبح مسددًا» / «يصبح عليه ₪ 85» / «يصبح له ₪ 85». */
-  private fun after(context: Context, after: Cents): String =
-      when {
-        after == Cents.ZERO -> context.getString(R.string.quickadd_preview_settled)
-        after > Cents.ZERO -> context.getString(R.string.quickadd_preview_owes, formatAmount(after))
-        else ->
-            context.getString(R.string.quickadd_preview_credit, formatAmount(Cents(-after.value)))
-      }
+  /** «يصبح مسددًا» / «يصبح دين ₪ 85» / «يصبح رصيد ₪ +85». */
+  private fun after(context: Context, after: Cents): String {
+    val balance = balanceWord(after.value)
+    val amount = balance.amount ?: return context.getString(R.string.quickadd_preview_settled)
+    // Isolated, or the Arabic line moves ₪ and the sign around the digits.
+    return context.getString(R.string.quickadd_preview_after, balance.word, "\u2066$amount\u2069")
+  }
 
   /**
-   * The commands one save will queue, built from the view the previews came from. The mode on
-   * screen decides what is recorded; a debt names its pending Contact parent in `dependsOn`.
+   * The commands one save will queue, built from the person's own [view], null for a new person.
+   * The mode on screen decides what is recorded; a debt names its pending Contact parent in
+   * `dependsOn`.
    *
    * A customer's payment above what is open records the excess as a payable Debt that marks itself
    * `overpayment` (the credit), and a new Debt on a person holding credit is settled from it with
@@ -755,14 +827,14 @@ class QuickAddViewModel(
       current: QuickAddState,
       amount: Cents,
       creditNote: String,
+      view: LedgerView?,
   ): List<LedgerCommand> {
     val origin = source.open()?.origin() ?: return emptyList()
     val person = current.selected ?: return emptyList()
     val at = Instant.now()
     val note = current.note.trim().ifEmpty { null }
     if (current.payment) {
-      val view = personViewOf(person.id) ?: return emptyList()
-      val contact = view.contacts.firstOrNull { it.id == person.id } ?: return emptyList()
+      val contact = view?.contacts?.firstOrNull { it.id == person.id } ?: return emptyList()
       val direction = contact.kind.debtDirection
       val allocation =
           if (contact.kind == ContactKind.CUSTOMER) {
@@ -815,10 +887,11 @@ class QuickAddViewModel(
     // A Debt on a Contact the server has not confirmed must name the command that creates it.
     val parent =
         create?.operationId
-            ?: personViewOf(person.id)
-                ?.contacts
-                ?.firstOrNull { it.id == person.id && it.pending }
-                ?.operationId
+            ?: view?.contacts?.firstOrNull { it.id == person.id && it.pending }?.operationId
+    // A summed entry keeps its parts («خبز (1+30+8)»): the owner can read back how it added up.
+    val parts = (current.terms + current.amount).filter { it.isNotBlank() }
+    val sum = parts.takeIf { it.size > 1 }?.joinToString("+")
+    val debtNote = if (sum == null) note else note?.let { "$it ($sum)" } ?: sum
     val debt =
         Commands.debtCreate(
             origin,
@@ -826,11 +899,10 @@ class QuickAddViewModel(
             person.id,
             person.kind.debtDirection,
             amount,
-            note,
+            debtNote,
             if (person.kind == ContactKind.CUSTOMER) current.dueDate else null,
             dependsOn = listOfNotNull(parent),
         )
-    val view = personViewOf(person.id)
     val credit =
         if (view != null && person.kind == ContactKind.CUSTOMER) {
           PaymentAllocation.allocateCredit(view, person.id, amount)
@@ -853,8 +925,28 @@ class QuickAddViewModel(
   }
 
   private fun members(people: List<QuickAddPerson>, current: QuickAddState): List<QuickAddPerson> {
-    val selected = current.selected ?: return people
-    return if (people.any { it.id == selected.id }) people else people + selected
+    val selected = current.selected
+    val merged =
+        if (selected == null || people.any { it.id == selected.id }) people else people + selected
+    return withRecent(merged, current.recentId, current.query)
+  }
+
+  /**
+   * The person just saved in this flow sorts first. Without a [query] they always show: the picker
+   * holds a limited number of people, and a search can have found someone outside it.
+   */
+  private fun withRecent(
+      people: List<QuickAddPerson>,
+      recentId: String?,
+      query: String,
+  ): List<QuickAddPerson> {
+    val recent =
+        people.firstOrNull { it.id == recentId }
+            ?: (allPeople + listOfNotNull(heldPerson)).firstOrNull {
+              it.id == recentId && query.isBlank()
+            }
+            ?: return people
+    return listOf(recent) + people.filter { it.id != recentId }
   }
 
   /** A search and the lists it ran over, so a result from lists since replaced can be dropped. */
@@ -886,7 +978,6 @@ class QuickAddViewModel(
     if (rows == null) return Facts(blocked = blocked, restricted = restricted)
     allContacts = rows.map { it.toContactView() }
     archivedPeople = archived
-    val now = Instant.now()
     val people = rows.map { row ->
       QuickAddPerson(
           id = row.contactId,
@@ -895,7 +986,6 @@ class QuickAddViewModel(
           kind = row.kind,
           net = Cents(row.net),
           lastActivity = row.lastEntryAt,
-          asOf = now,
       )
     }
     val open = rows.associate { row ->
@@ -913,22 +1003,6 @@ class QuickAddViewModel(
     )
   }
 
-  /** The person the save is about: their own ledger view, read since the pick; null until then. */
-  private fun personViewOf(id: String): LedgerView? = personView.value?.takeIf { it.id == id }?.view
-
-  private fun watchPerson(id: String) {
-    if (watchedId == id) return
-    watchedId = id
-    personView.value = null
-    personJob?.cancel()
-    personJob = viewModelScope.launch {
-      source.personView(id).collect { if (watchedId == id) personView.value = PersonView(id, it) }
-    }
-  }
-
-  /** One person's own ledger view, tagged with whose it is; [view] is null when there is none. */
-  private data class PersonView(val id: String, val view: LedgerView?)
-
   private fun permissions(): Flow<Map<String, Boolean>> = source.permissions
 
   private fun availability(): Flow<Boolean> = source.blocked
@@ -944,9 +1018,27 @@ class QuickAddViewModel(
     private const val MAX_TERMS = 30
     private const val METHOD = "quickadd:method"
     private const val NOTE = "quickadd:note"
+    private const val NO_NOTE = "quickadd:no-note"
+    private const val PERSON = "quickadd:person"
     private const val DUE = "quickadd:due-date"
   }
 }
+
+internal const val NOTE_MAX_CHARS = 200
+
+/** [note] with [word] added after «، »; a word it already holds changes nothing. */
+internal fun noteWith(note: String, word: String): String {
+  val text = note.trim()
+  return when {
+    text.isEmpty() -> word
+    word in noteTokens(text) -> text
+    else -> "$text، $word".take(NOTE_MAX_CHARS)
+  }
+}
+
+/** The note's chips: the words of a note joined with «، ». */
+internal fun noteTokens(note: String): List<String> =
+    note.split('،').map { it.trim() }.filter { it.isNotEmpty() }
 
 private fun newId(): String = UUID.randomUUID().toString()
 

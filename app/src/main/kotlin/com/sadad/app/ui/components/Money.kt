@@ -1,5 +1,6 @@
 package com.sadad.app.ui.components
 
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -7,10 +8,32 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.unit.sp
 import com.sadad.ledger.Cents
 
 /** The shekel symbol, spelled in one place. */
 const val SHEKEL = "₪"
+
+/**
+ * The sign an amount carries for [x], where x is what the store owes the person (positive = the
+ * store owes them more). Empty for zero.
+ */
+fun signOf(x: Cents): String =
+    when {
+      x.value == 0L -> ""
+      x.value > 0 -> "+"
+      else -> "−"
+    }
+
+/**
+ * The one signed-amount display: the shekel first, then the sign touching the digits: «₪ −250», «₪
+ * +1,234.5», «₪ 0». [x] is what the store owes the person (positive = the store owes them more).
+ */
+fun formatSignedAmount(x: Cents): String {
+  if (x.value == 0L) return "$SHEKEL 0"
+  val magnitude = Cents(Math.abs(x.value))
+  return "$SHEKEL ${signOf(x)}${formatAmount(magnitude)}"
+}
 
 /** [formatAmount] with the symbol after it: «1,234.5 ₪». */
 fun formatCents(cents: Cents): String = "${formatAmount(cents)} $SHEKEL"
@@ -92,21 +115,31 @@ fun MoneyText(
     modifier: Modifier = Modifier,
     style: TextStyle = LocalTextStyle.current,
     color: Color = Color.Unspecified,
-) = MoneyText(formatShekels(cents), modifier, style, color)
+    oneLine: Boolean = false,
+) = MoneyText(formatShekels(cents), modifier, style, color, oneLine)
 
-/** An amount already formatted once, laid out left to right inside the Arabic page. */
+/**
+ * An amount already formatted once, laid out left to right inside the Arabic page. [oneLine] never
+ * wraps ₪ away from the number: it shrinks from [style]'s size until the whole amount fits.
+ */
 @Composable
 fun MoneyText(
     formatted: String,
     modifier: Modifier = Modifier,
     style: TextStyle = LocalTextStyle.current,
     color: Color = Color.Unspecified,
+    oneLine: Boolean = false,
 ) {
   Text(
       text = formatted,
       modifier = modifier,
       style = style.copy(textDirection = TextDirection.Ltr),
       color = color,
+      maxLines = if (oneLine) 1 else Int.MAX_VALUE,
+      softWrap = !oneLine,
+      autoSize =
+          if (oneLine) TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = style.fontSize)
+          else null,
   )
 }
 

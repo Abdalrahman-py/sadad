@@ -5,9 +5,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.getBoundsInRoot
@@ -37,6 +38,7 @@ import com.sadad.ledger.LedgerView
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -108,10 +110,11 @@ class NavigationTest {
     }
     // Right to left: each item starts left of the one before it.
     assertEquals(order.sortedDescending(), order)
-    // The visible labels; Home's title in the top bar is not one of them.
-    listOf("الرئيسية", "الأشخاص", "تسجيل", "الحركات", "المتجر").forEach {
+    // The visible labels; Home's title in the top bar is not one of them. «تسجيل» is a «+» only.
+    listOf("الرئيسية", "الأشخاص", "الحركات", "المتجر").forEach {
       compose.onNode(hasText(it) and !hasAnyAncestor(hasTestTag(TOP_BAR_TAG))).assertIsDisplayed()
     }
+    compose.onNodeWithText("تسجيل").assertDoesNotExist()
   }
 
   @Test
@@ -135,10 +138,34 @@ class NavigationTest {
   @Test
   fun recordOpensQuickAddAndKeepsTheBar() {
     showShell()
-    // A stock bar item, not a hand-built button: it carries the item's selected state.
-    compose.onNodeWithTag(ScreenTag.NAV_RECORD).assertIsNotSelected().performClick()
+    compose.onNodeWithTag(ScreenTag.NAV_RECORD).performClick()
     compose.onNodeWithText("stub-quick-add").assertIsDisplayed()
     compose.onNodeWithTag(ScreenTag.NAV_HOME).assertIsDisplayed()
+  }
+
+  @Test
+  fun theRecordButtonHasNoTextAndLooksTheSameWhenQuickAddIsOpen() {
+    showShell()
+    val spoken = "تسجيل دين أو دفعة"
+    val record = compose.onNodeWithTag(ScreenTag.NAV_RECORD)
+    record.assertIsDisplayed().assertContentDescriptionEquals(spoken)
+    assertTrue(
+        "the centre button must have no visible text",
+        record.fetchSemanticsNode().config.getOrNull(SemanticsProperties.Text).isNullOrEmpty(),
+    )
+    val barTop = compose.onNodeWithTag(ScreenTag.NAV_HOME).getBoundsInRoot().top
+    assertTrue("the centre button must rise above the bar", record.getBoundsInRoot().top < barTop)
+    val before = record.getBoundsInRoot()
+
+    record.performClick()
+    compose.onNodeWithText("stub-quick-add").assertIsDisplayed()
+    val open = compose.onNodeWithTag(ScreenTag.NAV_RECORD)
+    open.assertIsDisplayed().assertContentDescriptionEquals(spoken)
+    assertTrue(
+        "the centre button must have no visible text while open",
+        open.fetchSemanticsNode().config.getOrNull(SemanticsProperties.Text).isNullOrEmpty(),
+    )
+    assertEquals(before, open.getBoundsInRoot())
   }
 
   @Test
@@ -241,15 +268,42 @@ class NavigationTest {
     compose.onNodeWithTag(HistoryTags.PERIOD).assertTextContains("هذا الشهر")
   }
 
+  /** «عرض الأمس» is a visit: from any page after it, «الحركات» is today's Statement again. */
   @Test
-  fun theMonthArgumentOpensTheStatementOnThisMonth() {
+  fun theStatementTabOpensTodayAfterAVisitToYesterday() {
     showShell()
-    compose.runOnIdle { nav.navigate(Activity(period = HistoryViewModel.ROUTE_MONTH)) }
-    compose.onNodeWithTag(HistoryTags.PERIOD).assertTextContains("هذا الشهر")
+    fun tapStatement() {
+      compose.onNodeWithTag(ScreenTag.NAV_ACTIVITY).performClick()
+      compose.runOnIdle { assertEquals(Activity(), nav.currentBackStackEntry?.toRoute<Activity>()) }
+    }
+    fun openYesterdayFromHome() {
+      compose.onNodeWithTag(ScreenTag.NAV_HOME).performClick()
+      compose.runOnIdle { nav.openYesterday() }
+      compose.runOnIdle {
+        assertEquals("yesterday", nav.currentBackStackEntry?.toRoute<Activity>()?.period)
+      }
+    }
+
+    // While yesterday is on screen.
+    openYesterdayFromHome()
+    tapStatement()
+    // After another tab.
+    openYesterdayFromHome()
+    compose.onNodeWithTag(ScreenTag.NAV_PEOPLE).performClick()
+    tapStatement()
+    // After a Contact opened from yesterday's list, then another tab.
+    openYesterdayFromHome()
+    compose.runOnIdle { nav.navigate(ContactDetail("c1")) }
+    compose.onNodeWithTag(ScreenTag.NAV_STORE).performClick()
+    tapStatement()
+    // After «+» from yesterday's list.
+    openYesterdayFromHome()
+    compose.runOnIdle { nav.navigate(QuickAdd()) }
+    tapStatement()
   }
 
   @Test
-  fun aSaveFromAContactReturnsToThatContactNotASecondCopy() {
+  fun aQuickAddFromAContactLeavesBackToThatContactNotASecondCopy() {
     showShell()
     compose.onNodeWithTag(ScreenTag.NAV_PEOPLE).performClick()
     compose.runOnIdle {
@@ -258,7 +312,7 @@ class NavigationTest {
     }
     compose.onNodeWithText("stub-quick-add").assertIsDisplayed()
 
-    compose.runOnIdle { nav.returnToContact("c1") }
+    compose.runOnIdle { nav.navigateUp() }
     compose.onNodeWithText("stub-contact").assertIsDisplayed()
     compose.runOnIdle {
       assertEquals(ContactDetail("c1"), nav.currentBackStackEntry?.toRoute<ContactDetail>())
@@ -268,7 +322,7 @@ class NavigationTest {
   }
 
   @Test
-  fun aSaveFromAFirstDebtFormReturnsToTheNewContact() {
+  fun aFirstDebtQuickAddLeavesBackToThePeopleList() {
     showShell()
     compose.onNodeWithTag(ScreenTag.NAV_PEOPLE).performClick()
     compose.runOnIdle {
@@ -277,9 +331,7 @@ class NavigationTest {
     }
     compose.onNodeWithText("stub-quick-add").assertIsDisplayed()
 
-    compose.runOnIdle { nav.returnToContact("c2") }
-    compose.onNodeWithText("stub-contact").assertIsDisplayed()
-    compose.runOnIdle { nav.popBackStack() }
+    compose.runOnIdle { nav.navigateUp() }
     compose.onNodeWithText("stub-people").assertIsDisplayed()
   }
 

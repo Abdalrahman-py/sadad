@@ -3,8 +3,13 @@ package com.sadad.app.feature.quickadd
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -19,10 +24,18 @@ import com.sadad.app.testing.TestGraph
 import com.sadad.app.ui.UiTestApplication
 import com.sadad.app.ui.theme.SadadTheme
 import com.sadad.ledger.PaymentMethod
+import java.io.File
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
@@ -37,6 +50,7 @@ import org.robolectric.annotation.Config
 class QuickAddChipsTest {
   @get:Rule val compose = createComposeRule()
   @get:Rule val main = MainDispatcherRule()
+  @get:Rule val temporary = TemporaryFolder()
 
   @Test
   fun theAddNewRowOpensTheNewPersonStepNotTheContactForm() {
@@ -51,7 +65,6 @@ class QuickAddChipsTest {
           QuickAddScreen(
               null,
               false,
-              {},
               onOpenTrash = {},
               viewModel = model,
           )
@@ -101,7 +114,6 @@ class QuickAddChipsTest {
             QuickAddScreen(
                 contactId = contact,
                 payment = false,
-                onOpenContact = {},
                 onOpenTrash = {},
                 viewModel = model,
             )
@@ -150,7 +162,6 @@ class QuickAddChipsTest {
           QuickAddScreen(
               contactId = contact,
               payment = false,
-              onOpenContact = {},
               onOpenTrash = {},
               viewModel = model,
           )
@@ -161,13 +172,111 @@ class QuickAddChipsTest {
       }
 
       compose.onNodeWithTag(QuickAddTags.NOTE_CHIP).assertIsNotSelected()
-      compose.runOnIdle { model.onNoteChange("كولا") }
+      compose.runOnIdle { model.onNoteChange("بضاعة") }
       compose.onNodeWithTag(QuickAddTags.NOTE_CHIP).assertIsSelected()
+      compose.onNodeWithTag(QuickAddTags.NOTE_NONE).performSemanticsAction(
+          SemanticsActions.OnClick
+      ) {
+        it()
+      }
+      compose.onNodeWithTag(QuickAddTags.NOTE_NONE).assertIsSelected()
+      compose.onNodeWithTag(QuickAddTags.NOTE_CHIP).assertIsNotSelected()
+
+      // «12 +»: the button names what a tap saves.
+      compose.runOnIdle { for (key in listOf("1", "2", "+")) model.press(key) }
+      compose.onNodeWithTag(QuickAddTags.SAVE).assertTextContains("سجّل ₪12 على خالد")
 
       compose.runOnIdle { model.toPayment() }
+      // A Payment's note is optional: the chip is there, «بدون بيان» is not.
+      compose.onNodeWithTag(QuickAddTags.NOTE_CHIP).assertExists()
+      compose.onNodeWithTag(QuickAddTags.NOTE_NONE).assertDoesNotExist()
       compose.onNodeWithTag(QuickAddTags.method(PaymentMethod.BANK)).performClick()
       compose.onNodeWithTag(QuickAddTags.method(PaymentMethod.BANK)).assertIsSelected()
       compose.onNodeWithTag(QuickAddTags.method(PaymentMethod.CASH)).assertIsNotSelected()
+    }
+  }
+
+  @Test
+  fun theChipRowIsInOrderAndTheSaveSentenceIncludesTheNote() {
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    val items =
+        FrequentItems.create(scope, File(temporary.root, FrequentItems.FILE_NAME), listOf("كولا"))
+    runBlocking { items.save(listOf("خبز", "حليب")).join() }
+    val fixture = runBlocking { TestGraph.signedIn() }
+    try {
+      fixture.use {
+        val contact = runBlocking {
+          checkNotNull(fixture.graph.current.value)
+              .repository
+              .addContact("خالد", null, null, null, null)
+              .getOrThrow()
+              .also { fixture.settleAll() }
+        }
+        val model =
+            QuickAddViewModel(
+                    fixture.graph.quickAddSource(),
+                    contact,
+                    false,
+                    SavedStateHandle(),
+                    PendingEntries(100),
+                )
+                .also { fixture.closeWithStore(it.viewModelScope) }
+        compose.setContent {
+          SadadTheme {
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+              QuickAddScreen(
+                  contactId = contact,
+                  payment = false,
+                  onOpenTrash = {},
+                  viewModel = model,
+                  frequentItems = items,
+              )
+            }
+          }
+        }
+        compose.waitUntil(5_000) {
+          compose
+              .onAllNodesWithTag(QuickAddTags.noteItem("حليب"))
+              .fetchSemanticsNodes()
+              .isNotEmpty()
+        }
+
+        // Right to left: «بدون بيان», «بيان آخر», the frequent items, then «الاستحقاق».
+        val order =
+            compose.onNodeWithTag(QuickAddTags.NOTE_ROW).fetchSemanticsNode().children.mapNotNull {
+                child ->
+              child.config.getOrNull(SemanticsProperties.TestTag)
+            }
+        assertEquals(
+            "the chip row matches the spec's order",
+            listOf(
+                QuickAddTags.NOTE_NONE,
+                QuickAddTags.NOTE_CHIP,
+                QuickAddTags.noteItem("خبز"),
+                QuickAddTags.noteItem("حليب"),
+                QuickAddTags.DUE_CHIP,
+            ),
+            order,
+        )
+
+        compose.runOnIdle {
+          model.press("2")
+          model.press("5")
+        }
+        compose.onNodeWithTag(QuickAddTags.SAVE).assertIsNotEnabled()
+        for (item in listOf("خبز", "حليب")) {
+          compose.onNodeWithTag(QuickAddTags.noteItem(item)).performSemanticsAction(
+              SemanticsActions.OnClick
+          ) {
+            it()
+          }
+        }
+        compose.runOnIdle { assertEquals("خبز، حليب", model.state.value.note) }
+        compose.onNodeWithTag(QuickAddTags.SAVE).assertIsEnabled()
+        compose.onNodeWithTag(QuickAddTags.SAVE).assertTextContains("سجّل ₪25 على خالد: خبز، حليب")
+      }
+    } finally {
+      runBlocking { scope.coroutineContext[Job]?.cancelAndJoin() }
     }
   }
 }

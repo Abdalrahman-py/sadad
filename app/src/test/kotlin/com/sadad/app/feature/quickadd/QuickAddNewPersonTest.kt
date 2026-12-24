@@ -133,6 +133,7 @@ class QuickAddNewPersonTest {
       model.press("4")
       model.press("0")
       assertFalse(source.appended.isCompleted)
+      model.chooseNoNote()
       model.save(context)
 
       val commands = source.appended.await()
@@ -163,6 +164,7 @@ class QuickAddNewPersonTest {
       model.onNewPersonKind(ContactKind.SUPPLIER)
       model.confirmNewPerson(context)
       model.press("9")
+      model.chooseNoNote()
       model.save(context)
 
       val commands = source.appended.await()
@@ -182,6 +184,7 @@ class QuickAddNewPersonTest {
       model.addNewPerson()
       model.confirmNewPerson(context)
       model.press("5")
+      model.chooseNoNote()
       model.save(context)
       // «تراجع» exists only once the hold returned.
       val entry = pending.current.first { it != null }!!

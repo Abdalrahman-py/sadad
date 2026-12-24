@@ -10,8 +10,8 @@ import com.sadad.app.feature.lock.AppLock
 import com.sadad.ledger.LedgerView
 import java.io.File
 import java.io.IOException
-import java.io.OutputStream
 import java.time.Instant
+import java.time.ZoneId
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -35,12 +35,56 @@ object StatementExport {
       to: Instant?,
   ) =
       withContext(Dispatchers.IO) {
-        val statements = statements(view, contactId, from, to)
         val labels = ExportLabels.from(context)
-        val out =
-            context.contentResolver.openOutputStream(uri, "wt")
-                ?: throw IOException("Cannot open statement document")
-        out.use { write(format, labels, header, statements, it) }
+        val zone = ZoneId.systemDefault()
+        when {
+          format == StatementFormat.XLSX -> {
+            val days = days(view, contactId, from, to, zone)
+            val out =
+                context.contentResolver.openOutputStream(uri, "wt")
+                    ?: throw IOException("Cannot open statement document")
+            out.use {
+              XlsxWriter(labels)
+                  .writeDays(
+                      days = days,
+                      store = header.store,
+                      owner = header.owner,
+                      period = header.periodLabel,
+                      singleDay = Statement.isSingleDay(from, to, zone),
+                      out = it,
+                      zone = zone,
+                  )
+            }
+          }
+          contactId == null -> {
+            val days = days(view, contactId, from, to, zone)
+            val out =
+                context.contentResolver.openOutputStream(uri, "wt")
+                    ?: throw IOException("Cannot open statement document")
+            out.use {
+              PdfWriter(labels)
+                  .writeDays(
+                      days = days,
+                      store = header.store,
+                      owner = header.owner,
+                      period = header.periodLabel,
+                      singleDay = Statement.isSingleDay(from, to, zone),
+                      out = it,
+                      zone = zone,
+                  )
+            }
+          }
+          else -> {
+            val statements = statements(view, contactId, from, to)
+            val out =
+                context.contentResolver.openOutputStream(uri, "wt")
+                    ?: throw IOException("Cannot open statement document")
+            out.use {
+              PdfWriter(labels)
+                  .write(statements, header.store, header.owner, header.periodLabel, it)
+            }
+          }
+        }
       }
 
   /** Deletes the statement PDFs still in the cache; a file that refuses is only logged. */
@@ -61,14 +105,31 @@ object StatementExport {
   ): Uri =
       withContext(Dispatchers.IO) {
         clearExports(context)
-        val statements = statements(view, contactId, from, to)
+        val labels = ExportLabels.from(context)
+        val zone = ZoneId.systemDefault()
         val directory = File(context.cacheDir, "exports")
         if (!directory.isDirectory && !directory.mkdirs())
             throw IOException("Cannot create exports directory")
         val file = File.createTempFile("statement-", ".pdf", directory)
         try {
-          file.outputStream().use {
-            write(StatementFormat.PDF, ExportLabels.from(context), header, statements, it)
+          file.outputStream().use { out ->
+            if (contactId == null) {
+              val days = days(view, contactId, from, to, zone)
+              PdfWriter(labels)
+                  .writeDays(
+                      days = days,
+                      store = header.store,
+                      owner = header.owner,
+                      period = header.periodLabel,
+                      singleDay = Statement.isSingleDay(from, to, zone),
+                      out = out,
+                      zone = zone,
+                  )
+            } else {
+              val statements = statements(view, contactId, from, to)
+              PdfWriter(labels)
+                  .write(statements, header.store, header.owner, header.periodLabel, out)
+            }
           }
           FileProvider.getUriForFile(context, "${context.packageName}.files", file)
         } catch (error: Throwable) {
@@ -101,7 +162,8 @@ object StatementExport {
             clipData = send.clipData
           }
       context.startActivity(chooser)
-      // Arm only after a successful launch, before Android delivers the background lifecycle event.
+      // Arm only after a successful launch, before Android delivers the background lifecycle
+      // event.
       AppLock.get(context).skipNextLock()
     }
   }
@@ -116,18 +178,16 @@ object StatementExport {
         require(it.isNotEmpty()) { "No contacts to export" }
       }
 
-  private fun write(
-      format: StatementFormat,
-      labels: ExportLabels,
-      header: StatementHeader,
-      statements: List<ContactStatement>,
-      out: OutputStream,
-  ) {
-    when (format) {
-      StatementFormat.PDF ->
-          PdfWriter(labels).write(statements, header.store, header.owner, header.periodLabel, out)
-      StatementFormat.XLSX ->
-          XlsxWriter(labels).write(statements, header.store, header.owner, header.periodLabel, out)
+  private fun days(
+      view: LedgerView,
+      contactId: String?,
+      from: Instant?,
+      to: Instant?,
+      zone: ZoneId = ZoneId.systemDefault(),
+  ): List<DayStatement> {
+    require(view.contacts.any { contactId == null || it.id == contactId }) {
+      "No contacts to export"
     }
+    return Statement.buildByDay(view, contactId, from, to, zone)
   }
 }

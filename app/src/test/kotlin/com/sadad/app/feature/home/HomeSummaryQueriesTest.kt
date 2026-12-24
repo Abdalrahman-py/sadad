@@ -17,7 +17,6 @@ import com.sadad.ledger.PaymentMethod
 import com.sadad.ledger.view
 import java.time.Instant
 import java.time.LocalDate
-import java.time.YearMonth
 import java.time.ZoneId
 import java.util.UUID
 import kotlinx.coroutines.flow.first
@@ -36,7 +35,6 @@ import org.robolectric.RobolectricTestRunner
 class HomeSummaryQueriesTest {
   private lateinit var db: LedgerDatabase
   private val zone: ZoneId = ZoneId.of("UTC")
-  private val month: YearMonth = YearMonth.of(2026, 10)
   private val today: LocalDate = LocalDate.of(2026, 10, 16)
 
   @Before
@@ -67,8 +65,7 @@ class HomeSummaryQueriesTest {
 
     // a: receivable + payable (both directions). b: receivable due today.
     // archived: receivable + payment, must be excluded everywhere.
-    // supplier: payable only, in owes and never in the month.
-    // reversed payment on dA and a September debt/payment must not count for the month.
+    // supplier: payable only, in owes. A reversed payment on dA does not count.
     val commands =
         listOf(
             Commands.contactCreate(
@@ -151,47 +148,12 @@ class HomeSummaryQueriesTest {
     )
     store.fillSummaries(summaries)
 
-    val expected = homeUiState(view, month, zone, today = today)
-
-    val start = month.atDay(1).atStartOfDay(zone).toInstant()
-    val end = month.plusMonths(1).atDay(1).atStartOfDay(zone).toInstant()
-    val from = start.toEpochMilli()
-    val to = end.toEpochMilli()
+    val expected = homeUiState(view, today)
 
     val summariesDao = db.contactSummaryDao()
     assertEquals(expected.owedToStore, Cents(summariesDao.owedTotal().first()))
     assertEquals(expected.storeOwes, Cents(summariesDao.owesTotal().first()))
     assertEquals(expected.empty, summariesDao.observeCount().first() == 0)
-
-    val candidates = summariesDao.followUpCandidates(today.toString()).first()
-    assertEquals(
-        "every follow-up candidate, not only the five rows",
-        expected.followUpCount,
-        candidates.size,
-    )
-    for (candidate in candidates) {
-      val person = view.contacts.first { it.id == candidate.contactId }
-      assertEquals(person.name, candidate.name)
-      assertEquals(person.phone, candidate.phone)
-      assertEquals(person.whatsappCode, candidate.whatsappCode)
-      assertEquals(view.net(candidate.contactId).value, candidate.net)
-      assertTrue(candidate.net > 0)
-      assertTrue(candidate.earliestOpenDue!!.compareTo(today.toString()) <= 0)
-    }
-    // DAO order (earliest due, then net, then name) is homeUiState's order, so the drawn rows
-    // in that order are the first five candidates.
-    assertEquals(expected.followUps.map { it.contactId }, candidates.take(5).map { it.contactId })
-    assertEquals(expected.followUps.map { it.amount }, candidates.take(5).map { Cents(it.net) })
-
-    assertEquals(expected.monthDebts, Cents(db.debtDao().monthReceivableDebts(from, to).first()))
-    assertEquals(
-        expected.monthPayments,
-        Cents(db.paymentDao().monthReceivablePayments(from, to).first()),
-    )
-    assertEquals(
-        expected.monthPaymentsCount,
-        db.paymentDao().monthReceivablePaymentsCount(from, to).first(),
-    )
   }
 
   private fun debt(

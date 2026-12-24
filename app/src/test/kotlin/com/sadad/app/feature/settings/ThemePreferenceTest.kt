@@ -2,6 +2,7 @@ package com.sadad.app.feature.settings
 
 import com.sadad.app.feature.history.Period
 import com.sadad.app.feature.history.PeriodPreset
+import com.sadad.app.ui.theme.PaletteChoice
 import java.io.File
 import java.time.LocalDate
 import java.time.YearMonth
@@ -26,13 +27,15 @@ class ThemePreferenceTest {
   @get:Rule val temporary = TemporaryFolder()
 
   @Test
-  fun aNewFileHoldsTheSystemThemeAndAMonthlyExportPeriod() = runBlocking {
+  fun aNewFileHoldsTheSystemThemeDefaultPaletteNoSuppliersAndAMonthlyExportPeriod() = runBlocking {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     try {
       val preference =
           ThemePreference.create(scope, File(temporary.root, "settings.preferences_pb"))
 
       assertEquals(ThemeChoice.SYSTEM, preference.theme.first())
+      assertEquals(PaletteChoice.DEFAULT, preference.palette.first())
+      assertEquals(false, preference.suppliers.first())
       assertEquals(ExportPeriod.Preset(PeriodPreset.MONTH), preference.exportPeriod.first())
     } finally {
       scope.coroutineContext[Job]?.cancelAndJoin()
@@ -46,6 +49,8 @@ class ThemePreferenceTest {
     try {
       val preference = ThemePreference.create(first, file)
       preference.setTheme(ThemeChoice.LIGHT)
+      preference.setPalette(PaletteChoice.CLASSIC)
+      preference.setSuppliers(true)
       preference.setExportPeriod(
           ExportPeriod.Custom(LocalDate.of(2026, 10, 1), LocalDate.of(2026, 10, 9))
       )
@@ -58,6 +63,8 @@ class ThemePreferenceTest {
       val reopened = ThemePreference.create(second, file)
 
       assertEquals(ThemeChoice.LIGHT, reopened.theme.first())
+      assertEquals(PaletteChoice.CLASSIC, reopened.palette.first())
+      assertEquals(true, reopened.suppliers.first())
       assertEquals(
           ExportPeriod.Custom(LocalDate.of(2026, 10, 1), LocalDate.of(2026, 10, 9)),
           reopened.exportPeriod.first(),

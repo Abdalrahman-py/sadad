@@ -2,6 +2,7 @@ package com.sadad.app.data.ledger
 
 import com.sadad.ledger.Cents
 import com.sadad.ledger.ContactCreate
+import com.sadad.ledger.ContactUpdate
 import com.sadad.ledger.ContactView
 import com.sadad.ledger.DebtCorrect
 import com.sadad.ledger.DebtCreate
@@ -70,4 +71,35 @@ internal fun contactRecords(view: LedgerView, rows: List<OutboxRow>): ContactRec
           }
           .toSet()
   return ContactRecords(view, failed, pendingDeletes)
+}
+
+/**
+ * The ledger view does not project a queued edit, so a page would dial the old WhatsApp code and
+ * send back old fields until the sync. Lays this Contact's unsynced edits over their row.
+ */
+internal fun ContactRecords.withQueuedEdits(
+    contactId: String,
+    rows: List<OutboxRow>,
+): ContactRecords {
+  val edits =
+      pendingCommands(rows)
+          .mapNotNull { it.payload() as? ContactUpdate }
+          .filter { it.contactId == contactId }
+  if (edits.isEmpty()) return this
+  val contacts =
+      ledger.contacts.map { contact ->
+        if (contact.id != contactId) contact
+        else
+            edits.fold(contact) { row, edit ->
+              row.copy(
+                  name = edit.name,
+                  phone = edit.phone.orEmpty(),
+                  whatsappCode = edit.whatsappCode ?: row.whatsappCode,
+                  kind = edit.kind,
+                  category = edit.category.orEmpty(),
+                  note = edit.note.orEmpty(),
+              )
+            }
+      }
+  return copy(ledger = ledger.copy(contacts = contacts))
 }

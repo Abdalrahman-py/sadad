@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.ButtonDefaults
@@ -56,14 +55,6 @@ fun TrashScreen(viewModel: TrashViewModel, modifier: Modifier = Modifier) {
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 88.dp),
         verticalArrangement = Arrangement.spacedBy(SegmentedGap),
     ) {
-      item(key = "intro") {
-        Text(
-            stringResource(R.string.trash_subtitle),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            style = MaterialTheme.typography.bodyMedium,
-            modifier = Modifier.padding(bottom = 8.dp),
-        )
-      }
       if (state.items.isEmpty()) {
         item(key = "empty") {
           EmptyState(
@@ -151,10 +142,10 @@ private fun TrashItem.detail(): String =
     when (this) {
       is TrashItem.Contact ->
           stringResource(R.string.trash_kind_contact) +
-              if (contact.phone.isBlank()) "" else " · ${contact.phone}"
+              if (contact.phone.isBlank()) "" else "، ${contact.phone}"
       is TrashItem.Notification ->
           stringResource(R.string.trash_kind_notification) +
-              " · ${formatCents(reminder.amountCents)} · ${reminder.dueDate}"
+              "، ${formatCents(reminder.amountCents)}، ${reminder.dueDate}"
     }
 
 @Composable

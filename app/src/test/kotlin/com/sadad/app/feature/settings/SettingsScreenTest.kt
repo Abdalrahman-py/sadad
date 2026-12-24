@@ -7,6 +7,7 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -31,6 +32,7 @@ import com.sadad.app.testing.TestGraph
 import com.sadad.app.testing.seedDebt
 import com.sadad.app.ui.UiTestApplication
 import com.sadad.app.ui.WithAppSnackbar
+import com.sadad.app.ui.theme.PaletteChoice
 import com.sadad.app.ui.theme.SadadTheme
 import com.sadad.ledger.Cents
 import kotlinx.coroutines.flow.first
@@ -194,6 +196,20 @@ class SettingsScreenTest {
   }
 
   @Test
+  fun thePaletteControlChangesTheSavedChoice() {
+    show { kit, _, _ ->
+      scrollTo(hasText("الكلاسيكي"))
+      compose.onNodeWithText("الكلاسيكي").performClick()
+
+      compose.waitUntil(timeoutMillis = 10_000) {
+        compose.onAllNodes(hasText("الكلاسيكي") and isOn()).fetchSemanticsNodes().isNotEmpty()
+      }
+      assertEquals(PaletteChoice.CLASSIC, runBlocking { kit.preferences.palette.first() })
+      compose.onNodeWithText("الأساسي").assertIsOff()
+    }
+  }
+
+  @Test
   fun theThemeControlChangesTheSavedChoice() {
     show { kit, _, _ ->
       scrollTo(hasText("داكن"))
@@ -209,6 +225,24 @@ class SettingsScreenTest {
       // One connected group: choosing «داكن» turns the other two off.
       compose.onAllNodes(hasText("فاتح") and isOff()).assertCountEquals(1)
       compose.onAllNodes(hasText("حسب النظام") and isOff()).assertCountEquals(1)
+    }
+  }
+
+  @Test
+  fun theSuppliersSwitchStartsOffAndSavesTheChoice() {
+    show { kit, _, _ ->
+      scrollTo(hasTag(SettingsTags.SUPPLIERS))
+      compose.onNodeWithTag(SettingsTags.SUPPLIERS).assertIsOff().performClick()
+
+      compose.waitUntil(timeoutMillis = 10_000) {
+        runBlocking { kit.preferences.suppliers.first() }
+      }
+      compose.waitUntil(timeoutMillis = 10_000) {
+        compose
+            .onAllNodes(hasTestTag(SettingsTags.SUPPLIERS) and isOn())
+            .fetchSemanticsNodes()
+            .isNotEmpty()
+      }
     }
   }
 

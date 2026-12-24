@@ -16,6 +16,7 @@ import com.sadad.app.feature.history.bounds
 import com.sadad.app.feature.history.periodLabel
 import com.sadad.app.feature.lock.AppLock
 import com.sadad.app.feature.notifications.Reminder
+import com.sadad.app.ui.theme.PaletteChoice
 import com.sadad.ledger.ContactArchive
 import com.sadad.ledger.ContactCreate
 import com.sadad.ledger.ContactRestore
@@ -426,10 +427,24 @@ internal class AppearanceModule(
     private val preferences: ThemePreference,
     private val ui: SettingsUi,
 ) {
-  val state: Flow<ThemeChoice> = preferences.theme
+  val state: Flow<AppearanceState> =
+      combine(preferences.theme, preferences.suppliers, preferences.palette) {
+          theme,
+          suppliers,
+          palette ->
+        AppearanceState(theme, suppliers, palette)
+      }
 
   fun setTheme(choice: ThemeChoice) {
     ui.act { preferences.setTheme(choice) }
+  }
+
+  fun setPalette(choice: PaletteChoice) {
+    ui.act { preferences.setPalette(choice) }
+  }
+
+  fun setSuppliers(on: Boolean) {
+    ui.act { preferences.setSuppliers(on) }
   }
 }
 

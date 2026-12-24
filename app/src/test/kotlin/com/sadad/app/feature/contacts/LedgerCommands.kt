@@ -4,6 +4,7 @@ import com.sadad.app.data.db.Events
 import com.sadad.app.testing.TestGraph
 import com.sadad.ledger.Cents
 import com.sadad.ledger.Commands
+import com.sadad.ledger.ContactKind
 import com.sadad.ledger.DebtOrigin
 import com.sadad.ledger.Direction
 import com.sadad.ledger.LedgerCommand
@@ -27,6 +28,8 @@ internal fun contact(
     minute: Int = 0,
     operationId: String = UUID.randomUUID().toString(),
     whatsappCode: String? = null,
+    kind: ContactKind = ContactKind.CUSTOMER,
+    note: String? = null,
 ): LedgerCommand =
     Commands.contactCreate(
         Events.origin,
@@ -34,6 +37,8 @@ internal fun contact(
         name = name,
         phone = phone,
         whatsappCode = whatsappCode,
+        kind = kind,
+        note = note,
         entityId = id,
         operationId = operationId,
     )
