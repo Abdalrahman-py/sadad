@@ -128,6 +128,13 @@ class HistoryScreenTest {
     }
   }
 
+  @Test
+  fun anEmptyTypeSaysWhichTypeIsMissing() {
+    show(seed = false, kind = MovementKind.DEBT) {
+      compose.onNodeWithText("لا ديون").assertExists()
+    }
+  }
+
   private fun showContent(state: () -> HistoryUiState, onPreset: (PeriodPreset) -> Unit = {}) {
     compose.setContent {
       SadadTheme {

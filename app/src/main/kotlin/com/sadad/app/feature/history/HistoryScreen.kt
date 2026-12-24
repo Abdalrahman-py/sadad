@@ -201,7 +201,13 @@ fun HistoryContent(
           item(key = "empty") {
             // Most of the page under the filters, so the line sits near its middle, not at the top.
             CentredEmpty(
-                stringResource(R.string.history_empty_title),
+                stringResource(
+                    when (state.kind) {
+                      MovementKind.DEBT -> R.string.history_empty_debts
+                      MovementKind.PAYMENT -> R.string.history_empty_payments
+                      null -> R.string.history_empty_title
+                    }
+                ),
                 modifier = Modifier.fillMaxWidth().fillParentMaxHeight(0.6f),
             )
           }
