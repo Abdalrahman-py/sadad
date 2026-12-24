@@ -141,7 +141,8 @@ private fun ReminderRow(
               if (event.stage == "today") R.string.reminder_when_today
               else R.string.reminder_when_tomorrow,
               event.dueDate,
-              isolated(formatShekels(event.amountCents)),
+              // Unbreakable: a wrapped line must not part the shekel from its number.
+              isolated(formatShekels(event.amountCents).replace(' ', '\u00A0')),
           ),
       leading = {
         BadgedBox(badge = { if (!event.read) Badge() }) {

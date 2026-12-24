@@ -23,6 +23,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
@@ -111,7 +112,8 @@ class QuickAddA11yTest {
     val plus = compose.onNodeWithTag(QuickAddTags.key("+"))
     plus.assert(SemanticsMatcher.keyIsDefined(SemanticsActions.OnLongClick))
     compose.onNodeWithTag(QuickAddTags.key("5")).performClick()
-    plus.performTouchInput { longClick() }
+    // The keypad scrolls on Robolectric's default 320x470 dp screen.
+    plus.performScrollTo().performTouchInput { longClick() }
     compose.waitForIdle()
 
     assertEquals("5.", model.state.value.amount)

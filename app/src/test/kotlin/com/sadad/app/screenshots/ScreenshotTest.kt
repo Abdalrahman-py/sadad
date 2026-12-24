@@ -590,10 +590,12 @@ open class ScreenshotTest {
     val people = seeded()
     app(QuickAdd(people.first()), dark)
     type("4999")
+    // The open note dialog never goes idle under native graphics, so the clock is held over it.
+    compose.mainClock.autoAdvance = false
     compose.onNode(hasTestTag(QuickAddTags.NOTE_CHIP)).performClick()
-    settle()
+    compose.mainClock.advanceTimeBy(1_000)
     compose.onNode(hasSetTextAction()).performTextInput("خبز وحليب وسكر، ".repeat(20))
-    settle()
+    compose.mainClock.advanceTimeBy(1_000)
     compose
         .onNode(
             hasText(
@@ -602,6 +604,8 @@ open class ScreenshotTest {
             )
         )
         .performClick()
+    compose.mainClock.advanceTimeBy(1_000)
+    compose.mainClock.autoAdvance = true
     settle()
     shot(name, dark)
   }

@@ -577,11 +577,13 @@ private fun AmountStep(
   val suggestions = loadedItems.orEmpty()
   // The sentence grows with the note, so it takes at most half the height and scrolls past that.
   // The rest scrolls too when it does not fit, so neither squeezes the amount.
+  val scroll = rememberScrollState()
   BoxWithConstraints(Modifier.fillMaxSize()) {
     val saveHeight = maxHeight / 2
     Column(Modifier.fillMaxSize().padding(start = 16.dp, end = 16.dp, bottom = 20.dp)) {
       Column(
-          Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()),
+          // Off while everything fits: a scrolling parent delays the keys' press feedback.
+          Modifier.fillMaxWidth().weight(1f).verticalScroll(scroll, enabled = scroll.maxValue > 0),
           verticalArrangement = Arrangement.SpaceBetween,
       ) {
         AmountHead(state, model, fromContact)

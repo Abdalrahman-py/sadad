@@ -72,7 +72,7 @@ class NotificationsScreenTest {
     compose.waitUntil(10_000) {
       compose.onAllNodesWithText("سامي").fetchSemanticsNodes().isNotEmpty()
     }
-    compose.onNodeWithText("\u2066₪ 1,234.5\u2069", substring = true).assertIsDisplayed()
+    compose.onNodeWithText("\u2066₪\u00A01,234.5\u2069", substring = true).assertIsDisplayed()
   }
 
   @Test

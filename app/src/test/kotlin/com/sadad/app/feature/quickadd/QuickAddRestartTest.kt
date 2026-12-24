@@ -8,6 +8,7 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
@@ -197,8 +198,9 @@ class QuickAddRestartTest {
       compose.waitUntil(5_000) {
         compose.onAllNodesWithTag(QuickAddTags.KEYPAD).fetchSemanticsNodes().isNotEmpty()
       }
-      compose.onNodeWithTag(QuickAddTags.key("1")).performClick()
-      compose.onNodeWithTag(QuickAddTags.key("2")).performClick()
+      // The keypad scrolls on Robolectric's default 320x470 dp screen.
+      compose.onNodeWithTag(QuickAddTags.key("1")).performScrollTo().performClick()
+      compose.onNodeWithTag(QuickAddTags.key("2")).performScrollTo().performClick()
       compose.runOnIdle { assertEquals("12", model.state.value.amount) }
 
       compose.onNodeWithTag(ScreenTag.NAV_RECORD).performClick()

@@ -89,7 +89,8 @@ class QuickAddLongNoteTest {
         compose
             .onNode(hasText(model.sentence(context)), useUnmergedTree = true)
             .fetchSemanticsNode()
-    assertFalse("the sentence is cut", sentence.textLayout().hasVisualOverflow)
+    // Height only: Robolectric's font metrics fire the width flag on text that fits.
+    assertFalse("the sentence is cut", sentence.textLayout().didOverflowHeight)
     if (fontScale == NORMAL_FONT) {
       assertWhole("the save button", save.fetchSemanticsNode())
     } else {
