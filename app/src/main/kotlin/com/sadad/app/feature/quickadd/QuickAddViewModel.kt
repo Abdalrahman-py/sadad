@@ -271,6 +271,8 @@ class QuickAddViewModel(
             // Applied once, on the first projection that can resolve them: going back to the picker
             // must not drag the flow to the amount step again.
             val started = startId?.let { id -> people.firstOrNull { it.id == id } }
+            // Before they show as selected: it may clear a note, never one typed after.
+            started?.let { subjectIs(it.id) }
             mutable.update { current ->
               val stored =
                   current.selected?.let { chosen ->
@@ -303,7 +305,6 @@ class QuickAddViewModel(
                       },
               )
             }
-            started?.let { subjectIs(it.id) }
             // The rows found upstream know only the store's people.
             if (mutable.value.query != facts.searchedQuery || held.isNotEmpty()) findRows()
           }
