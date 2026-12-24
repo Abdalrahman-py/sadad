@@ -291,6 +291,15 @@ describe("shortcuts", () => {
     expect(window.location.hash).toBe("#/tasks");
   });
 
+  it("works again on the next screen after a store was created", () => {
+    const model = shopsModel();
+    model.create.done = { storeId: 7, name: "بقالة", username: "corner", password: "K7M2QX" };
+    renderApp(model);
+    press("g");
+    press("s");
+    expect(window.location.hash).toBe("#/stores");
+  });
+
   it("does nothing while a dialog is open", () => {
     const model = shopsModel();
     model.dialog = {
