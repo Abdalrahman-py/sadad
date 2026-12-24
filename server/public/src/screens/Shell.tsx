@@ -1,4 +1,4 @@
-import { Lock, Menu } from "lucide-react";
+import { Lock, Menu, Search } from "lucide-react";
 import {
   type CSSProperties,
   type ReactNode,
@@ -6,6 +6,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { CommandPalette } from "@/components/CommandPalette";
 import { DialogHost } from "@/components/DialogHost";
 import { NoticeToaster } from "@/components/NoticeToaster";
 import { Drawer, DrawerContent, DrawerTitle } from "@/components/ui/drawer";
@@ -14,6 +15,8 @@ import logo from "../assets/logo.svg";
 import { canWrite } from "../model";
 import { useModel } from "../react/controller-context";
 import { PageHeadProvider } from "../react/page-head";
+import { useShortcuts } from "../react/shortcuts";
+import { Audit } from "./Audit";
 import { CreateStore } from "./CreateStore";
 import { SheetHeader } from "./SheetHeader";
 import { Sidebar } from "./Sidebar";
@@ -37,6 +40,17 @@ export function Shell(props: { children: ReactNode }) {
   const model = useModel();
   const phone = usePhone();
   const [navOpen, setNavOpen] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const openPalette = () => {
+    setNavOpen(false);
+    setPaletteOpen(true);
+  };
+  useShortcuts({
+    // Read from state, not from [role=dialog]: a toast has that role too.
+    blocked: model.dialog !== null || paletteOpen || navOpen,
+    canCreate: canWrite(model),
+    openPalette,
+  });
   // A link in the drawer changes the hash; the drawer closes on every route change.
   useEffect(() => {
     const close = () => setNavOpen(false);
@@ -57,10 +71,18 @@ export function Shell(props: { children: ReactNode }) {
               </a>
               <button
                 type="button"
+                aria-label="بحث"
+                onClick={openPalette}
+                className="ms-auto grid size-8 place-items-center rounded-[var(--r-control)] text-[var(--muted)] hover:bg-hover hover:text-ink"
+              >
+                <Search aria-hidden className="size-4" strokeWidth={1.75} />
+              </button>
+              <button
+                type="button"
                 aria-label="القائمة"
                 aria-expanded={navOpen}
                 onClick={() => setNavOpen(true)}
-                className="ms-auto grid size-8 place-items-center rounded-[var(--r-control)] text-[var(--muted)] hover:bg-hover hover:text-ink"
+                className="grid size-8 place-items-center rounded-[var(--r-control)] text-[var(--muted)] hover:bg-hover hover:text-ink"
               >
                 <Menu aria-hidden className="size-4" strokeWidth={1.75} />
               </button>
@@ -72,13 +94,13 @@ export function Shell(props: { children: ReactNode }) {
                 style={{ "--drawer-content-width": "280px" } as CSSProperties}
               >
                 <DrawerTitle className="sr-only">التنقل</DrawerTitle>
-                <Sidebar />
+                <Sidebar onSearch={openPalette} />
               </DrawerContent>
             </Drawer>
           </>
         ) : (
           <aside aria-label="التنقل" className="sticky top-0 h-screen">
-            <Sidebar />
+            <Sidebar onSearch={openPalette} />
           </aside>
         )}
         <main className={cn("min-w-0", !phone && "py-2 pe-2")}>
@@ -88,7 +110,7 @@ export function Shell(props: { children: ReactNode }) {
               !phone && "min-h-[calc(100vh-16px)] rounded-[10px] border bg-surface",
             )}
           >
-            <SheetHeader phone={phone} />
+            <SheetHeader phone={phone} onSearch={openPalette} />
             <div
               className={cn(
                 "mx-auto flex w-full max-w-[1240px] flex-col",
@@ -101,7 +123,7 @@ export function Shell(props: { children: ReactNode }) {
                   حساب الدعم الفني يرى كل شيء ولا يغيّر شيئًا. أزرار التعديل مخفية.
                 </div>
               )}
-              {/* Ported screens render here; App still passes a placeholder for the rest (196). */}
+              {/* Every screen renders here; App's placeholder is only the unreachable fallback. */}
               {model.screen === "tasks" ? (
                 <Tasks />
               ) : model.screen === "stores" ? (
@@ -110,6 +132,8 @@ export function Shell(props: { children: ReactNode }) {
                 <StorePage />
               ) : model.screen === "create" ? (
                 <CreateStore />
+              ) : model.screen === "audit" ? (
+                <Audit />
               ) : (
                 props.children
               )}
@@ -117,6 +141,7 @@ export function Shell(props: { children: ReactNode }) {
           </div>
         </main>
       </div>
+      <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} />
       <DialogHost />
       <NoticeToaster />
     </PageHeadProvider>

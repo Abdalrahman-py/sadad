@@ -76,5 +76,13 @@ describe("untrusted text on screens", () => {
     expect(label).toBeTruthy();
     expectInert(container);
   });
-  it.todo("سجل الإدارة renders an audit reason with markup as text (ticket 196)");
+  it("سجل الإدارة renders an audit reason with markup as text", () => {
+    const model: Model = loadedModel("admin", HOSTILE);
+    model.screen = "audit";
+    const { container } = renderApp(model);
+    // The store's name, then the reason.
+    const cells = [...container.querySelectorAll("table td")].map((cell) => cell.textContent);
+    expect(cells.filter((text) => text?.includes(HOSTILE))).toHaveLength(2);
+    expectInert(container);
+  });
 });

@@ -1,10 +1,11 @@
-import { ChevronLeft } from "lucide-react";
+import { ChevronLeft, Search } from "lucide-react";
+import { Kbd } from "@/components/CommandPalette";
 import { cn } from "@/lib/utils";
 import { useModel } from "../react/controller-context";
 import { usePageHeadValue } from "../react/page-head";
 
-/** The sheet's 48px bar: the page title or the store's breadcrumbs, then the primary action. */
-export function SheetHeader(props: { phone: boolean }) {
+/** The sheet's 48px bar: the page title or the store's breadcrumbs, the search, then the primary action. */
+export function SheetHeader(props: { phone: boolean; onSearch: () => void }) {
   const { title, action } = usePageHeadValue();
   const model = useModel();
   const store = model.store;
@@ -39,7 +40,24 @@ export function SheetHeader(props: { phone: boolean }) {
           <span className="truncate text-ink">{storeName}</span>
         </nav>
       ) : null}
-      {action ? <div className="ms-auto flex items-center gap-2">{action}</div> : null}
+      <button
+        type="button"
+        onClick={props.onSearch}
+        aria-keyshortcuts="Control+K Meta+K /"
+        className={cn(
+          "flex h-8 cursor-pointer items-center gap-2 rounded-[var(--r-control)] border bg-[#ffffff05] px-2.5 text-faint hover:border-border-strong hover:text-[var(--muted)]",
+          props.phone ? "order-3 w-full" : "ms-auto w-[300px] shrink-0",
+        )}
+      >
+        <Search aria-hidden className="size-4" strokeWidth={1.75} />
+        <span className="flex-1 text-start">ابحث عن متجر أو انتقل…</span>
+        {props.phone ? null : (
+          <span aria-hidden dir="ltr">
+            <Kbd>Ctrl K</Kbd>
+          </span>
+        )}
+      </button>
+      {action ? <div className="flex items-center gap-2">{action}</div> : null}
     </header>
   );
 }
