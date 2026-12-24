@@ -678,15 +678,14 @@ open class ScreenshotTest {
   @Config(qualifiers = "w320dp-h640dp-xhdpi", fontScale = 2f)
   fun movementsPeriodsLargeFont() = both { dark -> movements("90-large", dark) }
 
-  // Not the class's 411 dp: there the profile dialog, with or without this change, never lets
-  // Robolectric go idle.
-  @Test
-  @Config(qualifiers = "w360dp-h800dp-xhdpi")
-  fun storeCardAndEditor() = both { dark -> store("92", dark) }
+  // No profile dialog shot: with it open Robolectric never goes idle. SettingsScreenTest covers it.
+  @Test fun storeCard() = both { dark -> store("92", dark, two = true) }
+
+  @Test fun storeCardOneStore() = both { dark -> store("92-one", dark, two = false) }
 
   @Test
   @Config(qualifiers = "w320dp-h640dp-xhdpi", fontScale = 2f)
-  fun storeCardAndEditorLargeFont() = both { dark -> store("92-large", dark) }
+  fun storeCardLargeFont() = both { dark -> store("92-large", dark, two = true) }
 
   @Test fun trashWithItems() = both { dark -> trashItems("94", dark) }
 
@@ -706,29 +705,30 @@ open class ScreenshotTest {
     shot("$name-movements-week", dark)
   }
 
-  /** Two stores, the open one with a photo, so the switcher row is there too. */
-  private fun store(name: String, dark: Boolean) {
+  /** The open store has a photo; [two] adds a second store, so the switch row is there too. */
+  private fun store(name: String, dark: Boolean, two: Boolean) {
     awaiting {
       val graph = TestGraph.signedIn().also { fixture = it }
       graph.graph.accounts.update(STORE_A) { it.copy(storeName = "بقالة الأمل") }
-      graph.signIn(STORE_B)
-      graph.activate(STORE_B)
-      graph.graph.accounts.update(STORE_B) {
-        it.copy(storeName = "مخبز وملحمة أبو محمد الشامي", ownerName = "أبو محمد")
+      if (two) {
+        graph.signIn(STORE_B)
+        graph.activate(STORE_B)
+        graph.graph.accounts.update(STORE_B) {
+          it.copy(storeName = "مخبز وملحمة أبو محمد الشامي", ownerName = "أبو محمد")
+        }
       }
       val photo = Bitmap.createBitmap(96, 96, Bitmap.Config.ARGB_8888)
       photo.eraseColor(0xFF8D6E63.toInt())
       PhotoStore.get(ApplicationProvider.getApplicationContext<SadadApplication>())
-          .save(STORE_B, PhotoKind.STORE, photo)
+          .save(if (two) STORE_B else STORE_A, PhotoKind.STORE, photo)
     }
     app(Store, dark)
     shot("$name-store", dark)
-    compose.onNode(hasTestTag(SettingsTags.SWITCHER)).performClick()
-    settle()
-    shot("$name-store-switcher", dark)
-    compose.onNode(hasTestTag(SettingsTags.PROFILE)).performClick()
-    settle()
-    shot("$name-store-editor", dark, popup = true)
+    if (two) {
+      compose.onNode(hasTestTag(SettingsTags.SWITCHER)).performClick()
+      settle()
+      shot("$name-store-switcher", dark)
+    }
   }
 
   private fun trashItems(name: String, dark: Boolean) {
