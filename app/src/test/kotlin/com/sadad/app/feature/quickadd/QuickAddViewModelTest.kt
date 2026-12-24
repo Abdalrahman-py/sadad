@@ -342,7 +342,7 @@ class QuickAddViewModelTest {
       for (key in listOf("5", "0", "0")) model.press(key)
 
       assertEquals(
-          "يسدد ₪ 250 الدين · يبقى له ₪ 250 رصيدًا",
+          "يسدد الدين ₪ 250، ويصبح رصيد \u2066₪ +250\u2069",
           model.preview(context),
       )
       assertTrue("a customer's overpayment is accepted", model.state.value.canSave)
@@ -399,7 +399,7 @@ class QuickAddViewModelTest {
 
       for (key in listOf("1", "0", "0")) model.press(key)
 
-      assertEquals("يُخصم من رصيده ₪ 100 · يبقى له ₪ 150", model.preview(context))
+      assertEquals("يُخصم من رصيده ₪ 100، ويصبح رصيد \u2066₪ +150\u2069", model.preview(context))
 
       model.chooseNoNote()
       model.save(context)

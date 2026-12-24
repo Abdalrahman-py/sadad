@@ -60,7 +60,6 @@ class QuickAddPickerRowTest {
           QuickAddScreen(
               contactId = null,
               payment = false,
-              onOpenContact = {},
               onOpenTrash = {},
               viewModel = model,
           )
@@ -105,7 +104,6 @@ class QuickAddPickerRowTest {
           QuickAddScreen(
               contactId = null,
               payment = false,
-              onOpenContact = {},
               onOpenTrash = {},
               viewModel = model,
           )

@@ -10,6 +10,9 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -28,6 +31,7 @@ import com.sadad.app.testing.seedContactPayment
 import com.sadad.app.testing.seedDebt
 import com.sadad.app.ui.UiTestApplication
 import com.sadad.app.ui.WithAppSnackbar
+import com.sadad.app.ui.components.formatSignedAmount
 import com.sadad.app.ui.theme.SadadTheme
 import com.sadad.ledger.Cents
 import com.sadad.ledger.Direction
@@ -251,6 +255,47 @@ class HistoryScreenTest {
       val texts = node.config.getOrNull(SemanticsProperties.Text)?.map { it.text }.orEmpty()
       assertTrue("row $id text $texts", texts.none { it.contains("·") })
     }
+  }
+
+  @Test
+  fun aMonthThatCollectedMoreThanItLentShowsAMinusNet() {
+    val at = java.time.Instant.parse("2026-10-20T11:05:00Z")
+    fun row(kind: MovementKind, cents: Long) =
+        HistoryMovement(
+            kind.name,
+            "c",
+            "سامي",
+            kind,
+            Direction.RECEIVABLE,
+            Cents(cents),
+            at,
+            false,
+        )
+    compose.setContent {
+      SadadTheme {
+        WithAppSnackbar {
+          HistoryContent(
+              state =
+                  HistoryUiState(
+                      period = Period.Month(java.time.YearMonth.of(2026, 10)),
+                      movements =
+                          listOf(row(MovementKind.DEBT, 1_000), row(MovementKind.PAYMENT, 4_000)),
+                      loaded = true,
+                  ),
+              onNewestFirst = {},
+              onPresetSelected = {},
+              onCustomRange = { _, _ -> },
+              onOpenContact = {},
+              onSaveStatement = {},
+          )
+        }
+      }
+    }
+    val net =
+        hasText(formatSignedAmount(Cents(-3_000))) and
+            hasAnyAncestor(hasTestTag(HistoryTags.TOTALS))
+    assertEquals("₪ −30", formatSignedAmount(Cents(-3_000)))
+    compose.onNode(net, useUnmergedTree = true).assertExists()
   }
 
   /** Asserts inside the fixture's lifetime: closing the store empties every state flow. */

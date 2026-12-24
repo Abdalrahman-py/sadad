@@ -7,6 +7,7 @@ import com.sadad.app.R
 import com.sadad.app.data.db.Events
 import com.sadad.app.data.ledger.OutboxRow
 import com.sadad.app.data.ledger.OutboxState
+import com.sadad.app.data.ledger.Refusal
 import com.sadad.app.export.MovementKind
 import com.sadad.app.feature.auth.MainDispatcherRule
 import com.sadad.app.feature.people.peopleSource
@@ -19,6 +20,7 @@ import com.sadad.ledger.CommandType
 import com.sadad.ledger.Commands
 import com.sadad.ledger.ContactKind
 import com.sadad.ledger.ContactUpdate
+import com.sadad.ledger.ContactView
 import com.sadad.ledger.DebtCorrect
 import com.sadad.ledger.Direction
 import com.sadad.ledger.LedgerView
@@ -296,6 +298,47 @@ class ContactDetailViewModelTest {
       model.state.first { it.loaded }
 
       assertEquals("972599123456", model.remind())
+    }
+  }
+
+  @Test
+  fun aRefusedCodeChangeSaysWhyAndOpensNothing() = runTest {
+    val offline = context.getString(R.string.contacts_code_offline)
+    val failed = context.getString(R.string.contacts_code_failed)
+    val cases =
+        listOf(
+            Refusal.OnlineOnly to offline,
+            Refusal.OfflineNotAllowed to offline,
+            Refusal.Invalid("رقم غير صالح") to "رقم غير صالح",
+            Refusal.Unknown to failed,
+        )
+    TestGraph.signedIn().use { fixture ->
+      val person = contact("سامي", contactId(1), phone = "0599123456")
+      fixture.seedCommands(listOf(person))
+      val real = fixture.graph.contactDetailSource()
+      for ((refusal, sentence) in cases) {
+        val source =
+            object : ContactDetailSource by real {
+              override fun open(): ContactDetailStore =
+                  object : ContactDetailStore by checkNotNull(real.open()) {
+                    override suspend fun setWhatsAppCode(contact: ContactView, code: String) =
+                        Result.failure<Unit>(refusal)
+                  }
+            }
+        val model =
+            ContactDetailViewModel(source, person.entityId, context).also {
+              fixture.closeWithStore(it.viewModelScope)
+            }
+        model.state.first { it.loaded }
+        assertNull(model.remind())
+        model.state.first { it.codeQuestion != null }
+
+        assertNull("$refusal", model.chooseCode("972"))
+
+        assertEquals("$refusal", sentence, model.state.first { it.error != null }.error)
+        assertEquals("970", model.state.value.whatsappCode)
+      }
+      assertTrue(outboxRows(fixture).isEmpty())
     }
   }
 

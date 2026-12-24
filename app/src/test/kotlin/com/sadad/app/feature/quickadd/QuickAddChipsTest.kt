@@ -65,7 +65,6 @@ class QuickAddChipsTest {
           QuickAddScreen(
               null,
               false,
-              {},
               onOpenTrash = {},
               viewModel = model,
           )
@@ -115,7 +114,6 @@ class QuickAddChipsTest {
             QuickAddScreen(
                 contactId = contact,
                 payment = false,
-                onOpenContact = {},
                 onOpenTrash = {},
                 viewModel = model,
             )
@@ -164,7 +162,6 @@ class QuickAddChipsTest {
           QuickAddScreen(
               contactId = contact,
               payment = false,
-              onOpenContact = {},
               onOpenTrash = {},
               viewModel = model,
           )
@@ -185,7 +182,14 @@ class QuickAddChipsTest {
       compose.onNodeWithTag(QuickAddTags.NOTE_NONE).assertIsSelected()
       compose.onNodeWithTag(QuickAddTags.NOTE_CHIP).assertIsNotSelected()
 
+      // «12 +»: the button names what a tap saves.
+      compose.runOnIdle { for (key in listOf("1", "2", "+")) model.press(key) }
+      compose.onNodeWithTag(QuickAddTags.SAVE).assertTextContains("سجّل ₪12 على خالد")
+
       compose.runOnIdle { model.toPayment() }
+      // A Payment's note is optional: the chip is there, «بدون بيان» is not.
+      compose.onNodeWithTag(QuickAddTags.NOTE_CHIP).assertExists()
+      compose.onNodeWithTag(QuickAddTags.NOTE_NONE).assertDoesNotExist()
       compose.onNodeWithTag(QuickAddTags.method(PaymentMethod.BANK)).performClick()
       compose.onNodeWithTag(QuickAddTags.method(PaymentMethod.BANK)).assertIsSelected()
       compose.onNodeWithTag(QuickAddTags.method(PaymentMethod.CASH)).assertIsNotSelected()
@@ -223,7 +227,6 @@ class QuickAddChipsTest {
               QuickAddScreen(
                   contactId = contact,
                   payment = false,
-                  onOpenContact = {},
                   onOpenTrash = {},
                   viewModel = model,
                   frequentItems = items,
