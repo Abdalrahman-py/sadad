@@ -314,6 +314,15 @@ class NavigationTest {
     compose.onNodeWithTag(ScreenTag.NAV_PEOPLE).performClick()
     tapStatement()
     compose.onNodeWithTag(HistoryTags.KIND).assertDoesNotExist()
+    // Both day rows tapped during one transition: neither visit is kept.
+    compose.onNodeWithTag(ScreenTag.NAV_HOME).performClick()
+    compose.runOnIdle {
+      nav.openToday(MovementKind.DEBT)
+      nav.openToday(MovementKind.PAYMENT)
+    }
+    compose.onNodeWithTag(ScreenTag.NAV_HOME).performClick()
+    tapStatement()
+    compose.onNodeWithTag(HistoryTags.KIND).assertDoesNotExist()
   }
 
   /** The typed amount lives in Quick Add's own entry, so the same entry must come back with «+». */

@@ -607,7 +607,8 @@ internal fun NavHostController.openToday(kind: MovementKind) = visit(Activity(ki
 /** Not navigateTab: a restored Statement entry keeps its old period and type. */
 private fun NavHostController.visit(route: Activity) =
     navigate(route) {
-      popUpTo(graph.findStartDestination().id) { saveState = true }
+      // Nothing is saved: a second tap in one transition would keep the first visit.
+      popUpTo(graph.findStartDestination().id)
       launchSingleTop = true
     }
 

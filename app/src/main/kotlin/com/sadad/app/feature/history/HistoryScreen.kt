@@ -202,7 +202,8 @@ fun HistoryContent(
             // Most of the page under the filters, so the line sits near its middle, not at the top.
             CentredEmpty(
                 stringResource(
-                    when (state.kind) {
+                    // A search that misses says nothing about the day's Debts or Payments.
+                    when (state.kind.takeIf { state.query.isBlank() }) {
                       MovementKind.DEBT -> R.string.history_empty_debts
                       MovementKind.PAYMENT -> R.string.history_empty_payments
                       null -> R.string.history_empty_title
@@ -534,11 +535,13 @@ internal fun periodLabel(context: Context, period: Period): String =
       is Period.Year -> context.getString(R.string.history_period_year)
       Period.All -> context.getString(R.string.history_period_all)
       is Period.Custom ->
-          context.getString(
-              R.string.history_period_custom_range,
-              DAY_FORMAT.format(period.from),
-              DAY_FORMAT.format(period.to),
-          )
+          if (period.from == period.to) DAY_FORMAT.format(period.from)
+          else
+              context.getString(
+                  R.string.history_period_custom_range,
+                  DAY_FORMAT.format(period.from),
+                  DAY_FORMAT.format(period.to),
+              )
     }
 
 private val DAY_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("dd/MM/yyyy", Locale.US)

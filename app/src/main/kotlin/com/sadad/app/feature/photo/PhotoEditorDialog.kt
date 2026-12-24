@@ -10,6 +10,8 @@ import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
@@ -59,7 +61,8 @@ fun PhotoEditorDialog(
       onDismissRequest = { if (!busy) onDismiss() },
       title = { Text(stringResource(R.string.photo_title)) },
       text = {
-        Column {
+        // Scrolls when the screen is short; a drag on the photo is taken by the photo first.
+        Column(Modifier.verticalScroll(rememberScrollState())) {
           Canvas(
               Modifier.fillMaxWidth()
                   .aspectRatio(1f)

@@ -26,6 +26,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
+import androidx.test.core.app.ApplicationProvider
 import com.sadad.app.export.MovementKind
 import com.sadad.app.feature.auth.MainDispatcherRule
 import com.sadad.app.testing.TestGraph
@@ -132,6 +133,27 @@ class HistoryScreenTest {
   fun anEmptyTypeSaysWhichTypeIsMissing() {
     show(seed = false, kind = MovementKind.DEBT) {
       compose.onNodeWithText("لا ديون").assertExists()
+    }
+  }
+
+  @Test
+  fun aOneDayRangeNamesThatOneDay() {
+    val day = LocalDate.of(2026, 10, 16)
+
+    assertEquals(
+        "16/10/2026",
+        periodLabel(ApplicationProvider.getApplicationContext(), Period.Custom(day, day)),
+    )
+  }
+
+  @Test
+  fun aSearchThatMissesDoesNotSayTheTypeIsMissing() {
+    show(seed = false, kind = MovementKind.DEBT) { history ->
+      history.setQuery("زيد")
+      compose.waitUntil(10_000) {
+        compose.onAllNodesWithText("السجل فارغ").fetchSemanticsNodes().isNotEmpty()
+      }
+      compose.onNodeWithText("لا ديون").assertDoesNotExist()
     }
   }
 

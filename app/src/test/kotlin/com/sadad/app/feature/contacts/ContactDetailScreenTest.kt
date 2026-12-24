@@ -13,8 +13,10 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
@@ -872,6 +874,11 @@ class ContactDetailScreenTest {
       val reason = context.getString(R.string.contacts_delete_debt_paid)
       compose.onNodeWithTag(ContactsTag.MOVEMENTS).performScrollToNode(hasText("باقي 80 من 120"))
       compose.onNodeWithText(reason).assertDoesNotExist()
+      // A tap does nothing here, so the row offers only the hold.
+      compose
+          .onNodeWithText("باقي 80 من 120")
+          .assertHasNoClickAction()
+          .assert(SemanticsMatcher.keyIsDefined(SemanticsActions.OnLongClick))
       compose.onNodeWithText("باقي 80 من 120").performTouchInput {
         longClick(durationMillis = 2_100)
       }

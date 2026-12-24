@@ -871,7 +871,8 @@ private fun ContactMovementRow(
               }
             }
           },
-      onClick = if (offersDelete) ({ showDelete = false }) else null,
+      // A tap only puts away the delete that the hold brought out.
+      onClick = if (showDelete) ({ showDelete = false }) else null,
       onLongClick = if (offersDelete) ({ showDelete = true }) else null,
       onLongClickLabel = deleteLabel.takeIf { offersDelete },
   )

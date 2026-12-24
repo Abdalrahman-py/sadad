@@ -32,7 +32,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.ToggleButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -230,18 +229,20 @@ internal fun LazyListScope.devicesSection(devices: DevicesSlice, navigation: Set
     val count = if (SHOW_RECOVERY) 3 else 2
     Section(stringResource(R.string.settings_devices_heading)) {
       SegmentedListItem(
+          onClick = navigation.onSyncNow,
           shapes = rowShapes(0, count),
+          modifier = Modifier.testTag(SettingsTags.SYNC_NOW).semantics { role = Role.Button },
           leadingContent = {
             Box(Modifier.size(12.dp).background(statusColor(devices), CircleShape))
           },
           supportingContent = syncDetail(devices)?.let { detail -> { Text(detail) } },
           trailingContent = {
-            TextButton(
-                onClick = navigation.onSyncNow,
-                modifier = Modifier.testTag(SettingsTags.SYNC_NOW),
-            ) {
-              Text(stringResource(R.string.settings_sync_now))
-            }
+            // The row is the button; the word says what a tap does.
+            Text(
+                stringResource(R.string.settings_sync_now),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary,
+            )
           },
           colors = rowColors(),
       ) {
