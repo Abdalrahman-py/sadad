@@ -58,7 +58,7 @@ class PendingEntries(private val windowMs: () -> Long = { UNDO_WINDOW_MS }) {
       sentence: String,
   ): Entry {
     val entry = Entry(sentence, windowMs(), contactId, store, operationIds)
-    mutable.getAndUpdate { entry }?.let(::release)
+    synchronized(releasing) { mutable.getAndUpdate { entry }?.let(::release) }
     // On the store's jobs: a store closed mid-window leaves the rows held for its next open.
     store.jobs.launch {
       try {
@@ -98,11 +98,13 @@ class PendingEntries(private val windowMs: () -> Long = { UNDO_WINDOW_MS }) {
    */
   suspend fun settle(contactId: String): Boolean {
     commitFor(contactId)
-    return releasing.value.filter { it.contactId == contactId }.all { queue(it) }
+    val mine = synchronized(releasing) { releasing.value.filter { it.contactId == contactId } }
+    return mine.all { queue(it) }
   }
 
+  /** Locked, so [settle] never sees an entry that is in neither [current] nor [releasing]. */
   private fun commit(entry: Entry) {
-    if (mutable.compareAndSet(entry, null)) release(entry)
+    synchronized(releasing) { if (mutable.compareAndSet(entry, null)) release(entry) }
   }
 
   private fun release(entry: Entry) {
