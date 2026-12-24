@@ -564,8 +564,7 @@ private fun AddNewRow(name: String, onClick: () -> Unit) {
 
 /* ---------------------------------------------------------------- amount */
 
-@OptIn(ExperimentalMaterial3Api::class)
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 private fun AmountStep(
     state: QuickAddState,
