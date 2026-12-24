@@ -150,6 +150,19 @@ class ThemeRolesTest {
   }
 
   @Test
+  fun bodyTextIsAtLeast7To1OnTheSurfaceAndEveryContainerStep() {
+    schemes.forEach { (name, c) ->
+      for ((ink, color) in
+          listOf("onSurface" to c.onSurface, "onSurfaceVariant" to c.onSurfaceVariant)) {
+        for ((step, surface) in surfaces(c)) {
+          val ratio = contrast(color, surface)
+          assertTrue("$name $ink on $step is $ratio", ratio >= 7f)
+        }
+      }
+    }
+  }
+
+  @Test
   fun everyTextColourIsAtLeast4p5To1OnEverySurface() {
     schemes.forEach { (name, c) ->
       val inks =
