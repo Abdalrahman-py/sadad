@@ -10,7 +10,7 @@
 | --- | --- | --- |
 | تطبيق Android | `app/` (Kotlin + Compose، المرحلة 3) | عدّل المشروع المعتمد؛ لا تنشئ مشروعًا ثانيًا |
 | الخادم | `Supabase-Setup/supabase/` (مشروع `vhftjmiltqfwmrszdtgf`) | لا تنشئ خادمًا موازيًا؛ النشر والترحيل باعتماد بشري |
-| لوحة الإدارة | `server/public/` (Vite + TypeScript) تُبنى بـ`npm run build` إلى `_site/` | مصدر واحد للوحة |
+| لوحة الإدارة | `server/public/` (Vite + TypeScript + React) تُبنى بـ`npm run build` إلى `_site/` | مصدر واحد للوحة |
 | خطة المعمارية | `docs/ARCHITECTURE.md` | المرجع لما يحلّ محلّ كل مكوّن في المراحل 1–4 |
 | سجل الإصدارات | `docs/CHANGELOG.md` | أضف سطرًا لكل إصدار أو مرحلة؛ لا تنشئ ملفات إصدار منفصلة |
 | حالة العمل | `docs/CONTINUE_HERE.md` | أقل من 80 سطرًا للحالة الحالية فقط |
@@ -30,7 +30,7 @@
 | مسارات الهاتف: التسجيل والترخيص والعمليات الموقّعة | `functions/api/mobile.ts` + `proof.ts` | `registerMobileRoutes()`، `verifyProof()` |
 | مسارات الإدارة والحساب | `functions/api/admin.ts` + `admin/` + `account.ts` | `registerAdminRoutes()`، `registerAccountRoutes()` |
 | العقد (OpenAPI ورموز الأخطاء) | `contract/` | `openapi.json` يولَّد بـ`functions/api/generate_openapi.ts` |
-| لوحة الإدارة | `server/public/src/main.ts` | `npm run build` داخل `server/public/` |
+| لوحة الإدارة | `server/public/src/` (`main.tsx`، `screens/`، `controller.ts`) | `App()` و`Shell()`؛ قواعد React وCSP في `docs/adr/003-dashboard-hosting.md`؛ `npm run build` داخل `server/public/` |
 | المخطط | `Supabase-Setup/supabase/schemas/*.sql` | عدّل `schemas/` وأضف ترحيلًا بعد الأساس المجمد في `migrations/`؛ شغّل فحص قاعدة البيانات بعد موافقة الإنسان |
 
 ## البناء والفحص

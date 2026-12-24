@@ -4,6 +4,7 @@ import {
   type LucideIcon,
   Plus,
   ScrollText,
+  Search,
   SquarePen,
   Store,
 } from "lucide-react";
@@ -16,9 +17,10 @@ import {
 import logo from "../assets/logo.svg";
 import { canWrite, taskCount } from "../model";
 import { useActions, useModel } from "../react/controller-context";
+import { KEY_HINTS, type SectionHref } from "../react/shortcuts";
 
 function NavItem(props: {
-  href: string;
+  href: SectionHref;
   icon: LucideIcon;
   label: string;
   current: boolean;
@@ -28,6 +30,7 @@ function NavItem(props: {
   return (
     <a
       href={props.href}
+      title={`${props.label} · ${KEY_HINTS[props.href]}`}
       aria-current={props.current ? "page" : undefined}
       className="flex h-[30px] items-center gap-2.5 rounded-[var(--r-control)] px-2.5 font-medium text-[var(--muted)] hover:bg-hover hover:text-ink aria-[current=page]:bg-accent aria-[current=page]:text-ink"
     >
@@ -48,7 +51,7 @@ function NavItem(props: {
 }
 
 /** Logo, the sections, the أدوات أخرى group and the user row with its upward menu. */
-export function Sidebar() {
+export function Sidebar(props: { onSearch: () => void }) {
   const model = useModel();
   const actions = useActions();
   const write = canWrite(model);
@@ -62,6 +65,15 @@ export function Sidebar() {
           <b className="font-bold text-[15px] text-ink leading-none">سدد</b>
           <span className="ms-auto text-faint text-xs">الإدارة</span>
         </a>
+        <button
+          type="button"
+          aria-label="بحث"
+          title="بحث · /"
+          onClick={props.onSearch}
+          className="grid size-7 cursor-pointer place-items-center rounded-[var(--r-control)] text-faint hover:bg-hover hover:text-ink"
+        >
+          <Search aria-hidden className="size-4" strokeWidth={1.75} />
+        </button>
         {write ? (
           <a
             href="#/create"

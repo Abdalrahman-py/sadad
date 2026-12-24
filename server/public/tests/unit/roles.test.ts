@@ -109,6 +109,13 @@ describe("role-aware screens", () => {
     expect(screen.queryByRole("button", { name: "التالي" })).toBeNull();
     expect(screen.getByText("اعتماد الاسترداد للإدارة فقط.")).toBeTruthy();
   });
+  it("سجل الإدارة: admin and support read the same log", () => {
+    for (const role of ["admin", "support"] as const) {
+      renderShell(role, "audit");
+      expect(within(screen.getByRole("table")).getByText("اعتماد هاتف")).toBeTruthy();
+      cleanup();
+    }
+  });
   it("إنشاء متجر: admin gets the form, support never reaches it", () => {
     const admin = loadedModel("admin");
     admin.screen = "create";
