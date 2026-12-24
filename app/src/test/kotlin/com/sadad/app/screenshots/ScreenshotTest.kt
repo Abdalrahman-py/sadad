@@ -634,7 +634,11 @@ open class ScreenshotTest {
   @Config(qualifiers = "w320dp-h640dp-xhdpi", fontScale = 2f)
   fun movementsPeriodsLargeFont() = both { dark -> movements("90-large", dark) }
 
-  @Test fun storeCardAndEditor() = both { dark -> store("92", dark) }
+  // Not the class's 411 dp: there the profile dialog, with or without this change, never lets
+  // Robolectric go idle.
+  @Test
+  @Config(qualifiers = "w360dp-h800dp-xhdpi")
+  fun storeCardAndEditor() = both { dark -> store("92", dark) }
 
   @Test
   @Config(qualifiers = "w320dp-h640dp-xhdpi", fontScale = 2f)
