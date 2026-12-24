@@ -187,6 +187,7 @@ class PasswordChangeViewModelTest {
   fun aRefusedTemporaryPasswordBringsTheFieldBackEmpty() = runTest {
     TestGraph.unsigned().use { fixture ->
       val model = afterForcedSignIn(fixture)
+      assertFalse(model.state.value.asksCurrent)
       fixture.server.enqueue(
           MockResponse.Builder().code(403).body("""{"code":"current_password_incorrect"}""").build()
       )
