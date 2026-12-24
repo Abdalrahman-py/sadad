@@ -69,6 +69,7 @@ for (const width of [1440, 390]) {
     await page.getByRole("button", { name: /النوع/ }).click();
     await page.getByRole("menuitemradio", { name: "قراءات الدفتر" }).click();
     await expect(page.getByRole("button", { name: /قراءات الدفتر/ })).toBeVisible();
+    await expect(page.getByRole("menu")).toHaveCount(0);
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
     expect(overflow).toBeLessThanOrEqual(0);
     await page.keyboard.press("/");

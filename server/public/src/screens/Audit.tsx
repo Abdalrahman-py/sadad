@@ -52,10 +52,10 @@ const Label = (props: { children: string }) => (
 
 const Dash = () => <span className="text-grey">—</span>;
 
-/** What one page can honestly say: the exact number, or a floor when there are other pages. */
+/** The api sends no totals: the first page's exact number, or a floor when more pages follow. */
 function loadedCount(audit: Model["audit"]): string | null {
-  if (audit.loading || audit.error) return null;
-  return `${fmt(audit.rows.length)}${audit.next || audit.cursors.length > 1 ? "+" : ""}`;
+  if (audit.loading || audit.error || audit.cursors.length > 1) return null;
+  return `${fmt(audit.rows.length)}${audit.next ? "+" : ""}`;
 }
 
 function Row(props: { event: AuditEvent; stores: StoreRow[] }) {
@@ -121,7 +121,12 @@ export function Audit() {
               onValueChange={(source) => actions.setAuditSource(source as AuditSource)}
             >
               {Object.entries(KINDS).map(([source, label]) => (
-                <DropdownMenuRadioItem key={source} value={source} className="h-[34px]">
+                <DropdownMenuRadioItem
+                  key={source}
+                  value={source}
+                  closeOnClick
+                  className="h-[34px]"
+                >
                   {label}
                 </DropdownMenuRadioItem>
               ))}
@@ -140,7 +145,7 @@ export function Audit() {
           empty={!audit.rows.length}
           emptyTitle="لا نشاط بعد"
           emptyText="تظهر هنا تعديلات حسابات الإدارة وقراءات الدفتر."
-          onRetry={() => actions.setAuditSource(audit.source)}
+          onRetry={() => actions.refresh()}
         >
           <Table className={NARROW.table}>
             <TableHeader className={NARROW.head}>

@@ -28,6 +28,8 @@ function latinKey(event: KeyboardEvent): string {
 export function useShortcuts(options: {
   /** True while any dialog is open: every key belongs to it. */
   blocked: boolean;
+  /** True while the page shows something that leaving it would lose: the letters do nothing. */
+  stay: boolean;
   canCreate: boolean;
   openPalette: () => void;
 }) {
@@ -38,21 +40,23 @@ export function useShortcuts(options: {
   useEffect(() => {
     let pressedG = Number.NEGATIVE_INFINITY;
     const onKeyDown = (event: KeyboardEvent) => {
-      const { blocked, canCreate, openPalette } = latest.current;
-      if (blocked) return;
+      const { blocked, stay, canCreate, openPalette } = latest.current;
       const key = latinKey(event);
       if ((event.ctrlKey || event.metaKey) && key === "k") {
+        // Even when blocked: the browser would move the focus to its own search bar.
         event.preventDefault();
-        openPalette();
+        if (!blocked) openPalette();
         return;
       }
-      if (event.ctrlKey || event.metaKey || event.altKey) return;
+      if (blocked || event.ctrlKey || event.metaKey || event.altKey) return;
       if (event.target instanceof Element && event.target.closest(TYPING)) return;
       const afterG = Date.now() - pressedG < AFTER_G_MS;
       pressedG = Number.NEGATIVE_INFINITY;
       if (key === "/") {
         event.preventDefault();
         openPalette();
+      } else if (stay) {
+        return;
       } else if (afterG) {
         if (AFTER_G[key]) window.location.hash = AFTER_G[key];
       } else if (key === "g") {

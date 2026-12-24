@@ -82,12 +82,21 @@ function PaletteBody(props: { close: () => void }) {
   const q = query.trim().toLowerCase();
   const stores = q
     ? model.stores.rows
-        .filter((store) => store.name.toLowerCase().includes(q) || store.username.includes(q))
+        .filter(
+          (store) =>
+            store.name.toLowerCase().includes(q) || store.username.toLowerCase().includes(q),
+        )
         .slice(0, MAX_STORES)
     : [];
   const pages = PAGES.filter(
     (page) => page.label.includes(q) && (page.href !== "#/create" || canWrite(model)),
   );
+  // A store missing from a partial list may still exist.
+  const empty = model.stores.loading
+    ? ["المتاجر قيد التحميل", "انتظر قليلًا ثم ابحث مرة أخرى."]
+    : model.stores.complete
+      ? ["لا نتائج", "جرّب اسم متجر أو اسم المستخدم."]
+      : ["لم تُحمَّل كل المتاجر", "قد يكون المتجر موجودًا. حدّث الصفحة ثم ابحث مرة أخرى."];
   const go = (href: string) => {
     window.location.hash = href;
     props.close();
@@ -115,8 +124,8 @@ function PaletteBody(props: { close: () => void }) {
       </div>
       <CommandList label="النتائج" className="max-h-[360px] p-1.5">
         <CommandEmpty className="flex flex-col gap-1.5 py-9 text-[var(--muted)]">
-          <b className="font-medium text-ink">لا نتائج</b>
-          <span>جرّب اسم متجر أو اسم المستخدم.</span>
+          <b className="font-medium text-ink">{empty[0]}</b>
+          <span>{empty[1]}</span>
         </CommandEmpty>
         {stores.length ? (
           <CommandGroup heading="المتاجر" className="p-0">

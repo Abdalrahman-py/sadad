@@ -48,6 +48,8 @@ export function Shell(props: { children: ReactNode }) {
   useShortcuts({
     // Read from state, not from [role=dialog]: a toast has that role too.
     blocked: model.dialog !== null || paletteOpen || navOpen,
+    // A temporary password is shown once and never fetched again.
+    stay: model.secret !== null || model.create.done !== null,
     canCreate: canWrite(model),
     openPalette,
   });

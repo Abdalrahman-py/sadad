@@ -66,6 +66,23 @@ describe("admin log", () => {
     fireEvent.click(filter);
     fireEvent.click(await screen.findByRole("menuitemradio", { name: "قراءات الدفتر" }));
     expect(setSource).toHaveBeenCalledWith("access");
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+  });
+
+  it("shows no count on a later page, where it would be only that page's", () => {
+    const model = auditModel();
+    model.audit.cursors = [undefined, "page-2"];
+    renderApp(model);
+    expect(screen.getByRole("button", { name: "النوع: تعديلات" })).toBeTruthy();
+  });
+
+  it("retries the page that failed, not the first one", () => {
+    const model = auditModel();
+    model.audit = { ...model.audit, cursors: [undefined, "page-2"], rows: [], error: "تعذّر" };
+    const { controller } = renderApp(model);
+    const refresh = vi.spyOn(controller, "refresh").mockImplementation(() => undefined);
+    fireEvent.click(screen.getByRole("button", { name: "إعادة المحاولة" }));
+    expect(refresh).toHaveBeenCalled();
   });
 
   it("pages through older events", () => {
@@ -137,6 +154,28 @@ describe("command palette", () => {
     fireEvent.change(input(), { target: { value: "zzz" } });
     expect(options()).toHaveLength(0);
     expect(screen.getByText("لا نتائج")).toBeTruthy();
+  });
+
+  it("finds a username typed with capitals", async () => {
+    const model = shopsModel();
+    model.stores.rows = [{ ...storeRow("بقالة الأمل"), username: "Amal-Shop" }];
+    renderApp(model);
+    await openPalette();
+    fireEvent.change(input(), { target: { value: "amal-shop" } });
+    expect(options()[0]?.textContent).toContain("Amal-Shop");
+  });
+
+  it.each([
+    [{ loading: true }, "المتاجر قيد التحميل"],
+    [{ complete: false }, "لم تُحمَّل كل المتاجر"],
+  ])("does not claim a store is missing when the list is not whole (%o)", async (state, text) => {
+    const model = shopsModel();
+    model.stores = { ...model.stores, rows: [], ...state };
+    renderApp(model);
+    await openPalette();
+    fireEvent.change(input(), { target: { value: "زاوية" } });
+    expect(screen.getByText(text)).toBeTruthy();
+    expect(screen.queryByText("لا نتائج")).toBeNull();
   });
 
   it("moves with the arrows, opens with Enter and closes", async () => {
@@ -230,6 +269,28 @@ describe("shortcuts", () => {
     expect(window.location.hash).toBe("#/create");
   });
 
+  it("does not leave a password that is shown once", () => {
+    const model = shopsModel();
+    model.screen = "store";
+    model.secret = { storeId: 7, username: "corner-shop", password: "K7M2QX" };
+    renderApp(model);
+    press("c");
+    press("g");
+    press("t");
+    press("g");
+    press("a");
+    expect(window.location.hash).toBe("#/tasks");
+    cleanup();
+
+    const created = shopsModel();
+    created.screen = "create";
+    created.create.done = { storeId: 7, name: "بقالة", username: "corner", password: "K7M2QX" };
+    renderApp(created);
+    press("g");
+    press("a");
+    expect(window.location.hash).toBe("#/tasks");
+  });
+
   it("does nothing while a dialog is open", () => {
     const model = shopsModel();
     model.dialog = {
@@ -242,7 +303,8 @@ describe("shortcuts", () => {
       run: async () => undefined,
     };
     renderApp(model);
-    press("k", { ctrlKey: true });
+    // fireEvent returns false when the default was prevented: the browser must not take Ctrl+K.
+    expect(press("k", { ctrlKey: true })).toBe(false);
     press("/");
     press("c");
     press("g");
