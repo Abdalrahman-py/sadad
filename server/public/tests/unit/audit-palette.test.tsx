@@ -269,7 +269,7 @@ describe("shortcuts", () => {
     expect(window.location.hash).toBe("#/create");
   });
 
-  it("does not leave a password that is shown once", () => {
+  it("does not leave a password that is shown once", async () => {
     const model = shopsModel();
     model.screen = "store";
     model.secret = { storeId: 7, username: "corner-shop", password: "K7M2QX" };
@@ -280,6 +280,11 @@ describe("shortcuts", () => {
     press("g");
     press("a");
     expect(window.location.hash).toBe("#/tasks");
+    // Enter in the palette would leave the page too.
+    press("/");
+    press("k", { ctrlKey: true });
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(palette()).toBeNull();
     cleanup();
 
     const created = shopsModel();
