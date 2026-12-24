@@ -100,7 +100,13 @@ class QuickAddFakeSourceTest {
 
     @Volatile var person: LedgerView? = null
 
-    override suspend fun personView(contactId: String) = person
+    /** Keeps the read before a save's write from ending until it completes. */
+    @Volatile var personGate: CompletableDeferred<Unit>? = null
+
+    override suspend fun personView(contactId: String): LedgerView? {
+      personGate?.await()
+      return person
+    }
 
     override fun storeId() = openStore
 
@@ -616,6 +622,52 @@ class QuickAddFakeSourceTest {
         addNewPerson()
         confirmNewPerson(context)
       }
+    }
+  }
+
+  /** The screen's state was kept while the save still read the ledger, before its write began. */
+  @Test
+  fun aDebtWhoseSaveWasStillReadingAsTheAppDiedIsNotOfferedAgain() = runBlocking {
+    withTimeout(5_000) {
+      val gate = CompletableDeferred<Unit>()
+      val source = twoPeople().apply { personGate = gate }
+      val saved = SavedStateHandle()
+      val model = opened(saved, source = source)
+      model.state.first { it.loaded }
+      model.pick(C2)
+      model.press("4")
+      model.chooseNoNote()
+      model.save(context)
+      val left = saved.afterDeath(model)
+      gate.complete(Unit)
+      model.state.first { it.step == QuickAddStep.PICKER }
+
+      val state = opened(left, source = source).state.first { it.loaded && !it.unchecked }
+      assertEquals(QuickAddStep.PICKER, state.step)
+      assertEquals("", state.amount)
+      assertEquals(R.string.quickadd_recorded, state.notice)
+    }
+  }
+
+  @Test
+  fun aSaveThatFailsAfterPlusStillSaysSo() = runBlocking {
+    withTimeout(5_000) {
+      val gate = CompletableDeferred<Unit>()
+      val source = twoPeople().apply { store.holdGate = gate }
+      val model = opened(SavedStateHandle(), source = source)
+      model.state.first { it.loaded }
+      model.pick(C2)
+      model.press("4")
+      model.chooseNoNote()
+      model.save(context)
+      while (source.store.asked.get() == 0) delay(1)
+      model.requestRestart()
+      assertEquals(QuickAddStep.PICKER, model.state.value.step)
+
+      gate.completeExceptionally(IllegalStateException("disk full"))
+      val failed = model.state.first { it.error != null }
+      assertEquals(context.getString(R.string.quickadd_failed), failed.error)
+      assertEquals(QuickAddStep.PICKER, failed.step)
     }
   }
 
