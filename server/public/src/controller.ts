@@ -1,8 +1,7 @@
-// Owns the Model, talks to Auth and the api, and re-renders after every change. The screens follow
+// Owns the Model, talks to Auth and the api, and publishes a new snapshot after every change. The screens follow
 // the hash (#/tasks, #/stores, #/stores/12/devices), so the back button and a copied link work.
 // Lists that the views filter (stores, pending devices) are loaded whole up to STORE_PAGE_CAP; the
 // audit and ledger lists stay server-paged.
-import { render } from "lit-html";
 import type {
   Api,
   AuditSource,
@@ -13,7 +12,7 @@ import type {
   StoreRow,
 } from "./api";
 import { ApiFailure, failure, messageOf } from "./errors";
-import { fmt, integer } from "./format";
+import { fmt, fullDay, integer } from "./format";
 import {
   type Actions,
   type Dialog,
@@ -30,11 +29,10 @@ import {
   type StoreTab,
 } from "./model";
 import { inspectManifest, MAX_MANIFEST_BYTES } from "./recovery-manifest";
+import { LEDGER_COLUMNS, LEDGER_KINDS } from "./screens/store/Ledger";
+import { recoveryChoices } from "./screens/store/Recovery";
 import { checkCaller, type SessionPort } from "./session";
-import { app as view } from "./views/app";
-import { readPermissions } from "./views/common";
-import { LEDGER_COLUMNS, LEDGER_KINDS } from "./views/ledger";
-import { recoveryChoices } from "./views/recovery";
+import { PERMISSIONS, readPermissions } from "./views/common";
 
 /** The store and device lists are read page by page; this is where the loop stops. */
 const STORE_PAGE_CAP = 10;
@@ -70,6 +68,8 @@ const ACTION_TEXT: Record<StoreAction, { title: string; description: string }> =
 };
 
 const NOTICE_MS = 6000;
+/** A toast with a link stays 6 s (the ticket's rule); NOTICE_MS matches it today. */
+const LINK_NOTICE_MS = 6000;
 
 /** How often an open board renews its seat; the api frees a silent one after ten minutes. */
 const HEARTBEAT_MS = 60_000;
@@ -121,31 +121,28 @@ export class Controller implements Actions {
   model: Model = initialModel();
   private channels = new Map<string, AbortController>();
   private heartbeat: number | null = null;
-  /** Set while a dialog is being opened, so focus lands in its first field. */
-  private focusDialog = false;
+  private listeners = new Set<() => void>();
 
   constructor(
-    private readonly root: HTMLElement,
     private readonly session: SessionPort,
     private readonly api: Api,
   ) {}
 
-  // ---- rendering and plumbing ----
+  // ---- the store React reads (useSyncExternalStore) ----
 
-  private render() {
-    render(view(this.model, this), this.root);
-    const dialog = this.root.querySelector("dialog");
-    if (dialog && !dialog.open) dialog.showModal();
-    if (dialog && this.focusDialog) {
-      this.focusDialog = false;
-      dialog.querySelector<HTMLElement>("textarea, input")?.focus();
-    }
-  }
+  subscribe = (listener: () => void) => {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  };
 
-  /** The only place the model changes: every write renders, so no handler has to remember to. */
+  getSnapshot = () => this.model;
+
+  /** The only place the model changes: every write is a new snapshot, and every listener hears it. */
   private set(patch: Partial<Model>) {
-    Object.assign(this.model, patch);
-    this.render();
+    this.model = { ...this.model, ...patch };
+    for (const listener of this.listeners) listener();
   }
 
   /** Back to the signed-out screen, dropping everything the signed-in board held. */
@@ -165,12 +162,15 @@ export class Controller implements Actions {
     this.channels.clear();
   }
 
-  private notify(text: string, error = false) {
+  private notify(text: string, error = false, link?: { href: string; label: string }) {
     const id = (this.model.notice?.id ?? 0) + 1;
-    this.set({ notice: { text, error, id } });
-    setTimeout(() => {
-      if (this.model.notice?.id === id) this.set({ notice: null });
-    }, NOTICE_MS);
+    this.set({ notice: link ? { text, error, id, link } : { text, error, id } });
+    setTimeout(
+      () => {
+        if (this.model.notice?.id === id) this.set({ notice: null });
+      },
+      link ? LINK_NOTICE_MS : NOTICE_MS,
+    );
   }
 
   /** Runs a write; a refusal shows as a notice. */
@@ -457,11 +457,15 @@ export class Controller implements Actions {
 
   quickExtend = (store: Store, days: number) =>
     this.attempt(async () => {
-      await this.api.subscription(store.id, { mode: "timed", days, extend: true });
+      const result = await this.api.subscription(store.id, { mode: "timed", days, extend: true });
       this.loadOverview();
       void this.loadStores();
       if (this.model.store?.id === store.id) this.reloadStore();
-      this.notify(`تم تمديد اشتراك ${store.name} ${fmt(days)} يومًا.`);
+      this.notify(
+        `تم تمديد اشتراك ${store.name} ${fmt(days)} يومًا، حتى ${fullDay(result.store.subscriptionExpiresAt)}.`,
+        false,
+        { href: `#/stores/${store.id}/subscription`, label: "الاشتراك" },
+      );
     });
 
   // ---- one store ----
@@ -691,27 +695,36 @@ export class Controller implements Actions {
 
   setUsername = (username: string) => this.set({ create: { ...this.model.create, username } });
 
-  setMode = (mode: "permanent" | "timed" | "paused") =>
-    this.set({ create: { ...this.model.create, mode } });
+  setPlan = (plan: Model["create"]["plan"]) => this.set({ create: { ...this.model.create, plan } });
+
+  setPaused = (paused: boolean) => this.set({ create: { ...this.model.create, paused } });
+
+  setAllowedDevices = (allowedDevices: string) =>
+    this.set({ create: { ...this.model.create, allowedDevices } });
+
+  setDebtorLimit = (debtorLimit: string) =>
+    this.set({ create: { ...this.model.create, debtorLimit } });
 
   restartCreate = () => this.set({ create: initialModel().create });
 
-  createStore = async (form: FormData) => {
+  createStore = async () => {
     const state = this.model.create;
     if (state.busy || state.done) return;
     let body: Parameters<Api["createStore"]>[0];
     try {
-      const mode = state.mode;
+      const days = state.plan === "permanent" ? null : state.plan;
+      const mode = state.paused ? "paused" : days === null ? "permanent" : "timed";
       body = {
-        name: String(form.get("name") ?? "").trim(),
-        username: String(form.get("username") ?? "").trim(),
+        name: state.name.trim(),
+        username: state.username.trim(),
         subscriptionMode: mode,
-        ...(mode === "timed"
-          ? { subscriptionDays: integer(form.get("subscriptionDays"), 1, 36500) }
-          : {}),
-        allowedDevices: integer(form.get("allowedDevices"), 1, 50),
-        debtorLimit: integer(form.get("debtorLimit"), 0, 1_000_000),
-        permissions: readPermissions(form),
+        ...(mode === "timed" && days !== null ? { subscriptionDays: days } : {}),
+        allowedDevices: integer(state.allowedDevices, 1, 50),
+        debtorLimit: integer(state.debtorLimit, 0, 1_000_000),
+        // Every permission starts on; the store page edits them later.
+        permissions: Object.fromEntries(
+          Object.keys(PERMISSIONS).map((name) => [name, true]),
+        ) as Record<keyof typeof PERMISSIONS, boolean>,
       };
     } catch (error) {
       return this.set({ create: { ...state, error: messageOf(error) } });
@@ -724,6 +737,7 @@ export class Controller implements Actions {
           ...initialModel().create,
           done: {
             storeId: created.storeId,
+            name: body.name,
             username: created.username,
             password: created.temporaryPassword,
           },
@@ -937,7 +951,6 @@ export class Controller implements Actions {
   // ---- dialogs ----
 
   private openDialog(dialog: Dialog) {
-    this.focusDialog = true;
     this.set({ dialog });
   }
 
