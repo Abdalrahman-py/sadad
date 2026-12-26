@@ -733,7 +733,7 @@ class ContactDetailViewModel(
     const val ARCHIVE_REASON = "حذف الزبون من التطبيق"
 
     /** The reason a delete carries on the wire, so the log says why. */
-    const val DELETE_REASON = "حذف قيد من التطبيق"
+    const val DELETE_REASON = "حذف حركة من التطبيق"
 
     const val DEFAULT_CODE = "970"
 

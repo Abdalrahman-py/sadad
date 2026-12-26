@@ -61,7 +61,7 @@
     <string name="contacts_call">اتصال</string>
     <string name="contacts_call_missing">لا يوجد تطبيق اتصال على هذا الجهاز.</string>
     <string name="contacts_delete_entry_pending">الحذف بانتظار المزامنة</string>
-    <string name="contacts_delete_entry_offline">حذف القيد يحتاج اتصالًا.</string>
+    <string name="contacts_delete_entry_offline">حذف الحركة يحتاج اتصالًا.</string>
     <string name="contacts_delete_credit_used">استُخدم جزء من هذا الرصيد، فلا يمكن حذف الدفعة.</string>
     <string name="contacts_delete_debt_paid">احذف دفعات هذا الدين أولًا.</string>
     <string name="contacts_delete_debt_offset">سُدّد جزء من هذا الدين من الرصيد، فلا يمكن حذفه.</string>
