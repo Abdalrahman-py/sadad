@@ -191,9 +191,7 @@ class HomeViewModelTest {
       store.outbox.release(listOf(held.operationId))
       val after =
           model.state.first {
-            it.offline?.queued == 2 &&
-                it.movements.isNotEmpty() &&
-                it.owedToStore == Cents(5_000)
+            it.offline?.queued == 2 && it.movements.isNotEmpty() && it.owedToStore == Cents(5_000)
           }
       assertTrue(after.movements.single().pending)
       assertEquals(Cents(5_000), after.debts)
