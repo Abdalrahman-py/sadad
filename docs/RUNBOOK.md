@@ -239,13 +239,15 @@ adb install -r Sadad-X.Y.Z-release.apk
 
 تم نشر `Sadad-X.Y.Z-release.aab` (في `SHA256SUMS`) بجانب الـ APK. هذه الحزمة بمعرّف `com.sadad.app`
 المحجوز على Play، فلا تُرفع إليه؛ ارفع حزمة `e.sadad.app` من القسم التالي. خطوات تحميل الإصدار على
-Play Console (مالك المنتج): (1) سجّل في Play App Signing في شاشة Google Play Console وابقِ
-المفتاح الجاهز من #82 كمفتاح الرفع (أذنّ بالبصمة إن لم يكان مسجّلًا بالفعل)، (2) أنشئ إصدارًا
-جديدًا وارفع `app-release.aab` المنزّل من سير حزمة Play، وتأكّد من أن بصمة التوقيع مطابقة للمفتاح في #82.
+Play Console (مالك المنتج): (1) عند إنشاء `e.sadad.app` في Play App Signing، وقبل أول رفع، سلّم Play مفتاح الإنتاج الحالي من #82
+**مفتاحَ توقيع التطبيق** (خيار تصدير ورفع مفتاح موجود)، ولا تدع Google يولّد مفتاحًا: وإلا اختلف توقيع نسخة Play عن نسخة
+الـ APK فلا تحدّث إحداهما الأخرى، والاختيار يصعب التراجع عنه، (2) أنشئ إصدارًا
+جديدًا وارفع `app-release.aab` المنزّل من سير حزمة Play، وتأكّد من أن شهادة توقيع التطبيق في Play مطابقة لبصمة المفتاح في #82.
 تنزيل الحزمة بأمر `gh run download` في قسم حزمة Play أدناه.
 
-**تحقق المسؤول من الـ AAB:** `jarsigner -verify -verbose -certs Sadad-X.Y.Z-release.aab` (ارفض `CN=Android Debug`)،
-و`bundletool dump manifest --bundle Sadad-X.Y.Z-release.aab` يجب ألا يظهر `REQUEST_INSTALL_PACKAGES`. وينطبق الفحصان على `app-release.aab` المنزّل من سير حزمة Play.
+**تحقق المسؤول من حزمة Play:** `jarsigner -verify -verbose -certs app-release.aab` (ارفض `CN=Android Debug`)،
+و`bundletool dump manifest --bundle app-release.aab` يجب ألا يظهر `REQUEST_INSTALL_PACKAGES`،
+و`bundletool dump manifest --bundle app-release.aab --xpath /manifest/@package` يجب أن يطبع `e.sadad.app`.
 
 طابق بصمة SHA-256 مع بصمة keystore التي سجّلها الإنسان في #82، وارفض شهادة `CN=Android Debug`.
 إذا تعارضت شهادة نسخة الاختبار القديمة، لا تحذفها عميانيًا: تحقق من إرسال العمليات واحفظ نسخة استرداد

@@ -123,7 +123,7 @@ jobs:
             exit 1
           fi
           "$tools/aapt" dump badging "$apk" > "$RUNNER_TEMP/apk-badging.txt"
-          grep -q "package: name='e.sadad.app'" "$RUNNER_TEMP/apk-badging.txt"
+          grep -q "package: name='e.sadad.app'" "$RUNNER_TEMP/apk-badging.txt" || { echo '::error::The APK is not e.sadad.app'; exit 1; }
           grep -q "versionName='$SADAD_VERSION_NAME'" "$RUNNER_TEMP/apk-badging.txt" || { echo '::error::The APK versionName is not the input version'; exit 1; }
           grep -q "versionCode='$SADAD_VERSION_CODE'" "$RUNNER_TEMP/apk-badging.txt" || { echo "::error::The APK versionCode is not the one the version implies ($SADAD_VERSION_CODE)"; exit 1; }
           if grep -q 'application-debuggable' "$RUNNER_TEMP/apk-badging.txt"; then
