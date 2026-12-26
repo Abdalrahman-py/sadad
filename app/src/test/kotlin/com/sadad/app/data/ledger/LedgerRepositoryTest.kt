@@ -71,6 +71,45 @@ class LedgerRepositoryTest : LedgerTestCase() {
   }
 
   @Test
+  fun aFinishedStoreRefusesACommandAndAfterCancelAcceptsAgain() = runTest {
+    val repo = repository()
+    repo.load()
+    session.finished = true
+
+    val refused = repo.addContact("سامي", null, null, null, FirstDebt(Cents(100)))
+
+    assertTrue(refused.exceptionOrNull() is Refusal.Invalid)
+    assertTrue(repo.queueing { outbox.append(emptyList()) }.isFailure)
+    assertTrue(outbox.snapshot().isEmpty())
+    assertEquals(0, session.queued)
+
+    session.finished = false
+
+    assertTrue(repo.addContact("سامي", null, null, null, null).isSuccess)
+    assertEquals(1, outbox.snapshot().size)
+  }
+
+  @Test
+  fun aMoveDoesNotFinishWhileAnEntryIsHeldOrInAnUndoWindow() = runTest {
+    val repo = repository()
+    repo.load()
+    var finished = 0
+    val command = Commands.contactCreate(Events.origin, Events.at(0), "سامي")
+    outbox.hold(listOf(command))
+    assertFalse(repo.finishMove { finished++ })
+    outbox.release(listOf(command.operationId))
+    assertFalse(repo.finishMove { finished++ })
+    outbox.settle(listOf(receiptOf(command, ReceiptStatus.ACCEPTED)))
+    val close = repo.openUndoWindow()
+    assertFalse(repo.finishMove { finished++ })
+    close()
+    close()
+    assertEquals(0, repo.undoWindows.value)
+    assertTrue(repo.finishMove { finished++ })
+    assertEquals(1, finished)
+  }
+
+  @Test
   fun firstContactWithAnInvalidPhoneCannotQueueThePersonOrItsDebt() = runTest {
     val repo = repository()
     repo.load()

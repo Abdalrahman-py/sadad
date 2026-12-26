@@ -118,6 +118,9 @@ class FakeSession(var origin: Origin? = Events.origin) : RepositorySession {
   var online = true
   var offline = true
   var queued = 0
+  var finished = false
+
+  override suspend fun moveFinished(): Boolean = finished
 
   override fun origin(): Origin? = origin
 

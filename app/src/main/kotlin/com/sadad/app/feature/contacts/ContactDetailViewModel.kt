@@ -199,6 +199,8 @@ class ContactDetailViewModel(
 
   private var undoJob: Job? = null
   private var undoMovementJob: Job? = null
+  private var endContactUndo: () -> Unit = {}
+  private var endMovementUndo: () -> Unit = {}
 
   @Volatile private var currentView: LedgerView? = null
 
@@ -288,6 +290,7 @@ class ContactDetailViewModel(
     if (!dialogs.value.confirmDelete || !mutable.value.canDeleteContacts) return
     dialogs.update { it.copy(confirmDelete = false, undoName = mutable.value.name) }
     undoJob?.cancel()
+    endContactUndo = source.open()?.openUndoWindow() ?: {}
     undoJob = undoScope.launch {
       delay(undoWindowMs)
       commitDelete()
@@ -297,11 +300,14 @@ class ContactDetailViewModel(
   fun undoDelete() {
     undoJob?.cancel()
     undoJob = null
-    dialogs.update { it.copy(undoName = null) }
+    clearUndo()
   }
 
   /** The banner is gone without an undo: nothing is queued. */
-  fun clearUndo() = dialogs.update { it.copy(undoName = null) }
+  fun clearUndo() {
+    dialogs.update { it.copy(undoName = null) }
+    endContactUndo()
+  }
 
   /** The undo window ended: queue the archive now, keeping the rows if the server refuses it. */
   fun commitDelete() {
@@ -309,8 +315,10 @@ class ContactDetailViewModel(
     undoJob = null
     if (dialogs.value.undoName == null) return
     dialogs.update { it.copy(undoName = null) }
+    val endUndo = endContactUndo
     val store = source.open()
     if (store == null) {
+      endUndo()
       dialogs.update {
         it.copy(undoName = null, error = appContext.getString(R.string.contacts_session_closed))
       }
@@ -318,7 +326,7 @@ class ContactDetailViewModel(
     }
     // The outbox write is not cancelled with this screen: it is one short write, not background
     // work, and the dialog the user confirmed already promised it.
-    undoScope.launch {
+    val job = undoScope.launch {
       if (!pending.settle(contactId)) {
         reportError(appContext.getString(R.string.contacts_delete_failed))
         return@launch
@@ -336,6 +344,7 @@ class ContactDetailViewModel(
               },
           )
     }
+    job.invokeOnCompletion { endUndo() }
   }
 
   fun clearError() = dialogs.update { it.copy(error = null) }
@@ -364,6 +373,7 @@ class ContactDetailViewModel(
     }
     dialogs.update { it.copy(undoMovement = movementId, undoMovementKind = movement.kind) }
     undoMovementJob?.cancel()
+    endMovementUndo = source.open()?.openUndoWindow() ?: {}
     undoMovementJob = undoScope.launch {
       delay(undoWindowMs)
       commitMovementDelete()
@@ -374,6 +384,7 @@ class ContactDetailViewModel(
     undoMovementJob?.cancel()
     undoMovementJob = null
     dialogs.update { it.copy(undoMovement = null, undoMovementKind = null) }
+    endMovementUndo()
   }
 
   /** The undo window ended: queue the delete now. */
@@ -382,7 +393,9 @@ class ContactDetailViewModel(
     undoMovementJob = null
     val movementId = dialogs.value.undoMovement ?: return
     dialogs.update { it.copy(undoMovement = null, undoMovementKind = null) }
-    deleteMovement(movementId)
+    val endUndo = endMovementUndo
+    val job = deleteMovement(movementId)
+    if (job == null) endUndo() else job.invokeOnCompletion { endUndo() }
   }
 
   /**
@@ -391,17 +404,17 @@ class ContactDetailViewModel(
    * left, refused once any of that credit was used, then reverses every part of the compound. Each
    * reversal depends on that correction, so a refused one reverses nothing.
    */
-  private fun deleteMovement(movementId: String) {
-    val movement = mutable.value.movements.firstOrNull { it.id == movementId } ?: return
-    if (!movement.canDelete || dialogs.value.submittingDelete != null) return
-    val scope = source.open() ?: return
+  private fun deleteMovement(movementId: String): Job? {
+    val movement = mutable.value.movements.firstOrNull { it.id == movementId } ?: return null
+    if (!movement.canDelete || dialogs.value.submittingDelete != null) return null
+    val scope = source.open() ?: return null
     if (!scope.isOnline()) {
       dialogs.update {
         it.copy(error = appContext.getString(R.string.contacts_delete_entry_offline))
       }
-      return
+      return null
     }
-    val origin = scope.origin() ?: return
+    val origin = scope.origin() ?: return null
     val view = currentView
     val at = Instant.now()
     fun zeroed(debtId: String?) =
@@ -419,7 +432,7 @@ class ContactDetailViewModel(
           // Reversals sent without their correction would leave the credit standing.
           if (movement.creditDebtId != null && correction == null) {
             reportError(appContext.getString(R.string.contacts_delete_failed))
-            return
+            return null
           }
           val after = listOfNotNull(correction?.operationId)
           listOfNotNull(correction) +
@@ -427,17 +440,20 @@ class ContactDetailViewModel(
                 Commands.paymentReverse(origin, at, it, DELETE_REASON, dependsOn = after)
               }
         }
-    if (commands.isEmpty()) return
+    if (commands.isEmpty()) return null
     dialogs.update { it.copy(submittingDelete = movementId) }
     // One short write, like the archive: the user already confirmed it, so it outlives the screen.
-    undoScope.launch {
+    return undoScope.launch {
       try {
         if (pending.settle(contactId)) scope.append(commands)
         else reportError(appContext.getString(R.string.contacts_delete_failed))
       } catch (cancelled: CancellationException) {
         throw cancelled
-      } catch (_: Exception) {
-        reportError(appContext.getString(R.string.contacts_delete_failed))
+      } catch (error: Exception) {
+        reportError(
+            (error as? Refusal.Invalid)?.message
+                ?: appContext.getString(R.string.contacts_delete_failed)
+        )
       } finally {
         dialogs.update { it.copy(submittingDelete = null) }
       }

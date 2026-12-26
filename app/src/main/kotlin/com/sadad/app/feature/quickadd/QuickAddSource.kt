@@ -165,14 +165,18 @@ fun AppGraph.quickAddSource(): QuickAddSource {
 
             // One transaction, so no other writer gets between the check and the write.
             override suspend fun hold(commands: List<LedgerCommand>, entryId: String) =
-                scope.database.withTransaction {
-                  if (scope.records(entryId)) {
-                    false
-                  } else {
-                    scope.outbox.hold(commands)
-                    true
-                  }
-                }
+                scope.repository
+                    .queueing {
+                      scope.database.withTransaction {
+                        if (scope.records(entryId)) {
+                          false
+                        } else {
+                          scope.outbox.hold(commands)
+                          true
+                        }
+                      }
+                    }
+                    .getOrThrow()
 
             override suspend fun release(operationIds: List<String>) {
               scope.outbox.release(operationIds)

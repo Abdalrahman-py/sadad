@@ -47,8 +47,11 @@ interface ContactDetailStore {
 
   fun origin(): Origin?
 
-  /** Queues [commands] in the outbox and asks for a sync. */
+  /** Queues [commands] in the outbox and asks for a sync; throws when the store has moved. */
   suspend fun append(commands: List<LedgerCommand>)
+
+  /** Counts a delete still inside its undo window; the returned function ends the count. */
+  fun openUndoWindow(): () -> Unit = {}
 }
 
 fun AppGraph.contactDetailSource(): ContactDetailSource {
@@ -98,9 +101,11 @@ fun AppGraph.contactDetailSource(): ContactDetailSource {
             override fun origin() = scope.origin()
 
             override suspend fun append(commands: List<LedgerCommand>) {
-              scope.outbox.append(commands)
+              scope.repository.queueing { scope.outbox.append(commands) }.getOrThrow()
               scope.onQueued()
             }
+
+            override fun openUndoWindow() = scope.repository.openUndoWindow()
           }
         }
   }

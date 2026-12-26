@@ -10,6 +10,7 @@ import androidx.work.WorkerFactory
 import androidx.work.WorkerParameters
 import androidx.work.testing.TestListenableWorkerBuilder
 import com.sadad.app.data.db.Events
+import com.sadad.app.data.session.MoveState
 import com.sadad.app.testing.STORE_A
 import com.sadad.app.testing.STORE_B
 import com.sadad.app.testing.TestGraph
@@ -138,14 +139,22 @@ class DueReminderWorkerTest {
                   }
               )
               .build()
+      // A finished move gets no reminders: the Play app sends them now.
+      fixture.graph.accounts.update(STORE_B) { it.copy(move = MoveState.FINISHED) }
       assertEquals(ListenableWorker.Result.success(), worker().doWork())
       val manager = context.getSystemService(NotificationManager::class.java)
       val notifications = shadowOf(manager).allNotifications
-      assertEquals(3, notifications.size)
+      assertEquals(2, notifications.size)
       val texts = notifications.map { it.extras.getString(Notification.EXTRA_TEXT).orEmpty() }
       assertTrue(texts.any { it.contains("يستحق اليوم: 120 ₪") })
       assertTrue(texts.any { it.contains("يستحق غداً: 50 ₪") })
       assertEquals(2, reminders.inbox(STORE_A).first().size)
+      assertEquals(0, reminders.inbox(STORE_B).first().size)
+      // Cancelling the move resumes them.
+      manager.cancelAll()
+      fixture.graph.accounts.update(STORE_B) { it.copy(move = MoveState.NOT_STARTED) }
+      assertEquals(ListenableWorker.Result.success(), worker().doWork())
+      assertEquals(1, shadowOf(manager).allNotifications.size)
       assertEquals(1, reminders.inbox(STORE_B).first().size)
       manager.cancelAll()
       assertEquals(ListenableWorker.Result.success(), worker().doWork())

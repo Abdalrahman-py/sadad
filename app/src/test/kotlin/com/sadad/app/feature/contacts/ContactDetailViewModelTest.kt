@@ -633,9 +633,13 @@ class ContactDetailViewModelTest {
       model.state.first { it.confirmDelete }
       model.confirmDelete()
       model.state.first { it.undoName != null }
+      // A move to the Play app waits for this window (#486).
+      val windows = checkNotNull(fixture.graph.current.value).repository.undoWindows
+      assertEquals(1, windows.value)
 
       model.undoDelete()
 
+      assertEquals(0, windows.value)
       val state = model.state.first { it.undoName == null }
       assertNull(state.undoName)
       assertTrue(outboxRows(fixture).isEmpty())
@@ -916,9 +920,12 @@ class ContactDetailViewModelTest {
       model.confirmDeleteMovement()
       assertEquals(MovementKind.DEBT, model.state.first { it.undoMovement != null }.undoMovement)
       assertTrue("nothing is queued inside the undo window", outboxRows(fixture).isEmpty())
+      val windows = checkNotNull(fixture.graph.current.value).repository.undoWindows
+      assertEquals(1, windows.value)
 
       model.commitMovementDelete()
       val correction = awaitOutbox(fixture, 1).single().command.payload() as DebtCorrect
+      windows.first { it == 0 }
       assertEquals(open.entityId, correction.debtId)
       assertEquals(Cents.ZERO, correction.amountCents)
       val waiting = model.state.first { it.movements.singleOrNull()?.deletePending == true }
