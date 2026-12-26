@@ -325,10 +325,10 @@ class QuickAddViewModel(
                   blocked = facts.blocked,
                   restricted = facts.restricted,
                   people = if (searched) members(facts.shownPeople, current) else current.people,
-                  selected = selected,
+                  // While saving, the store already counts the entry still on screen.
+                  selected = if (current.saving) current.selected else selected,
                   // Restored after their save landed: creating them again would be refused.
-                  newPerson = current.newPerson.takeIf { stored == null },
-                  // While saving, the balance already counts the entry still on screen.
+                  newPerson = current.newPerson.takeIf { current.saving || stored == null },
                   overBalance =
                       if (current.saving) current.overBalance
                       else selected?.let { person -> facts.openBalances[person.id] } ?: Cents.ZERO,
