@@ -59,6 +59,10 @@ object SettingsTags {
   const val SIGN_OUT = "settings:sign-out"
   const val REMOVE = "settings:remove"
   const val VERSION = "settings:version"
+  const val MOVE_START = "settings:move:start"
+  const val MOVE_PLAY = "settings:move:play"
+  const val MOVE_FINISH = "settings:move:finish"
+  const val MOVE_CANCEL = "settings:move:cancel"
   const val UPDATE = "settings:update"
 }
 
@@ -177,6 +181,7 @@ fun StoreScreen(
             onAddStore = onAddStore,
             onPickStore = { storesOpen = false },
         )
+        state.move?.let { moveSection(it, settingsViewModel.move, state.error, context) }
         dataSection(state.data, navigation)
         devicesSection(state.devices, navigation)
         securitySection(state.security, settingsViewModel.security, navigation)
@@ -199,6 +204,7 @@ fun StoreScreen(
       settingsViewModel.store,
       settingsViewModel.security,
       settingsViewModel.account,
+      settingsViewModel.move,
       settingsViewModel.ui,
       openStore = openStore,
       onOpenPhoto = { showStorePhoto = true },

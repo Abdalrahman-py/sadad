@@ -25,6 +25,14 @@ data class StoredInstallation(
     val permissions: Map<String, Boolean> = emptyMap(),
 )
 
+/** The old app's move to the Play app (#486), kept per store. */
+@Serializable
+enum class MoveState {
+  NOT_STARTED,
+  STARTED,
+  FINISHED,
+}
+
 /** One store the phone remembers: its own installation key, database and sealed refresh token. */
 @Serializable
 data class Account(
@@ -40,6 +48,7 @@ data class Account(
     val sealedRefreshToken: String? = null,
     /** Last complete successful round trip on this device, in epoch millis. */
     val lastSyncAt: Long? = null,
+    val move: MoveState = MoveState.NOT_STARTED,
 )
 
 /** The one JSON value in `accounts.preferences_pb`. */

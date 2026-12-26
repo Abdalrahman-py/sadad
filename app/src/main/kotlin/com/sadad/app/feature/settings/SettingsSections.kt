@@ -62,6 +62,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.sadad.app.BuildConfig
 import com.sadad.app.R
+import com.sadad.app.data.session.MoveState
 import com.sadad.app.feature.photo.PhotoKind
 import com.sadad.app.feature.photo.PhotoStore
 import com.sadad.app.feature.updates.UpdateState
@@ -222,6 +223,83 @@ internal fun StorePhoto(storeUserId: String?) {
  * comes back through the dashboard's «إعادة الاعتماد».
  */
 private const val SHOW_RECOVERY = false
+
+private const val PLAY_PAGE = "https://play.google.com/store/apps/details?id=e.sadad.app"
+
+/** The old app's move to the Play app (#486). */
+internal fun LazyListScope.moveSection(
+    move: MoveSlice,
+    commands: MoveModule,
+    error: SettingsError?,
+    context: Context,
+) {
+  item {
+    Section(stringResource(R.string.settings_move_heading)) {
+      if (move.state == MoveState.NOT_STARTED) {
+        LinkItem(
+            index = 0,
+            count = 1,
+            title = stringResource(R.string.settings_move_start),
+            detail = stringResource(R.string.settings_move_start_detail),
+            tag = SettingsTags.MOVE_START,
+            onClick = commands::start,
+        )
+        return@Section
+      }
+      val finished = move.state == MoveState.FINISHED
+      val lines = buildList {
+        add(
+            if (finished) stringResource(R.string.settings_move_finished)
+            else stringResource(R.string.settings_move_unsent, move.unsent)
+        )
+        if (move.refused > 0) add(stringResource(R.string.settings_move_refused, move.refused))
+      }
+      Text(
+          lines.joinToString("\n"),
+          modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+          style = MaterialTheme.typography.bodyMedium,
+      )
+      val count = if (finished) 2 else 3
+      LinkItem(
+          index = 0,
+          count = count,
+          title = stringResource(R.string.settings_move_play),
+          detail = null,
+          tag = SettingsTags.MOVE_PLAY,
+          onClick = {
+            runCatching {
+              context.startActivity(
+                  Intent(Intent.ACTION_VIEW, Uri.parse(PLAY_PAGE))
+                      .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+              )
+            }
+          },
+      )
+      if (!finished) {
+        LinkItem(
+            index = 1,
+            count = count,
+            title = stringResource(R.string.settings_move_finish),
+            detail = null,
+            tag = SettingsTags.MOVE_FINISH,
+            onClick = commands::requestFinish,
+            enabled = move.unsent == 0,
+        )
+      }
+      LinkItem(
+          index = count - 1,
+          count = count,
+          title = stringResource(R.string.settings_move_cancel),
+          detail = null,
+          tag = SettingsTags.MOVE_CANCEL,
+          onClick = commands::cancel,
+      )
+      error
+          ?.takeIf { it == SettingsError.MOVE_UNSENT }
+          ?.let { Box(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) { ErrorLine(it) } }
+    }
+  }
+}
 
 internal fun LazyListScope.devicesSection(devices: DevicesSlice, navigation: SettingsNavigation) {
   item {
@@ -726,6 +804,7 @@ private fun ErrorLine(error: SettingsError) {
                 SettingsError.NOTHING_TO_EXPORT -> R.string.settings_nothing_to_export
                 SettingsError.SHARE_FAILED -> R.string.settings_share_failed
                 SettingsError.ACTION_FAILED -> R.string.settings_action_failed
+                SettingsError.MOVE_UNSENT -> R.string.settings_move_still_unsent
               }
           ),
       color = MaterialTheme.colorScheme.error,

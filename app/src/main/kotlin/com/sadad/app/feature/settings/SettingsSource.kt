@@ -12,6 +12,12 @@ interface SettingsSource {
   val current: StateFlow<StoreScope?>
   val accounts: Accounts
 
+  /** The com.sadad.app build: only it offers the move. */
+  val oldApp: Boolean
+
+  /** False while the open store [storeUserId] still has something unsent. */
+  suspend fun finishMove(storeUserId: String): Boolean
+
   suspend fun switchStore(storeUserId: String)
 
   suspend fun unsentCount(storeUserId: String): Int
@@ -33,6 +39,9 @@ fun AppGraph.settingsSource(): SettingsSource {
   return object : SettingsSource {
     override val current = graph.current
     override val accounts = graph.accounts
+    override val oldApp = graph.oldApp
+
+    override suspend fun finishMove(storeUserId: String) = graph.finishMove(storeUserId)
 
     override suspend fun switchStore(storeUserId: String) {
       graph.switchStore(storeUserId)

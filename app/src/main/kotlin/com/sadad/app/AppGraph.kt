@@ -21,6 +21,7 @@ import com.sadad.app.data.session.Account
 import com.sadad.app.data.session.Accounts
 import com.sadad.app.data.session.Installations
 import com.sadad.app.data.session.KeystoreInstallations
+import com.sadad.app.data.session.MoveState
 import com.sadad.app.data.session.SessionHost
 import com.sadad.app.data.session.Sessions
 import com.sadad.app.data.session.StoreScope
@@ -95,6 +96,8 @@ internal constructor(
     },
     /** The wall clock offline leases are checked against; a test moves it. */
     private val now: () -> Long = System::currentTimeMillis,
+    /** The com.sadad.app build, which offers the move to the Play app. */
+    val oldApp: Boolean = BuildConfig.OLD_APP,
 ) : SessionHost {
   val errorMessages: ErrorMessages by lazy { ErrorMessages(context) }
 
@@ -293,6 +296,14 @@ internal constructor(
   }
 
   suspend fun switchStore(storeUserId: String) = sessions.switchTo(storeUserId)
+
+  /** False while anything is unsent, or when [storeUserId] is not the open store. */
+  suspend fun finishMove(storeUserId: String): Boolean {
+    val open = current.value?.takeIf { it.account.storeUserId == storeUserId } ?: return false
+    return open.repository.finishMove {
+      accounts.update(storeUserId) { it.copy(move = MoveState.FINISHED) }
+    }
+  }
 
   suspend fun unsentCount(): Int = sessions.unsentCount()
 

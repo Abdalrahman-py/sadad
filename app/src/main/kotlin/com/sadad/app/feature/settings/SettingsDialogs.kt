@@ -47,6 +47,7 @@ object SettingsDialogTags {
   const val PIN_SAVE = "settings:pin:save"
   const val SIGN_OUT_CONFIRM = "settings:sign-out:confirm"
   const val REMOVE_CONFIRM = "settings:remove:confirm"
+  const val MOVE_CONFIRM = "settings:move:confirm"
 }
 
 /** The dialog [SettingsState.pending] asks for. */
@@ -56,6 +57,7 @@ internal fun SettingsDialogs(
     store: StoreModule,
     security: SecurityModule,
     account: AccountModule,
+    move: MoveModule,
     ui: SettingsUi,
     openStore: String?,
     onOpenPhoto: () -> Unit,
@@ -65,8 +67,38 @@ internal fun SettingsDialogs(
     Pending.SetPin -> PinDialog(state.pinError, security, ui)
     is Pending.SignOut -> SignOutDialog(pending, state.busy, account, ui)
     is Pending.Remove -> RemoveDialog(pending, state.busy, account, ui)
+    is Pending.FinishMove -> FinishMoveDialog(pending, move, ui)
     null -> Unit
   }
+}
+
+@Composable
+private fun FinishMoveDialog(pending: Pending.FinishMove, move: MoveModule, ui: SettingsUi) {
+  AlertDialog(
+      onDismissRequest = ui::dismiss,
+      title = { Text(stringResource(R.string.settings_move_finish)) },
+      text = {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+          Text(stringResource(R.string.settings_move_confirm))
+          if (pending.refused > 0) {
+            Text(stringResource(R.string.settings_move_confirm_refused, pending.refused))
+          }
+        }
+      },
+      confirmButton = {
+        TextButton(
+            onClick = move::confirmFinish,
+            modifier = Modifier.testTag(SettingsDialogTags.MOVE_CONFIRM),
+        ) {
+          Text(stringResource(R.string.settings_move_confirm_yes))
+        }
+      },
+      dismissButton = {
+        TextButton(onClick = ui::dismiss) {
+          Text(stringResource(R.string.settings_move_confirm_no))
+        }
+      },
+  )
 }
 
 @Composable

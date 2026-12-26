@@ -6,6 +6,8 @@ import com.sadad.app.R
 import com.sadad.app.data.db.LedgerDatabase
 import com.sadad.app.data.ledger.OutboxRow
 import com.sadad.app.data.ledger.OutboxState
+import com.sadad.app.data.ledger.isRefusedEntry
+import com.sadad.app.data.session.MoveState
 import com.sadad.app.data.sync.SyncScheduling
 import com.sadad.app.data.sync.SyncStatus
 import com.sadad.app.export.StatementExport
@@ -445,6 +447,69 @@ internal class AppearanceModule(
 
   fun setSuppliers(on: Boolean) {
     ui.act { preferences.setSuppliers(on) }
+  }
+}
+
+/** The old app's move to the Play app (#486): start, finish and cancel, per store. */
+@OptIn(ExperimentalCoroutinesApi::class)
+internal class MoveModule(private val source: SettingsSource, private val ui: SettingsUi) {
+  val state: Flow<MoveSlice?> =
+      source.current.flatMapLatest { open ->
+        if (!source.oldApp || open == null) flowOf(null)
+        else
+            combine(
+                source.accounts.accounts,
+                open.outbox.rows,
+                open.repository.undoWindows,
+            ) { accounts, rows, windows ->
+              MoveSlice(
+                  accounts.firstOrNull { it.storeUserId == open.account.storeUserId }?.move
+                      ?: MoveState.NOT_STARTED,
+                  windows +
+                      rows.count {
+                        it.state == OutboxState.QUEUED || it.state == OutboxState.HELD
+                      },
+                  rows.count { it.isRefusedEntry },
+              )
+            }
+      }
+
+  fun start() = set(MoveState.STARTED)
+
+  fun cancel() = set(MoveState.NOT_STARTED)
+
+  private fun set(move: MoveState) {
+    val id = source.openStoreId() ?: return
+    ui.act { source.accounts.update(id) { it.copy(move = move) } }
+  }
+
+  fun requestFinish() {
+    val open = source.current.value ?: return
+    ui.act {
+      val refused = open.outbox.snapshot().count { it.isRefusedEntry }
+      ui.state.update { it.copy(pending = Pending.FinishMove(open.account.storeUserId, refused)) }
+    }
+  }
+
+  fun confirmFinish() {
+    val pending = ui.state.value.pending as? Pending.FinishMove ?: return
+    val open = source.current.value
+    if (open?.account?.storeUserId != pending.storeUserId) {
+      ui.dismiss()
+      return
+    }
+    ui.act {
+      val refused = open.outbox.snapshot().count { it.isRefusedEntry }
+      if (refused > pending.refused) {
+        // More were refused since the dialog opened: ask again with the new count.
+        ui.state.update { it.copy(pending = pending.copy(refused = refused)) }
+        return@act
+      }
+      val finished = source.finishMove(pending.storeUserId)
+      ui.state.update {
+        it.copy(pending = null, error = if (finished) null else SettingsError.MOVE_UNSENT)
+      }
+    }
   }
 }
 

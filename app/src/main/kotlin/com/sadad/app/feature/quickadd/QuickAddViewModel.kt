@@ -8,6 +8,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.sadad.app.R
 import com.sadad.app.data.db.ContactSummaryEntity
+import com.sadad.app.data.ledger.Refusal
 import com.sadad.app.data.ledger.toContactView
 import com.sadad.app.data.ledger.traced
 import com.sadad.app.feature.contactform.ContactFormState
@@ -875,7 +876,9 @@ class QuickAddViewModel(
                     mutable.update { it.copy(saving = false) }
                   }
                   // Said even after «+» began another entry: this one was not saved.
-                  mutable.update { it.copy(error = failed) }
+                  mutable.update {
+                    it.copy(error = (error as? Refusal.Invalid)?.message ?: failed)
+                  }
                 }
                 return@launch
               }

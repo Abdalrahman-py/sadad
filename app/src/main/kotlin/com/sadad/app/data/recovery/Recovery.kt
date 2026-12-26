@@ -62,7 +62,9 @@ object Recovery {
         }
     val known = scope.outbox.snapshot().mapTo(HashSet()) { it.operationId }
     val fresh = copied.distinctBy { it.operationId }.filter { it.operationId !in known }
-    scope.outbox.append(fresh)
+    scope.repository
+        .queueing { scope.outbox.append(fresh) }
+        .getOrElse { throw IllegalArgumentException(it.message) }
     return fresh.size
   }
 

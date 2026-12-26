@@ -1,5 +1,6 @@
 package com.sadad.app.feature.settings
 
+import com.sadad.app.data.session.MoveState
 import com.sadad.app.feature.history.PeriodPreset
 import com.sadad.app.ui.theme.PaletteChoice
 import com.sadad.ledger.Cents
@@ -60,6 +61,9 @@ sealed interface Pending {
 
   data object SetPin : Pending
 
+  /** The owner confirms the new app works; [refused] is what they were told stays behind. */
+  data class FinishMove(val storeUserId: String, val refused: Int) : Pending
+
   /** [storeUserId] is the store the count was taken for; a different open store refuses. */
   data class SignOut(val storeUserId: String, val unsent: Int) : Pending
 
@@ -83,6 +87,8 @@ enum class SettingsError {
   SHARE_FAILED,
   /** An account action threw: nothing was half-confirmed on screen. */
   ACTION_FAILED,
+  /** The move did not finish: something is still unsent. */
+  MOVE_UNSENT,
 }
 
 /** What the shell must do once an action has finished. */
@@ -134,6 +140,15 @@ data class AppearanceState(
     val palette: PaletteChoice = PaletteChoice.DEFAULT,
 )
 
+/** The open store's move to the Play app. */
+data class MoveSlice(
+    val state: MoveState = MoveState.NOT_STARTED,
+    /** Queued, or still inside an undo window: finishing waits for them. */
+    val unsent: Int = 0,
+    /** Refused and not dismissed: shown, and left behind once confirmed. */
+    val refused: Int = 0,
+)
+
 /** The module slices side by side, plus what the modules share: dialogs, errors and outcomes. */
 data class SettingsState(
     val loaded: Boolean = false,
@@ -141,6 +156,8 @@ data class SettingsState(
     val devices: DevicesSlice = DevicesSlice(),
     val security: SecuritySlice = SecuritySlice(),
     val data: DataSlice = DataSlice(),
+    /** Null outside the com.sadad.app build. */
+    val move: MoveSlice? = null,
     val theme: ThemeChoice = ThemeChoice.SYSTEM,
     val suppliers: Boolean = false,
     val palette: PaletteChoice = PaletteChoice.DEFAULT,
