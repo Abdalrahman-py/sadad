@@ -364,7 +364,8 @@ describe("permissions and limits", () => {
     expect(form.get("autoApproveInstalls")).toBeNull();
     fireEvent.click(screen.getByLabelText("اعتماد الأجهزة الجديدة تلقائيًا"));
     fireEvent.click(screen.getByRole("button", { name: "حفظ التغييرات" }));
-    expect((save.mock.calls[1]?.[0] as FormData).get("autoApproveInstalls")).toBe("on");
+    const checked = save.mock.calls[1]?.[0] as FormData;
+    expect(checked.get("autoApproveInstalls")).toBe("on");
     // The fixture turns off export only; every other permission stays granted.
     expect(form.getAll("perm")).toEqual([
       "contacts",
