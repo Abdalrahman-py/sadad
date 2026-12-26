@@ -98,6 +98,7 @@ const remaining = async (id) => Number((await db.query(
           - coalesce((select sum(o.amount_cents) from public.sadid_offsets o
                       where o.store_id = d.store_id and (o.receivable_debt_id = d.id or o.payable_debt_id = d.id)), 0) as left
    from public.sadid_debts d where d.id = $1`, [id])).rows[0].left);
+
 async function applyBatch(cmds, permit = null) {
   await capability('write', cmds, permit);
   return (await db.query('select public.sadid_apply_batch($1) as result', [JSON.stringify(cmds)])).rows[0].result;

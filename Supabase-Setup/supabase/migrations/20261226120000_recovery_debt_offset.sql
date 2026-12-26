@@ -1,4 +1,4 @@
--- A recovery list may carry debt.offset: Quick Add queues it offline, and one refused it blocked the whole list.
+-- A recovery list may carry debt.offset: Quick Add queues it offline, and refusing it blocked the whole list.
 create or replace function sadid_private.approve_recovery(p_old uuid, p_new uuid, p_manifest jsonb, p_reason text) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare
