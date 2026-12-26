@@ -319,6 +319,10 @@ class ContactDetailViewModel(
     // The outbox write is not cancelled with this screen: it is one short write, not background
     // work, and the dialog the user confirmed already promised it.
     undoScope.launch {
+      if (!pending.settle(contactId)) {
+        reportError(appContext.getString(R.string.contacts_delete_failed))
+        return@launch
+      }
       store
           .archive(contactId, ARCHIVE_REASON)
           .fold(
@@ -428,7 +432,8 @@ class ContactDetailViewModel(
     // One short write, like the archive: the user already confirmed it, so it outlives the screen.
     undoScope.launch {
       try {
-        scope.append(commands)
+        if (pending.settle(contactId)) scope.append(commands)
+        else reportError(appContext.getString(R.string.contacts_delete_failed))
       } catch (cancelled: CancellationException) {
         throw cancelled
       } catch (_: Exception) {
@@ -494,6 +499,11 @@ class ContactDetailViewModel(
       val store = source.open()
       if (store == null) {
         reportError(appContext.getString(R.string.contacts_session_closed))
+        return null
+      }
+      // A new person still in the undo window is unknown to a write until their rows are queued.
+      if (!pending.settle(contactId)) {
+        reportError(appContext.getString(R.string.contacts_code_failed))
         return null
       }
       val failure = store.setWhatsAppCode(contact, code).exceptionOrNull()
