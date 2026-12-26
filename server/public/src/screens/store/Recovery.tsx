@@ -61,6 +61,7 @@ function preview(state: RecoveryState, detail: StoreDetail) {
               <Metric label="أشخاص" value={fmt(stats.byType["contact.create"] ?? 0)} />
               <Metric label="ديون" value={fmt(stats.byType["debt.create"] ?? 0)} />
               <Metric label="دفعات" value={fmt(stats.byType["payment.create"] ?? 0)} />
+              <Metric label="خصم من الرصيد" value={fmt(stats.byType["debt.offset"] ?? 0)} />
               <Metric label="إجمالي الديون" value={money(stats.debtCents)} />
               <Metric label="إجمالي الدفعات" value={money(stats.paymentCents)} />
             </div>
