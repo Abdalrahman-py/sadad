@@ -53,12 +53,17 @@ val leaseKeyY =
         .getOrElse("g9oiLjzP9j6aZMAk_X_Q45PKvEc5vYPRAfsfbFFdvSk")
 val sentryDsn = providers.gradleProperty("SADAD_SENTRY_DSN").getOrElse("")
 val sentryAuthToken = providers.environmentVariable("SENTRY_AUTH_TOKEN")
+// The Play bundle passes e.sadad.app (play-bundle.yml); SADAD_OLD_APP marks the com.sadad.app build
+// its users are asked to leave: another name and a grey icon.
+val appId = providers.gradleProperty("SADAD_APPLICATION_ID").getOrElse("com.sadad.app")
+val oldApp = providers.gradleProperty("SADAD_OLD_APP").getOrElse("false").toBooleanStrict()
 
 android {
   namespace = "com.sadad.app"
   buildFeatures {
     buildConfig = true
     compose = true
+    resValues = true
   }
   val supabaseUrl =
       providers
@@ -78,7 +83,7 @@ android {
     version = release(37) { minorApiLevel = 1 }
   }
   defaultConfig {
-    applicationId = "com.sadad.app"
+    applicationId = appId
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     minSdk = 26
     targetSdk = 36
@@ -96,6 +101,15 @@ android {
     // The in-app updater: team builds only. Play forbids an app updating itself outside Play.
     buildConfigField("boolean", "SELF_UPDATE", "false")
     manifestPlaceholders["allowCleartextTraffic"] = "false"
+    buildConfigField("boolean", "OLD_APP", "$oldApp")
+    manifestPlaceholders["appLabel"] = if (oldApp) "@string/app_name_old" else "@string/app_name"
+    // The launcher art's colours, back to front: the grey set only changes these.
+    val iconColors =
+        if (oldApp) listOf("#f0f0f0", "#cccccc", "#8c8c8c", "#404040")
+        else listOf("#e6fcf9", "#96ead4", "#1ba892", "#094842")
+    listOf("background", "light", "mid", "dark").zip(iconColors).forEach { (name, color) ->
+      resValue("color", "ic_launcher_$name", color)
+    }
   }
   signingConfigs {
     if (releaseSigningReady)
