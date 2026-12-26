@@ -88,6 +88,16 @@ async function apply(cmd, permit = null) {
   return (await db.query('select public.sadid_apply($1) as result', [cmd])).rows[0].result;
 }
 
+// What is still unpaid on a Debt: principal (or its latest correction) less payments and Offsets.
+const remaining = async (id) => Number((await db.query(
+  `select coalesce((select a.amount_cents from public.sadid_adjustments a
+                    where a.store_id = d.store_id and a.debt_id = d.id order by a.version desc limit 1), d.amount_cents)
+          - coalesce((select sum(p.amount_cents) from public.sadid_payments p
+                      where p.store_id = d.store_id and p.debt_id = d.id
+                        and not exists (select 1 from public.sadid_reversals r where r.store_id = p.store_id and r.payment_id = p.id)), 0)
+          - coalesce((select sum(o.amount_cents) from public.sadid_offsets o
+                      where o.store_id = d.store_id and (o.receivable_debt_id = d.id or o.payable_debt_id = d.id)), 0) as left
+   from public.sadid_debts d where d.id = $1`, [id])).rows[0].left);
 async function applyBatch(cmds, permit = null) {
   await capability('write', cmds, permit);
   return (await db.query('select public.sadid_apply_batch($1) as result', [JSON.stringify(cmds)])).rows[0].result;
@@ -866,15 +876,6 @@ try {
       const off100 = command('debt.offset', { receivableDebtId: debt100.entityId, payableDebtId: credit.entityId, amountCents: 10000 }, { dependsOn: [debt100.operationId, credit.operationId] });
       assert.equal((await apply(off100)).status, 'accepted');
 
-      const remaining = async (id) => Number((await db.query(
-        `select coalesce((select a.amount_cents from public.sadid_adjustments a
-                          where a.store_id = d.store_id and a.debt_id = d.id order by a.version desc limit 1), d.amount_cents)
-                - coalesce((select sum(p.amount_cents) from public.sadid_payments p
-                            where p.store_id = d.store_id and p.debt_id = d.id
-                              and not exists (select 1 from public.sadid_reversals r where r.store_id = p.store_id and r.payment_id = p.id)), 0)
-                - coalesce((select sum(o.amount_cents) from public.sadid_offsets o
-                            where o.store_id = d.store_id and (o.receivable_debt_id = d.id or o.payable_debt_id = d.id)), 0) as left
-         from public.sadid_debts d where d.id = $1`, [id])).rows[0].left);
       await db.exec('reset role');
       assert.equal(await remaining(debt100.entityId), 0, 'the new debt is settled by the offset');
       assert.equal(await remaining(credit.entityId), 15000, '150 of 250 credit remains');
@@ -1451,6 +1452,15 @@ try {
     const recovered = command('contact.create', { kind: 'customer', name: 'مدخل مستعاد' });
     const newInstallation = randomUUID();
 
+    // A customer with 300 Credit, then a Debt and its Offset the lost phone never sent.
+    const person = command('contact.create', { kind: 'customer', name: 'رصيد قبل الاسترداد', phone: '' });
+    const paid = command('debt.create', { contactId: person.entityId, amountCents: 500, direction: 'receivable' });
+    const payment = command('payment.create', { debtId: paid.entityId, amountCents: 500, method: 'cash' });
+    const credit = command('debt.create', { contactId: person.entityId, amountCents: 300, direction: 'payable', origin: 'overpayment' });
+    for (const cmd of [person, paid, payment, credit]) assert.equal((await apply(cmd)).status, 'accepted');
+    const debt = command('debt.create', { contactId: person.entityId, amountCents: 200, direction: 'receivable' });
+    const offset = command('debt.offset', { receivableDebtId: debt.entityId, payableDebtId: credit.entityId, amountCents: 200 }, { dependsOn: [debt.operationId] });
+
     // Revoke the lost installation as admin, then enroll and approve the replacement installation
     await asAdmin('admin', adminUser);
     await db.query('select public.sadid_revoke_installation($1, $2)', [installation, 'هاتف مفقود']);
@@ -1477,7 +1487,7 @@ try {
     const permit = (
       await db.query(
         'select public.sadid_approve_recovery($1, $2, $3, $4) as result',
-        [installation, newInstallation, JSON.stringify([recovered, contact]), 'استرداد معتمد للاختبار'],
+        [installation, newInstallation, JSON.stringify([recovered, contact, debt, offset]), 'استرداد معتمد للاختبار'],
       )
     ).rows[0].result.permitId;
 
@@ -1488,6 +1498,11 @@ try {
       apply({ ...recovered, payload: { name: 'محتوى غير معتمد' } }, permit),
       /recovery_not_authorized/,
     );
+
+    for (const cmd of [debt, offset]) assert.equal((await apply(cmd, permit)).status, 'accepted');
+    await db.exec('reset role');
+    assert.equal(await remaining(debt.entityId), 0, 'the recovered Debt is settled by its Offset');
+    assert.equal(await remaining(credit.entityId), 100, 'the Credit drops by the offset amount');
   });
 
   await check('service_role links a new store to its Auth user; only a store without history can be deleted', async () => {
