@@ -33,10 +33,13 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.sadad.app.AppGraph
 import com.sadad.app.LocalGraph
 import com.sadad.app.R
 import com.sadad.app.feature.notifications.DueReminders
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 
@@ -80,10 +83,10 @@ fun TopBarActions(content: @Composable RowScope.() -> Unit) {
 
 /**
  * The one bar: the [title] at the start, then the screen's actions and, on a tab's own page, the
- * bell with its unread count. A pushed page passes [onBack] and gets back instead of the bell. The
+ * bell with its [bellCount]. A pushed page passes [onBack] and gets back instead of the bell. The
  * bar owns the status-bar inset.
  */
-@OptIn(ExperimentalCoroutinesApi::class, ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun AppTopBar(
     title: String,
@@ -97,9 +100,7 @@ internal fun AppTopBar(
   val reminders = remember(context) { DueReminders.get(context) }
   val unread by
       remember(graph, reminders) {
-            (graph?.current ?: flowOf(null)).flatMapLatest { scope ->
-              if (scope == null) flowOf(0) else reminders.unreadCount(scope.account.storeUserId)
-            }
+            graph?.let { bellCount(it, reminders) } ?: flowOf(0)
           }
           .collectAsStateWithLifecycle(0)
   AppTopBarContent(
@@ -111,6 +112,18 @@ internal fun AppTopBar(
       actions = actions,
   )
 }
+
+/** The bell's number: the open store's refused entries and its unread reminders. */
+@OptIn(ExperimentalCoroutinesApi::class)
+internal fun bellCount(graph: AppGraph, reminders: DueReminders): Flow<Int> =
+    combine(
+        graph.refusedEntries.count,
+        graph.current.flatMapLatest { scope ->
+          if (scope == null) flowOf(0) else reminders.unreadCount(scope.account.storeUserId)
+        },
+    ) { refused, unread ->
+      refused + unread
+    }
 
 /** [AppTopBar] without its data sources, as the screen tests draw it. */
 @OptIn(ExperimentalMaterial3Api::class)

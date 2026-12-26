@@ -104,7 +104,7 @@
     <string name="settings_remove_store">إزالة هذا المتجر من الهاتف</string>
     <string name="settings_remove_title">إزالة المتجر من الهاتف</string>
     <string name="settings_remove_message">تُحذف بيانات المتجر ومفتاح هذا الهاتف ولا يمكن التراجع.</string>
-    <string name="settings_remove_unsent">لديك %1$s عمليات لم تُرسل بعد وستضيع. اضغط تأكيد مرتين للإزالة.</string>
+    <string name="settings_remove_lost">لديك %1$s إدخالات لم تُسجَّل في دفتر المتجر وستضيع. اضغط تأكيد مرتين للإزالة.</string>
     <string name="settings_remove_again">تأكيد مرة أخرى</string>
     <string name="settings_unsent">لديك %1$s عمليات لم تُرسل بعد</string>
     <string name="settings_confirm">تأكيد</string>

@@ -222,7 +222,7 @@ class OutboxTest : LedgerTestCase() {
   }
 
   @Test
-  fun cancelCascadesToQueuedDependentsAndDismissWaitsForThem() = runTest {
+  fun cancelCascadesToQueuedDependentsAndDismissTakesThemAllAtOnce() = runTest {
     val contact = contactCommand()
     val debt = debtCommand().copy(dependsOn = listOf(contact.operationId))
     val payment = paymentCommand().copy(dependsOn = listOf(debt.operationId))
@@ -236,9 +236,7 @@ class OutboxTest : LedgerTestCase() {
     assertEquals("cancelled", states[payment.operationId])
     assertTrue(outbox.snapshot().all { it.state == OutboxState.CANCELLED })
 
-    assertEquals(DismissResult.Blocked(debt.operationId), outbox.dismiss(contact.operationId))
-    assertEquals(DismissResult.Dismissed, outbox.dismiss(payment.operationId))
-    assertEquals(DismissResult.Dismissed, outbox.dismiss(debt.operationId))
+    // The payment depends on the contact only through the debt.
     assertEquals(DismissResult.Dismissed, outbox.dismiss(contact.operationId))
     assertTrue(db.outboxDao().all().isEmpty())
   }

@@ -23,6 +23,7 @@ import com.sadad.app.AppGraph
 import com.sadad.app.R
 import com.sadad.app.SadadApplication
 import com.sadad.app.data.db.Events
+import com.sadad.app.data.ledger.FirstDebt
 import com.sadad.app.feature.contacts.ContactsTag
 import com.sadad.app.feature.contacts.contactId
 import com.sadad.app.feature.contacts.seedCommands
@@ -30,6 +31,7 @@ import com.sadad.app.feature.history.HistoryTags
 import com.sadad.app.feature.home.HomeTags
 import com.sadad.app.feature.notifications.DueReminders
 import com.sadad.app.feature.notifications.Reminder
+import com.sadad.app.feature.notifications.refuseQueued
 import com.sadad.app.feature.people.PeopleTags
 import com.sadad.app.feature.photo.PhotoKind
 import com.sadad.app.feature.photo.PhotoStore
@@ -43,6 +45,7 @@ import com.sadad.app.testing.TestGraph
 import com.sadad.app.testing.seedContactPayment
 import com.sadad.app.testing.seedDebt
 import com.sadad.app.ui.AwaitingApproval
+import com.sadad.app.ui.BELL_TAG
 import com.sadad.app.ui.ContactDetail
 import com.sadad.app.ui.ContactForm
 import com.sadad.app.ui.Home
@@ -579,6 +582,48 @@ open class ScreenshotTest {
     seeded()
     app(Notifications, dark)
     shot("50-notifications", dark)
+  }
+
+  /** #461: refused entries above a reminder, the bell's count and the red dot on «المتجر». */
+  @Test
+  fun notificationsRefused() = both { dark ->
+    val people = seeded()
+    val reminders = DueReminders.get(ApplicationProvider.getApplicationContext())
+    awaiting {
+      val graph = checkNotNull(fixture)
+      val scope = checkNotNull(graph.graph.current.value)
+      scope.seedContactPayment(people[1], Cents(6_000))
+      graph.refuseQueued("overpayment")
+      scope.repository
+          .addContact("سعاد ناصر", null, null, null, FirstDebt(Cents(4_000)))
+          .getOrThrow()
+      graph.refuseQueued("contact_limit_reached")
+      reminders.record(
+          Reminder(
+              STORE_A,
+              "debt",
+              people[0],
+              "مريم حسن",
+              "متجري",
+              Cents(112_000),
+              "2026-12-24",
+              "today",
+              1,
+          )
+      )
+    }
+    try {
+      app(Home, dark)
+      shot("90-home-refused-bell-and-dot", dark)
+      compose.onNode(hasTestTag(BELL_TAG)).performClick()
+      settle()
+      shot("91-notifications-refused", dark)
+      compose.onAllNodes(hasText("تجاهل"))[0].performClick()
+      settle()
+      shot("92-notifications-refused-undo", dark)
+    } finally {
+      awaiting { reminders.forget(STORE_A) }
+    }
   }
 
   @Test

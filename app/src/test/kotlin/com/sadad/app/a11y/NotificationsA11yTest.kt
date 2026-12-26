@@ -1,9 +1,12 @@
 package com.sadad.app.a11y
 
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import com.sadad.app.feature.notifications.DueReminders
 import com.sadad.app.feature.notifications.NotificationsScreen
 import com.sadad.app.feature.notifications.Reminder
+import com.sadad.app.feature.notifications.seedRefusedPayment
 import com.sadad.app.ui.UiTestApplication
 import com.sadad.ledger.Cents
 import java.io.File
@@ -32,6 +35,22 @@ class NotificationsA11yTest {
   @Test fun notifications() = notifications(NORMAL_FONT)
 
   @Test fun notificationsAtLargestFont() = notifications(LARGEST_FONT)
+
+  @Test fun refusedEntries() = refused(NORMAL_FONT)
+
+  @Test fun refusedEntriesAtLargestFont() = refused(LARGEST_FONT)
+
+  private fun refused(fontScale: Float) = compose.withStore { fixture ->
+    awaiting { fixture.seedRefusedPayment() }
+    val reminders = DueReminders(File(temporary.root, "inbox.preferences_pb"), scope)
+    compose.showAt(fontScale) {
+      NotificationsScreen(reminders, "store", refused = fixture.graph.refusedEntries)
+    }
+    compose.waitUntil(AWAIT_MS) {
+      compose.onAllNodesWithText("سامي").fetchSemanticsNodes().isNotEmpty()
+    }
+    compose.assertAccessible(hasText("تجاهل"))
+  }
 
   private fun notifications(fontScale: Float) {
     val reminders = DueReminders(File(temporary.root, "inbox.preferences_pb"), scope)

@@ -13,6 +13,7 @@ import java.time.Instant
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.withContext
@@ -91,6 +92,14 @@ class PersonLedger(
         val state = store.load()
         state.view(pendingCommands(rows), failedOperations(rows), session.selfInstallationId, staff)
       }
+
+  /**
+   * The Debts and Payments that were not accepted, re-read when the ledger or the outbox change.
+   */
+  fun refused(): Flow<List<RefusedEntry>> =
+      combine(store.changes(), outbox.rows) { _, rows -> refusedEntries(rows, store) }
+          .distinctUntilChanged()
+          .flowOn(Dispatchers.Default)
 
   /** The trash's contacts, built by [LedgerState.view]; nothing queued changes that list. */
   fun archivedContacts(): Flow<List<ContactView>> =

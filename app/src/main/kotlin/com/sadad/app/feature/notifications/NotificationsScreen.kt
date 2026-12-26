@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Icon
@@ -16,6 +17,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -31,6 +33,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.sadad.app.LocalGraph
 import com.sadad.app.R
 import com.sadad.app.SadadApplication
 import com.sadad.app.ui.LocalAppSnackbar
@@ -40,10 +43,11 @@ import com.sadad.app.ui.components.SegmentedRow
 import com.sadad.app.ui.components.formatShekels
 import com.sadad.app.ui.components.isolated
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.withContext
 
 @Composable
-fun NotificationsScreen(modifier: Modifier = Modifier) {
+fun NotificationsScreen(modifier: Modifier = Modifier, onOpenContact: (String) -> Unit = {}) {
   val context = LocalContext.current
   val storeUserId by
       produceState<String?>(null) {
@@ -53,18 +57,27 @@ fun NotificationsScreen(modifier: Modifier = Modifier) {
       }
   val reminders =
       remember(context.applicationContext) { DueReminders.get(context.applicationContext) }
-  NotificationsScreen(reminders, storeUserId.orEmpty(), modifier)
+  NotificationsScreen(
+      reminders,
+      storeUserId.orEmpty(),
+      modifier,
+      LocalGraph.current?.refusedEntries,
+      onOpenContact,
+  )
 }
 
 /**
- * The Notifications board's «مواعيد الاستحقاق»: one card per reminder, unread ones marked with an
- * amber dot, read ones faded, and the footnote on when they arrive.
+ * The entries the server refused, pinned first in red until the owner dismisses each, then the
+ * Notifications board's «مواعيد الاستحقاق»: one card per reminder, unread ones marked with an amber
+ * dot, read ones faded, and the footnote on when they arrive.
  */
 @Composable
 fun NotificationsScreen(
     reminders: DueReminders,
     storeUserId: String,
     modifier: Modifier = Modifier,
+    refused: RefusedEntries? = null,
+    onOpenContact: (String) -> Unit = {},
 ) {
   val inbox = remember(reminders, storeUserId) { reminders.inbox(storeUserId) }
   val collected by inbox.collectAsState(initial = emptyList())
@@ -76,11 +89,23 @@ fun NotificationsScreen(
   LaunchedEffect(storeUserId, events.map { it.id }) {
     if (storeUserId.isNotEmpty()) reminders.markAllRead(storeUserId)
   }
+  // The value, not the state: the list would read the state itself and could lay the new rows out
+  // before the effect below has asked for the top.
+  val lines =
+      remember(refused) { refused?.lines ?: flowOf(emptyList()) }.collectAsState(emptyList()).value
+  val list = rememberLazyListState()
+  DisposableEffect(lines.map { it.entry.operationId }) {
+    // They arrive after the first frame, above a keyed item the list would otherwise stay on.
+    if (!list.canScrollBackward) list.requestScrollToItem(0)
+    onDispose {}
+  }
   LazyColumn(
       modifier.fillMaxSize(),
+      state = list,
       contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
       verticalArrangement = Arrangement.spacedBy(SegmentedGap),
   ) {
+    if (refused != null && lines.isNotEmpty()) refusedItems(lines, refused, onOpenContact)
     item(key = "head") {
       Text(
           stringResource(R.string.reminder_channel),

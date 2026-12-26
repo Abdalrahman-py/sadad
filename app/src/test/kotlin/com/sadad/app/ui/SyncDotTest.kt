@@ -8,15 +8,19 @@ import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.navigation.compose.rememberNavController
+import com.sadad.app.feature.notifications.refuseQueued
+import com.sadad.app.feature.notifications.seedRefusedPayment
 import com.sadad.app.testing.TestGraph
 import com.sadad.app.ui.theme.SadadTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -35,9 +39,36 @@ class SyncDotTest {
 
   @Test
   fun anEntryThatCannotBeSentShowsTheStuckDot() =
-      withStore(queued = false, SyncDot.STUCK, "المتجر، إدخالات لا يمكن إرسالها", stuck = true)
+      withStore(queued = false, SyncDot.STUCK, "المتجر، إدخالات لم تُقبل", stuck = true)
 
   @Test fun nothingWaitingShowsNoDot() = withStore(queued = false, SyncDot.NONE, "المتجر")
+
+  @Test
+  fun aRefusedPaymentKeepsTheDotRedUntilItIsDismissed() = withGraph { fixture ->
+    fixture.seedRefusedPayment()
+    assertEquals(SyncDot.STUCK, syncDot(fixture.graph).first())
+
+    val outbox = checkNotNull(fixture.graph.current.value).outbox
+    outbox.dismiss(outbox.snapshot().single().operationId)
+
+    assertEquals(SyncDot.NONE, syncDot(fixture.graph).first())
+  }
+
+  @Test
+  fun aRefusedContactEditAloneDoesNotTurnTheDotRed() = withGraph { fixture ->
+    fixture.seed {
+      val person = addContact("سامي", null, null, null, null).getOrThrow()
+      fixture.settleAll()
+      updateContact(person, "سامي حسن", null, null, null).getOrThrow()
+    }
+    fixture.refuseQueued("entity_version_changed")
+
+    assertEquals(SyncDot.NONE, syncDot(fixture.graph).first())
+  }
+
+  private fun withGraph(body: suspend (TestGraph) -> Unit) = runBlocking {
+    withTimeout(10_000) { TestGraph.signedIn().use { body(it) } }
+  }
 
   @Test
   fun pendingAndOfflineBadgesDifferInMoreThanColour() {

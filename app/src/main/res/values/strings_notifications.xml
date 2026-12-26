@@ -13,4 +13,15 @@
     <string name="reminders_footnote">تصلك تذكيرات الاستحقاق قبل الموعد بيوم وفي يومه. يمكن تغييرها من «المتجر».</string>
     <string name="reminder_dismissed">تم حذف الإشعار ونقله إلى المحذوفات.</string>
     <string name="reminder_undo">تراجع</string>
+    <string name="refused_title">لم تُقبل على هذا الجهاز</string>
+    <string name="refused_note">هذه الإدخالات غير محسوبة في أي رصيد.</string>
+    <string name="refused_debt">دين %1$s، %2$s</string>
+    <string name="refused_credit">رصيد من دفعة زائدة %1$s، %2$s</string>
+    <string name="refused_payment">دفعة %1$s، %2$s</string>
+    <string name="refused_reason">مرفوضة: %1$s</string>
+    <string name="refused_unsendable">لا يمكن إرسالها من هذا الجهاز.</string>
+    <string name="refused_unknown_person">شخص غير موجود على هذا الجهاز</string>
+    <string name="refused_dismiss">تجاهل</string>
+    <string name="refused_dismissed">سيُحذف الإدخال المرفوض وما يعتمد عليه.</string>
+    <string name="refused_waiting">إدخال يعتمد عليه ما زال بانتظار الإرسال. تجاهله بعد المزامنة.</string>
 </resources>

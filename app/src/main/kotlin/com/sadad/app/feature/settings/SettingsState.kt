@@ -63,10 +63,10 @@ sealed interface Pending {
   /** [storeUserId] is the store the count was taken for; a different open store refuses. */
   data class SignOut(val storeUserId: String, val unsent: Int) : Pending
 
-  /** [needed] confirmations are required: two when entries are unsent, else one. */
+  /** [needed] confirmations are required: two when [lost] entries go with the store, else one. */
   data class Remove(
       val storeUserId: String,
-      val unsent: Int,
+      val lost: Int,
       val confirmed: Int,
       val needed: Int,
   ) : Pending

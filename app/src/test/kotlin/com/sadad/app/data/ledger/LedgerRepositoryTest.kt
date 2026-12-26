@@ -410,6 +410,21 @@ class LedgerRepositoryTest : LedgerTestCase() {
   }
 
   @Test
+  fun discardingARefusedPersonTakesThePaymentOnTheirDebtToo() = runTest {
+    val repo = repository()
+    repo.load()
+    val person = contactCommand()
+    val debt = debtCommand().copy(dependsOn = listOf(person.operationId))
+    val payment = paymentCommand().copy(dependsOn = listOf(debt.operationId))
+    outbox.append(listOf(person, debt, payment))
+    outbox.settle(listOf(person, debt, payment).map { receiptOf(it, ReceiptStatus.REJECTED) })
+
+    assertTrue(repo.discardDraft(CONTACT_ID).isSuccess)
+
+    assertTrue(outbox.snapshot().isEmpty())
+  }
+
+  @Test
   fun discardingAQueuedOrAcceptedPersonIsRefused() = runTest {
     val repo = repository()
     repo.load()
