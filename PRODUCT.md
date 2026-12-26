@@ -43,7 +43,7 @@ Not a SaaS console. One operator and a few helpers running a small, real service
 - Roles: `admin` writes, `support` reads only. Dangerous actions need a reason and typing the username.
 - Temporary password: short one-time code (6 characters, capitals and digits, no look-alikes); the owner must
   change it at first sign-in, and the first phone to sign in becomes the approved first device.
-- The same GitHub Pages site will later also hold a landing page and the privacy page (`/sadad/privacy`).
+- The same GitHub Pages site will later also hold a landing page. The privacy policy lives at https://sites.google.com/view/sadad-privacy-policy/home.
 
 ## Brand Commitments
 

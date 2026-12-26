@@ -27,17 +27,13 @@ const CSP = [
 const contentSecurityPolicy = (): Plugin => ({
   name: "sadad-csp",
   apply: "build",
-  // The privacy page carries its own policy: no scripts, and its styles stay in the page.
-  transformIndexHtml: (_html, ctx) =>
-    ctx.filename.endsWith("privacy.html")
-      ? []
-      : [
-          {
-            tag: "meta",
-            attrs: { "http-equiv": "Content-Security-Policy", content: CSP },
-            injectTo: "head-prepend",
-          },
-        ],
+  transformIndexHtml: () => [
+    {
+      tag: "meta",
+      attrs: { "http-equiv": "Content-Security-Policy", content: CSP },
+      injectTo: "head-prepend",
+    },
+  ],
 });
 
 export default defineConfig({
@@ -49,15 +45,7 @@ export default defineConfig({
     outDir: "../../_site",
     emptyOutDir: true,
     // No data: URLs, so img-src and font-src stay 'self'.
-    assetsInlineLimit: 0,
-    // The public privacy page Play links to (/sadad/privacy), built next to the dashboard.
-    rollupOptions: {
-      input: {
-        main: fileURLToPath(new URL("index.html", import.meta.url)),
-        privacy: fileURLToPath(new URL("privacy.html", import.meta.url)),
-      },
-    },
-  },
+    assetsInlineLimit: 0,  },
   test: {
     environment: "happy-dom",
     include: ["tests/unit/**/*.test.{ts,tsx}"],
