@@ -34,7 +34,7 @@ class PendingEntries(private val windowMs: () -> Long = { UNDO_WINDOW_MS }) {
       internal val contactId: String,
       internal val store: QuickAddStore,
       internal val operationIds: List<String>,
-      /** The person this entry creates; no stored row names them until it is queued. */
+      /** The person this entry creates; the summaries list them a moment after the hold. */
       internal val newPerson: QuickAddPerson? = null,
   )
 

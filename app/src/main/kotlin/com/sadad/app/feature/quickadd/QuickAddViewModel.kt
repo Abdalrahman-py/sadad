@@ -185,7 +185,7 @@ class QuickAddViewModel(
   /** A save reading the chosen person's ledger; a new pick or save replaces it. */
   private var saveJob: Job? = null
 
-  /** New people whose first entry is still held, so the store's rows do not list them yet. */
+  /** New people whose first entry is held, until the store's summaries list them. */
   @Volatile private var held: List<PendingEntries.Entry> = emptyList()
 
   /** Every visible person, for the new-person checks and the phone-contacts lookup. */
@@ -233,7 +233,8 @@ class QuickAddViewModel(
     viewModelScope.launch {
       pending.undone.collect { entry ->
         if (entry == null) return@collect
-        if (entry in held) {
+        // Not only while in [held]: the summaries list a held person until their rewrite lands.
+        if (entry.newPerson != null) {
           held -= entry
           allPeople = allPeople.filter { it.id != entry.contactId }
         }
@@ -327,8 +328,10 @@ class QuickAddViewModel(
                   selected = selected,
                   // Restored after their save landed: creating them again would be refused.
                   newPerson = current.newPerson.takeIf { stored == null },
+                  // While saving, the balance already counts the entry still on screen.
                   overBalance =
-                      selected?.let { person -> facts.openBalances[person.id] } ?: Cents.ZERO,
+                      if (current.saving) current.overBalance
+                      else selected?.let { person -> facts.openBalances[person.id] } ?: Cents.ZERO,
                   step =
                       when {
                         current.step == QuickAddStep.PICKER && started != null ->
