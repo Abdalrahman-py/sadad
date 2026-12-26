@@ -8,7 +8,7 @@
     <application
         android:name=".SadadApplication"
         android:allowBackup="false"
-        android:label="@string/app_name"
+        android:label="${appLabel}"
         android:supportsRtl="true"
         android:enableOnBackInvokedCallback="true"
         android:usesCleartextTraffic="${allowCleartextTraffic}"

@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">سدد</string>
+    <string name="app_name_old">سدد (القديم)</string>
     <string name="nav_home">الرئيسية</string>
     <string name="nav_people">الأشخاص</string>
     <string name="nav_record_description">تسجيل دين أو دفعة</string>
