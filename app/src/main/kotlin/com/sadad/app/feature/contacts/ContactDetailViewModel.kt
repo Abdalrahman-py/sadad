@@ -381,8 +381,9 @@ class ContactDetailViewModel(
 
   /**
    * History on the server is append-only, so a delete is the ledger's own undo. A Debt is corrected
-   * to zero, refused while Payments or credit stand on it. A Payment reverses every part of the
-   * compound, then zeroes the credit Debt it left, refused once any of that credit was used.
+   * to zero, refused while Payments or credit stand on it. A Payment zeroes the credit Debt it
+   * left, refused once any of that credit was used, then reverses every part of the compound. Each
+   * reversal depends on that correction, so a refused one reverses nothing.
    */
   private fun deleteMovement(movementId: String) {
     val movement = mutable.value.movements.firstOrNull { it.id == movementId } ?: return
@@ -408,8 +409,17 @@ class ContactDetailViewModel(
         if (movement.kind == MovementKind.DEBT) {
           listOfNotNull(zeroed(movement.id))
         } else {
-          movement.parts.map { Commands.paymentReverse(origin, at, it, DELETE_REASON) } +
-              listOfNotNull(zeroed(movement.creditDebtId))
+          val correction = zeroed(movement.creditDebtId)
+          // Reversals sent without their correction would leave the credit standing.
+          if (movement.creditDebtId != null && correction == null) {
+            reportError(appContext.getString(R.string.contacts_delete_failed))
+            return
+          }
+          val after = listOfNotNull(correction?.operationId)
+          listOfNotNull(correction) +
+              movement.parts.map {
+                Commands.paymentReverse(origin, at, it, DELETE_REASON, dependsOn = after)
+              }
         }
     if (commands.isEmpty()) return
     dialogs.update { it.copy(submittingDelete = movementId) }

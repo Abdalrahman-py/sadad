@@ -702,10 +702,12 @@ class ContactDetailViewModelTest {
   fun reversingAnOverpayingPaymentQueuesTheReversalAndTheZeroCorrection() = runTest {
     TestGraph.signedIn().use { fixture ->
       val person = contact("سمير", contactId(1), minute = 0)
-      val owed = debt(person.entityId, amount = 25_000, minute = 1)
-      val paid = payment(owed.entityId, amount = 25_000, minute = 2)
+      val owed = debt(person.entityId, amount = 15_000, minute = 1)
+      val more = debt(person.entityId, amount = 10_000, minute = 1)
+      val paid = payment(owed.entityId, amount = 15_000, minute = 2)
+      val paidMore = payment(more.entityId, amount = 10_000, minute = 2)
       val credit = creditDebt(person.entityId, amount = 25_000, minute = 2)
-      fixture.seedCommands(listOf(person, owed, paid, credit))
+      fixture.seedCommands(listOf(person, owed, more, paid, paidMore, credit))
 
       val model =
           ContactDetailViewModel(fixture.graph.contactDetailSource(), person.entityId, context)
@@ -717,13 +719,23 @@ class ContactDetailViewModelTest {
 
       model.deleteConfirmed(state.movements.first { it.kind == MovementKind.PAYMENT }.id)
 
-      val rows = awaitOutbox(fixture, 2)
+      val rows = awaitOutbox(fixture, 3)
       assertEquals(
-          listOf(CommandType.PAYMENT_REVERSE, CommandType.DEBT_CORRECT),
+          "a credit spent elsewhere must refuse the reversals too",
+          listOf(
+              CommandType.DEBT_CORRECT,
+              CommandType.PAYMENT_REVERSE,
+              CommandType.PAYMENT_REVERSE,
+          ),
           rows.map { it.type },
       )
-      assertEquals(paid.entityId, (rows[0].command.payload() as PaymentReverse).paymentId)
-      val correction = rows[1].command.payload() as DebtCorrect
+      assertEquals(
+          setOf(paid.entityId, paidMore.entityId),
+          rows.drop(1).map { (it.command.payload() as PaymentReverse).paymentId }.toSet(),
+      )
+      val first = listOf(rows[0].operationId)
+      assertEquals(listOf(emptyList(), first, first), rows.map { it.command.dependsOn })
+      val correction = rows[0].command.payload() as DebtCorrect
       assertEquals(credit.entityId, correction.debtId)
       assertEquals(Cents.ZERO, correction.amountCents)
     }

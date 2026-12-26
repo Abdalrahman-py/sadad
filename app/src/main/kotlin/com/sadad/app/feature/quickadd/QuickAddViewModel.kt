@@ -1072,8 +1072,12 @@ class QuickAddViewModel(
                 Cents.ZERO,
             )
           }
-      val payments =
-          allocation.parts.mapIndexed { index, part ->
+      // With a credit the parts form a chain the credit ends, so one refusal takes all that follow.
+      // A chain, not a list on the credit: the server caps a command at 100 dependencies.
+      val chained = allocation.creditCents > Cents.ZERO
+      val payments = mutableListOf<LedgerCommand>()
+      allocation.parts.forEachIndexed { index, part ->
+        payments +=
             Commands.paymentCreate(
                 origin,
                 at,
@@ -1082,9 +1086,13 @@ class QuickAddViewModel(
                 current.method,
                 note,
                 entityId = if (index == 0) entryId else derivedId("payment-$index"),
-                dependsOn = if (part.debtPending) listOf(part.debtOperationId) else emptyList(),
+                dependsOn =
+                    listOfNotNull(
+                        payments.lastOrNull()?.operationId.takeIf { chained },
+                        part.debtOperationId.takeIf { part.debtPending },
+                    ),
             )
-          }
+      }
       if (allocation.creditCents <= Cents.ZERO) return payments
       return payments +
           Commands.debtCreate(
@@ -1097,6 +1105,7 @@ class QuickAddViewModel(
               if (payments.isEmpty()) note ?: creditNote else creditNote,
               debtOrigin = DebtOrigin.OVERPAYMENT,
               entityId = if (payments.isEmpty()) entryId else derivedId("credit"),
+              dependsOn = listOfNotNull(payments.lastOrNull()?.operationId),
           )
     }
     // A person created in this flow travels in the same batch, ahead of their first debt.
