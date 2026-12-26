@@ -1135,6 +1135,46 @@ class QuickAddFakeSourceTest {
     }
   }
 
+  /** Ticket 252: the summary counts the held payment before the form resets; it must not twice. */
+  @Test
+  fun theBalanceOnScreenDoesNotMoveWhileASaveIsInFlight() = runBlocking {
+    withTimeout(5_000) {
+      val debt = debt(C3, C1, 10_000, "2026-09-01T00:00:00Z").copy(direction = Direction.PAYABLE)
+      val supplier =
+          summary(C1, "مخبز الأمل", net = -10_000, openReceivable = 0, atHours = 1)
+              .copy(kind = ContactKind.SUPPLIER, openPayable = 10_000)
+      val source =
+          SummarySource(
+              jobs,
+              listOf(supplier),
+              person =
+                  ledger(contact(C1, "مخبز الأمل").copy(kind = ContactKind.SUPPLIER))
+                      .copy(debts = listOf(debt)),
+          )
+      val gate = CompletableDeferred<Unit>()
+      source.store.holdGate = gate
+      val model =
+          QuickAddViewModel(source, null, true, SavedStateHandle(), PendingEntries(60_000)).also {
+            viewModels.add(it)
+          }
+      model.state.first { it.loaded }
+      model.pick(C1)
+      model.toPayment()
+      model.press("6")
+      model.press("0")
+      model.save(context)
+      model.state.first { it.saving }
+
+      source.summaries.value = listOf(supplier.copy(name = "مخبز النور", openPayable = 4_000))
+      val during = model.state.first { it.selected?.name == "مخبز النور" }
+
+      assertEquals(Cents(10_000), during.overBalance)
+      gate.complete(Unit)
+      model.state.first { it.step == QuickAddStep.PICKER }
+      Unit
+    }
+  }
+
   /**
    * The first entry's rows stay held and the second stays on screen, so one more tap saves both.
    */

@@ -1485,12 +1485,29 @@ class LedgerRepositoryTest : LedgerTestCase() {
     val page = awaitPerson(id) { it.ledger.debts.isNotEmpty() }
     assertTrue(page.ledger.debts.single().pending)
     assertEquals(Cents(8_500), personLedger().wholeView().debts.single().amount)
+    assertTrue(personLedger().period(null, null).first().debts.single().pending)
 
     outbox.discardHeld(listOf(debt.operationId))
 
     awaitSummary { rows -> rows.single { it.contactId == id }.net == 0L }
     assertTrue(awaitPerson(id) { it.ledger.debts.isEmpty() }.ledger.debts.isEmpty())
     assertTrue(personLedger().wholeView().debts.isEmpty())
+    assertTrue(personLedger().period(null, null).first().debts.isEmpty())
+  }
+
+  /** Ticket 252: «تراجع» on a new person leaves no summary row behind. */
+  @Test
+  fun aHeldNewPersonHasASummaryUntilUndone() = runTest {
+    val repo = repository()
+    repo.load()
+    countedScope.launch { repo.followOutbox(db) }
+    val commands = listOf(contactCommand(), debtCommand(amount = 8_500))
+
+    outbox.hold(commands)
+    awaitSummary { rows -> rows.singleOrNull()?.net == 8_500L }
+
+    outbox.discardHeld(commands.map { it.operationId })
+    awaitSummary { rows -> rows.isEmpty() }
   }
 
   /** Ticket 252: a write check ignores held rows, which «تراجع» can still take back. */

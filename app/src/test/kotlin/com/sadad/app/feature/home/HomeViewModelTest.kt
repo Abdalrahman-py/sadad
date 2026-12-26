@@ -156,7 +156,12 @@ class HomeViewModelTest {
   fun aHeldDebtIsOnTodaysListAndInTheFiguresAndUndoTakesItBack() = runTest {
     TestGraph.signedIn().use { fixture ->
       val store = checkNotNull(fixture.graph.current.value)
-      val model = fixture.home(MovableClock(Instant.now(), ZoneId.systemDefault()))
+      // Offline, so the banner says how many rows are queued: a held one is not.
+      val model =
+          fixture.home(
+              MovableClock(Instant.now(), ZoneId.systemDefault()),
+              MutableStateFlow(SyncStatus.Offline),
+          )
       backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { model.state.collect {} }
       val person =
           store.repository
@@ -175,6 +180,7 @@ class HomeViewModelTest {
       val state = model.state.first { it.movements.isNotEmpty() && it.owedToStore == Cents(5_000) }
       assertTrue(state.movements.single().pending)
       assertEquals(Cents(5_000), state.debts)
+      assertEquals("only the person", 1, model.state.first { it.offline != null }.offline?.queued)
 
       store.outbox.discardHeld(listOf(held.operationId))
       model.state.first {
@@ -183,7 +189,12 @@ class HomeViewModelTest {
 
       store.outbox.hold(listOf(held))
       store.outbox.release(listOf(held.operationId))
-      val after = model.state.first { it.movements.isNotEmpty() && it.owedToStore == Cents(5_000) }
+      val after =
+          model.state.first {
+            it.offline?.queued == 2 &&
+                it.movements.isNotEmpty() &&
+                it.owedToStore == Cents(5_000)
+          }
       assertTrue(after.movements.single().pending)
       assertEquals(Cents(5_000), after.debts)
     }
