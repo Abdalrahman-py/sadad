@@ -1,5 +1,5 @@
--- Registers a device: a new store's first phone is active at once, every later one waits as
--- pending for an admin. The device cap is enforced at approval, never here.
+-- Registers a device: a new store's first phone is active at once. A later one is active at once
+-- only when the store auto-approves and is under its device cap; otherwise it waits as pending.
 create function sadid_private.enroll(
   p_installation uuid,
   p_key jsonb,
@@ -16,6 +16,7 @@ declare
   i sadid_private.installations;
   v_generation integer;
   v_first boolean;
+  v_approver text;
 begin
   if p_key ->> 'kty' is distinct from 'EC'
      or p_key ->> 'crv' is distinct from 'P-256'
@@ -58,8 +59,15 @@ begin
     returning * into i;
   else
     select coalesce(max(generation), 0) + 1 into v_generation from sadid_private.installations where store_id = v_store_id;
-    -- Any earlier row, revoked ones too, means a person already has to decide about this store.
+    -- After any earlier row, revoked ones too, only auto_approve_installs skips the admin.
     v_first := v_generation = 1;
+    -- The store row lock above makes the count safe.
+    v_approver := case
+      when v_first then 'first-phone'
+      when s.auto_approve_installs and (
+        select count(*) from sadid_private.installations where store_id = v_store_id and status = 'active'
+      ) < s.allowed_devices then 'auto-approve'
+    end;
     insert into sadid_private.installations(id, store_id, generation, public_key, label, staff_name, status, approved_by, approved_at)
     values (
       p_installation,
@@ -68,19 +76,19 @@ begin
       p_key,
       left(trim(coalesce(p_label, '')), 120),
       left(trim(coalesce(p_staff_name, '')), 80),
-      case when v_first then 'active' else 'pending' end,
-      case when v_first then 'first-phone' end,
-      case when v_first then clock_timestamp() end
+      case when v_approver is null then 'pending' else 'active' end,
+      v_approver,
+      case when v_approver is not null then clock_timestamp() end
     )
     returning * into i;
-    if v_first then
+    if v_approver is not null then
       insert into public.sadid_ledger_state(store_id) values (v_store_id) on conflict do nothing;
       insert into sadid_private.control_events(store_id, actor, kind, reason, details)
       values (
         v_store_id,
-        'first-phone',
+        v_approver,
         'installation.approved',
-        'أول جهاز لمتجر جديد',
+        case when v_first then 'أول جهاز لمتجر جديد' else 'اعتماد تلقائي' end,
         jsonb_build_object('installationId', i.id, 'generation', i.generation)
       );
     end if;

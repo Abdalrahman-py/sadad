@@ -494,6 +494,9 @@
           "allowedDevices": {
             "type": "integer"
           },
+          "autoApproveInstalls": {
+            "type": "boolean"
+          },
           "permissions": {
             "type": "object",
             "additionalProperties": {
@@ -545,6 +548,7 @@
           "verified",
           "debtorLimit",
           "allowedDevices",
+          "autoApproveInstalls",
           "permissions",
           "revision",
           "createdAt",
@@ -842,6 +846,9 @@
               }
             }
           },
+          "autoApproveInstalls": {
+            "type": "boolean"
+          },
           "status": {
             "type": "string",
             "enum": [
@@ -1061,7 +1068,7 @@
             "Bearer": []
           }
         ],
-        "description": "Signed: send x-sadad-installation, x-sadad-time (13-digit epoch ms), x-sadad-nonce (UUID) and x-sadad-signature (raw r||s, base64url) over contract/fixtures/mobile/proof.json's text. The signed route is the path from /v1 plus the query string. Registers this installation as pending, signed by the key it registers. Call it only while the installation is not active.",
+        "description": "Signed: send x-sadad-installation, x-sadad-time (13-digit epoch ms), x-sadad-nonce (UUID) and x-sadad-signature (raw r||s, base64url) over contract/fixtures/mobile/proof.json's text. The signed route is the path from /v1 plus the query string. Registers this installation, signed by the key it registers. It is active at once when it is the store's first, or when the store auto-approves and is under its device cap; otherwise pending. Call it only while the installation is not active.",
         "requestBody": {
           "required": true,
           "content": {
@@ -1091,7 +1098,7 @@
         },
         "responses": {
           "200": {
-            "description": "The installation, pending until an admin approves it",
+            "description": "The installation; a pending one waits for an admin's approval",
             "content": {
               "application/json": {
                 "schema": {

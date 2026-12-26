@@ -261,6 +261,76 @@ dbTest(
   },
 );
 
+/** Enrolls a fresh device and returns it with the status it got. */
+async function enrollNew(jwt: string, device?: Device) {
+  device ??= await newDevice();
+  const res = await send(jwt, device, "POST", "/v1/mobile/enroll", {
+    body: enrollBody(device),
+  });
+  assertEqual(res.status, 200);
+  const { installation } = await res.json();
+  return { device, status: installation.status as string };
+}
+
+const autoApprove = (storeId: number, on: boolean) =>
+  database.query(
+    "update public.stores set auto_approve_installs = $1 where id = $2",
+    [on, storeId],
+  );
+
+async function autoApprovals(storeId: number) {
+  return await database.query<{ id: string }>(
+    "select details ->> 'installationId' as id from sadid_private.control_events where store_id = $1 and actor = 'auto-approve' and kind = 'installation.approved'",
+    [storeId],
+  );
+}
+
+dbTest(
+  "auto-approve: a later installation is active with its control event, up to the limit",
+  async () => {
+    const store = await newStore(2);
+    await enrollNew(store.jwt);
+    await autoApprove(store.storeId, true);
+
+    const second = await enrollNew(store.jwt);
+    assertEqual(second.status, "active");
+    const events = [{ id: second.device.installationId }];
+    assertEqual(await autoApprovals(store.storeId), events);
+
+    assertEqual((await enrollNew(store.jwt)).status, "pending");
+    assertEqual(await autoApprovals(store.storeId), events);
+  },
+);
+
+dbTest(
+  "auto-approve leaves pending and revoked installations as they are",
+  async () => {
+    const store = await newStore(3);
+    await enrollNew(store.jwt);
+    const waiting = await enrollNew(store.jwt);
+    assertEqual(waiting.status, "pending");
+    await autoApprove(store.storeId, true);
+    assertEqual(
+      (await enrollNew(store.jwt, waiting.device)).status,
+      "pending",
+    );
+
+    await database.query(
+      "update sadid_private.installations set status = 'revoked' where id = $1",
+      [waiting.device.installationId],
+    );
+    const res = await send(
+      store.jwt,
+      waiting.device,
+      "POST",
+      "/v1/mobile/enroll",
+      { body: enrollBody(waiting.device) },
+    );
+    assertEqual((await res.json()).code, "installation_revoked");
+    assertEqual(await autoApprovals(store.storeId), []);
+  },
+);
+
 dbTest(
   "a batch of 3 operations returns 3 receipts; resending it returns the same receipts and writes no rows",
   async () => {

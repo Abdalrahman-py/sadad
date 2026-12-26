@@ -60,7 +60,7 @@ begin
   return jsonb_build_object('stores', v_rows, 'nextCursor', null);
 end $$;
 
--- p_changes: name, username, verified, debtorLimit, allowedDevices, permissions, status (active or suspended).
+-- p_changes: name, username, verified, debtorLimit, allowedDevices, permissions, autoApproveInstalls, status (active or suspended).
 create function sadid_private.admin_update_store(p_store bigint, p_changes jsonb) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare
