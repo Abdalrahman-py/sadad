@@ -102,8 +102,7 @@ android {
     buildConfigField("boolean", "SELF_UPDATE", "false")
     manifestPlaceholders["allowCleartextTraffic"] = "false"
     buildConfigField("boolean", "OLD_APP", "$oldApp")
-    manifestPlaceholders["appLabel"] =
-        if (oldApp) "@string/app_name_old" else "@string/app_name"
+    manifestPlaceholders["appLabel"] = if (oldApp) "@string/app_name_old" else "@string/app_name"
     // The launcher art's colours, back to front: the grey set only changes these.
     val iconColors =
         if (oldApp) listOf("#f0f0f0", "#cccccc", "#8c8c8c", "#404040")
