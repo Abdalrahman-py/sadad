@@ -53,7 +53,8 @@ class AuthApi(client: OkHttpClient, supabaseUrl: String, publishableKey: String)
   suspend fun signOut(accessToken: String) {
     transport.json(
         Request.Builder()
-            .url("$base/auth/v1/logout")
+            // The server's default scope is global, which signs out the store's other phones too.
+            .url("$base/auth/v1/logout?scope=local")
             .header("Authorization", "Bearer $accessToken")
             .post("".toRequestBody(JSON_MEDIA_TYPE))
             .build()

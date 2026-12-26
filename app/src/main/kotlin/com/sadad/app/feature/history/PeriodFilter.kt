@@ -38,6 +38,7 @@ fun PeriodFilter(
   val chips =
       listOf<Chip<PeriodPreset?>>(
           Chip(PeriodPreset.DAY, stringResource(R.string.history_period_day)),
+          Chip(PeriodPreset.WEEK, stringResource(R.string.history_period_week)),
           Chip(PeriodPreset.MONTH, stringResource(R.string.history_period_month)),
           Chip(PeriodPreset.YEAR, stringResource(R.string.history_period_year)),
           Chip(PeriodPreset.ALL, stringResource(R.string.history_period_all)),
@@ -51,6 +52,7 @@ fun PeriodFilter(
       tagFor = { preset ->
         when (preset) {
           PeriodPreset.DAY -> HistoryTags.PERIOD_DAY
+          PeriodPreset.WEEK -> HistoryTags.PERIOD_WEEK
           PeriodPreset.MONTH -> HistoryTags.PERIOD_MONTH
           PeriodPreset.YEAR -> HistoryTags.PERIOD_YEAR
           PeriodPreset.ALL -> HistoryTags.PERIOD_ALL

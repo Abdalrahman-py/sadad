@@ -53,12 +53,17 @@ val leaseKeyY =
         .getOrElse("g9oiLjzP9j6aZMAk_X_Q45PKvEc5vYPRAfsfbFFdvSk")
 val sentryDsn = providers.gradleProperty("SADAD_SENTRY_DSN").getOrElse("")
 val sentryAuthToken = providers.environmentVariable("SENTRY_AUTH_TOKEN")
+// The Play bundle passes e.sadad.app (play-bundle.yml); SADAD_OLD_APP marks the com.sadad.app build
+// its users are asked to leave: another name and a grey icon.
+val appId = providers.gradleProperty("SADAD_APPLICATION_ID").getOrElse("com.sadad.app")
+val oldApp = providers.gradleProperty("SADAD_OLD_APP").getOrElse("false").toBooleanStrict()
 
 android {
   namespace = "com.sadad.app"
   buildFeatures {
     buildConfig = true
     compose = true
+    resValues = true
   }
   val supabaseUrl =
       providers
@@ -74,10 +79,11 @@ android {
   // the releases, the checksums and the signing key it publishes with.
   val updateRepo = providers.gradleProperty("SADAD_UPDATE_REPO").getOrElse("Abdalrahman-py/sadad")
   compileSdk {
-    version = release(37)
+    // Compose 1.13 (BOM 2026.12.00) requires compiling against API 37.1.
+    version = release(37) { minorApiLevel = 1 }
   }
   defaultConfig {
-    applicationId = "com.sadad.app"
+    applicationId = appId
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     minSdk = 26
     targetSdk = 36
@@ -95,6 +101,15 @@ android {
     // The in-app updater: team builds only. Play forbids an app updating itself outside Play.
     buildConfigField("boolean", "SELF_UPDATE", "false")
     manifestPlaceholders["allowCleartextTraffic"] = "false"
+    buildConfigField("boolean", "OLD_APP", "$oldApp")
+    manifestPlaceholders["appLabel"] = if (oldApp) "@string/app_name_old" else "@string/app_name"
+    // The launcher art's colours, back to front: the grey set only changes these.
+    val iconColors =
+        if (oldApp) listOf("#f0f0f0", "#cccccc", "#8c8c8c", "#404040")
+        else listOf("#e6fcf9", "#96ead4", "#1ba892", "#094842")
+    listOf("background", "light", "mid", "dark").zip(iconColors).forEach { (name, color) ->
+      resValue("color", "ic_launcher_$name", color)
+    }
   }
   signingConfigs {
     if (releaseSigningReady)
@@ -172,6 +187,12 @@ val contract = rootProject.layout.projectDirectory.dir("contract")
 tasks.withType<Test>().configureEach {
   inputs.dir(contract).withPropertyName("contract").withPathSensitivity(PathSensitivity.RELATIVE)
   systemProperty("sadad.fixtures", contract.dir("fixtures").asFile.absolutePath)
+  // Robolectric fetches android-all at test time; Central rate-limits CI (429), so it uses Google's
+  // Maven Central mirror, the same one settings.gradle.kts uses for org.robolectric.
+  systemProperty(
+      "robolectric.dependency.repo.url",
+      "https://maven-central.storage-download.googleapis.com/maven2/",
+  )
   // The migration test builds a v1 database from Room's exported schema, so the JSON Room wrote
   // reaches the test the same way: a path property, not a copy in the build directory.
   val schemas = layout.projectDirectory.dir("schemas")
@@ -182,6 +203,12 @@ tasks.withType<Test>().configureEach {
   // (stack trace: FileDescriptorInterceptor.setInt, "Failed to interact with raw FileDescriptor
   // internals"). This is the one opening Robolectric's own build gives its tests for that.
   jvmArgs("--add-opens=java.base/jdk.internal.access=ALL-UNNAMED")
+  // ScreenshotTest writes PNGs only when given a folder (ui-screenshots.yml); hardware PixelCopy
+  // draws elevation shadows the way a phone does.
+  providers.gradleProperty("sadadScreenshots").orNull?.let {
+    systemProperty("sadad.screenshots", it)
+    systemProperty("robolectric.pixelCopyRenderMode", "hardware")
+  }
 }
 
 // `contract/errors.json` is the one source; the app reads it as the `errors.json` asset.

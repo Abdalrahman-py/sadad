@@ -8,32 +8,31 @@ import android.net.Uri
 import android.provider.Settings
 import android.widget.Toast
 import androidx.annotation.DrawableRes
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Badge
+import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
+import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.ToggleButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -44,11 +43,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -57,20 +54,22 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.sadad.app.BuildConfig
 import com.sadad.app.R
+import com.sadad.app.data.session.MoveState
 import com.sadad.app.feature.photo.PhotoKind
 import com.sadad.app.feature.photo.PhotoStore
 import com.sadad.app.feature.updates.UpdateState
+import com.sadad.app.ui.components.SegmentedGap
 import com.sadad.app.ui.components.formatCents
-import com.sadad.app.ui.theme.sadadPalette
+import com.sadad.app.ui.components.segmentShape
+import com.sadad.app.ui.theme.PaletteChoice
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -79,9 +78,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /*
- * The المتجر tab, section by section, as `boards/Store.dc.html` draws it: white cards with a 1 dp
- * line border (18 dp corners for the store card, 13 dp for the rest), 56 dp rows ending in the
- * board's 18 dp chevron, and the page's 18 dp gutter.
+ * The المتجر tab, section by section: the store card, then each section as a heading over a
+ * segmented group of stock list items ending in a switch or a chevron (ticket 222).
  */
 
 internal fun LazyListScope.storeCard(
@@ -89,101 +87,105 @@ internal fun LazyListScope.storeCard(
     commands: StoreModule,
     storesOpen: Boolean,
     onToggleStores: () -> Unit,
-    onOpenPhoto: () -> Unit,
     onAddStore: () -> Unit,
     onPickStore: () -> Unit,
 ) {
   val open = store.accounts.firstOrNull { it.active }?.storeUserId
   item {
-    val p = sadadPalette
-    BoardCard(radius = 16.dp) {
-      Row(
-          modifier = Modifier.fillMaxWidth().padding(16.dp),
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(12.dp),
+    // Hidden with one store: nothing to switch to, and adding a second one waits on #296. A
+    // phone that already holds two keeps it, or it could not reach the other store.
+    val switches = store.accounts.size > 1
+    val listed = if (switches && storesOpen) store.accounts.size + 1 else 0
+    val count = 1 + (if (switches) 1 else 0) + listed
+    Column(verticalArrangement = Arrangement.spacedBy(SegmentedGap)) {
+      val edit = stringResource(R.string.settings_edit_profile_description)
+      SegmentedListItem(
+          onClick = { commands.editProfile(store) },
+          shapes = rowShapes(0, count),
+          colors = rowColors(),
+          leadingContent = { StorePhoto(open) },
+          supportingContent = {
+            Text(stringResource(R.string.settings_user_line, store.userName))
+          },
+          modifier =
+              Modifier.testTag(SettingsTags.PROFILE).semantics {
+                role = Role.Button
+                onClick(label = edit) {
+                  commands.editProfile(store)
+                  true
+                }
+              },
       ) {
-        StorePhoto(open, onOpenPhoto)
-        val description = stringResource(R.string.settings_edit_profile_description)
-        Column(
-            modifier =
-                Modifier.weight(1f)
-                    .heightIn(min = 48.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .clickable(onClickLabel = description, role = Role.Button) {
-                      commands.editProfile(store)
-                    }
-                    .semantics(mergeDescendants = true) {}
-                    .testTag(SettingsTags.PROFILE)
-                    .padding(vertical = 4.dp),
-            verticalArrangement = Arrangement.Center,
-        ) {
-          Text(
-              text =
-                  store.storeName.ifBlank {
-                    store.accounts.firstOrNull { it.active }?.username.orEmpty()
-                  },
-              color = p.text,
-              style = MaterialTheme.typography.titleMedium,
-              maxLines = 1,
-              overflow = TextOverflow.Ellipsis,
-          )
-          Text(
-              text = stringResource(R.string.settings_user_line, store.userName),
-              color = p.muted,
-              fontSize = 13.sp,
-              lineHeight = 20.sp,
-              maxLines = 1,
-              overflow = TextOverflow.Ellipsis,
-          )
-        }
-        // Hidden with one store: nothing to switch to, and adding a second one waits on #296. A
-        // phone that already holds two keeps it, or it could not reach the other store.
-        if (store.accounts.size > 1) {
-          // The board draws this 40 dp tall; the 48 dp touch target is the shell's rule.
-          Surface(
-              onClick = onToggleStores,
-              shape = RoundedCornerShape(12.dp),
-              color = p.surface,
-              contentColor = linkColor(),
-              modifier = Modifier.heightIn(min = 48.dp).testTag(SettingsTags.SWITCHER),
-          ) {
-            Box(Modifier.padding(horizontal = 12.dp, vertical = 12.dp), Alignment.Center) {
-              Text(
-                  stringResource(R.string.settings_switcher),
-                  style = MaterialTheme.typography.labelLarge,
+        Text(
+            store.storeName.ifBlank {
+              store.accounts.firstOrNull { it.active }?.username.orEmpty()
+            },
+            style = MaterialTheme.typography.titleMedium,
+        )
+      }
+      if (switches) {
+        val expanded =
+            stringResource(
+                if (storesOpen) R.string.settings_stores_open else R.string.settings_stores_closed
+            )
+        SegmentedListItem(
+            onClick = onToggleStores,
+            shapes = rowShapes(1, count),
+            colors = rowColors(),
+            trailingContent = {
+              Icon(
+                  painterResource(R.drawable.ic_chevron_down_wide),
+                  contentDescription = null,
+                  modifier = Modifier.size(24.dp).rotate(if (storesOpen) 180f else 0f),
               )
-            }
-          }
+            },
+            modifier =
+                Modifier.testTag(SettingsTags.SWITCHER).semantics {
+                  role = Role.Button
+                  stateDescription = expanded
+                },
+        ) {
+          Text(stringResource(R.string.settings_switcher))
         }
       }
-      if (storesOpen) {
-        HorizontalDivider(color = p.line)
-        Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-          for (saved in store.accounts) {
-            StoreRow(
-                saved,
-                onPick = {
-                  if (!saved.active) commands.switchTo(saved.storeUserId)
-                  onPickStore()
-                },
-            )
-          }
-          AddStoreRow(
-              onAddStore = {
+      if (listed > 0) {
+        store.accounts.forEachIndexed { index, saved ->
+          val name = saved.storeName.ifBlank { saved.username }
+          SegmentedListItem(
+              onClick = {
+                if (!saved.active) commands.switchTo(saved.storeUserId)
                 onPickStore()
-                onAddStore()
-              }
-          )
+              },
+              shapes = rowShapes(2 + index, count),
+              colors = rowColors(),
+              leadingContent = { Initials(name) },
+          ) {
+            Text(name)
+          }
+        }
+        SegmentedListItem(
+            onClick = {
+              onPickStore()
+              onAddStore()
+            },
+            shapes = rowShapes(count - 1, count),
+            colors = rowColors(),
+            leadingContent = {
+              Icon(painterResource(R.drawable.ic_record), contentDescription = null)
+            },
+            modifier = Modifier.testTag(SettingsTags.ADD_STORE),
+        ) {
+          Text(stringResource(R.string.settings_add_store), color = linkColor())
         }
       }
     }
   }
 }
 
-/** The store's photo, or the shop glyph when it has none; tapping it opens the photo editor. */
+/** The store's photo, or the shop glyph when it has none. Decorative: what it sits in says more. */
 @Composable
-private fun StorePhoto(storeUserId: String?, onOpenPhoto: () -> Unit) {
-  val p = sadadPalette
+internal fun StorePhoto(storeUserId: String?) {
+  val scheme = MaterialTheme.colorScheme
   val context = LocalContext.current
   val photos = remember(context) { PhotoStore.get(context) }
   val revision by photos.changes.collectAsState()
@@ -193,17 +195,8 @@ private fun StorePhoto(storeUserId: String?, onOpenPhoto: () -> Unit) {
       withContext(Dispatchers.IO) { photos.load(id, PhotoKind.STORE) }
     }
   }
-  val description = stringResource(R.string.photo_store)
   Box(
-      modifier =
-          Modifier.size(48.dp)
-              .clip(RoundedCornerShape(12.dp))
-              .background(p.primary)
-              .clickable(enabled = storeUserId != null, role = Role.Button) {
-                if (storeUserId != null) onOpenPhoto()
-              }
-              .semantics { contentDescription = description }
-              .testTag(SettingsTags.PHOTO),
+      Modifier.size(48.dp).clip(MaterialTheme.shapes.medium).background(scheme.primary),
       contentAlignment = Alignment.Center,
   ) {
     val image = bitmap
@@ -218,84 +211,8 @@ private fun StorePhoto(storeUserId: String?, onOpenPhoto: () -> Unit) {
       Icon(
           painterResource(R.drawable.ic_store),
           contentDescription = null,
-          tint = Color.White,
+          tint = scheme.onPrimary,
           modifier = Modifier.size(24.dp),
-      )
-    }
-  }
-}
-
-/** One saved store in the expanded switcher: its 32 dp initials block, then its name. */
-@Composable
-private fun StoreRow(store: SavedStore, onPick: () -> Unit) {
-  val p = sadadPalette
-  val name = store.storeName.ifBlank { store.username }
-  Surface(
-      onClick = onPick,
-      shape = RoundedCornerShape(12.dp),
-      color = Color.Transparent,
-      modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
-  ) {
-    Row(
-        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-      Initials(name)
-      Text(
-          text = name,
-          color = p.text,
-          fontSize = 15.sp,
-          maxLines = 1,
-          overflow = TextOverflow.Ellipsis,
-      )
-    }
-  }
-}
-
-/** «إضافة متجر»: the board's dashed circle with a plus, then the link-coloured label. */
-@Composable
-private fun AddStoreRow(onAddStore: () -> Unit) {
-  val p = sadadPalette
-  val link = linkColor()
-  Surface(
-      onClick = onAddStore,
-      shape = RoundedCornerShape(12.dp),
-      color = Color.Transparent,
-      modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag(SettingsTags.ADD_STORE),
-  ) {
-    Row(
-        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-      Box(
-          Modifier.size(32.dp).drawBehind {
-            val stroke = 1.5.dp.toPx()
-            drawCircle(
-                color = p.muted,
-                radius = size.minDimension / 2 - stroke / 2,
-                style =
-                    Stroke(
-                        width = stroke,
-                        pathEffect =
-                            PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx())),
-                    ),
-            )
-          },
-          contentAlignment = Alignment.Center,
-      ) {
-        Icon(
-            painterResource(R.drawable.ic_record),
-            contentDescription = null,
-            tint = link,
-            modifier = Modifier.size(16.dp),
-        )
-      }
-      Text(
-          stringResource(R.string.settings_add_store),
-          color = link,
-          style = MaterialTheme.typography.labelLarge,
       )
     }
   }
@@ -307,72 +224,136 @@ private fun AddStoreRow(onAddStore: () -> Unit) {
  */
 private const val SHOW_RECOVERY = false
 
-internal fun LazyListScope.devicesSection(devices: DevicesSlice, navigation: SettingsNavigation) {
+private const val PLAY_PAGE = "https://play.google.com/store/apps/details?id=e.sadad.app"
+
+/** The old app's move to the Play app (#486). */
+internal fun LazyListScope.moveSection(
+    move: MoveSlice,
+    commands: MoveModule,
+    error: SettingsError?,
+    context: Context,
+) {
   item {
-    val p = sadadPalette
-    val waiting = devices.unsent > 0
-    Section(stringResource(R.string.settings_devices_heading)) {
-      BoardCard(radius = 12.dp) {
-        Row(
-            modifier =
-                Modifier.fillMaxWidth()
-                    .background(if (waiting) p.creditSoft else Color.Transparent)
-                    .padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-          Box(Modifier.size(12.dp).background(statusColor(devices), CircleShape))
-          Column(Modifier.weight(1f)) {
-            Text(
-                text =
-                    if (waiting) waitingText(devices.unsent)
-                    else stringResource(R.string.settings_sync_all_sent),
-                color = p.text,
-                style = MaterialTheme.typography.titleSmall,
-            )
-            syncDetail(devices)?.let { detail ->
-              Text(detail, color = p.muted, fontSize = 12.sp, lineHeight = 18.sp)
-            }
-            val lastSync = devices.lastSyncAt
-            Text(
-                if (lastSync == null) stringResource(R.string.settings_sync_never)
-                else
-                    stringResource(
-                        R.string.settings_sync_last,
-                        DateTimeFormatter.ofPattern("dd/MM/yyyy · HH:mm:ss", Locale.US)
-                            .withZone(ZoneId.systemDefault())
-                            .format(Instant.ofEpochMilli(lastSync)),
-                    ),
-                color = p.muted,
-                fontSize = 12.sp,
-                lineHeight = 18.sp,
-            )
-          }
-          Surface(
-              onClick = navigation.onSyncNow,
-              shape = RoundedCornerShape(12.dp),
-              color = if (waiting) p.card else p.surface,
-              contentColor = linkColor(),
-              modifier = Modifier.heightIn(min = 48.dp).testTag(SettingsTags.SYNC_NOW),
-          ) {
-            Box(Modifier.padding(horizontal = 12.dp, vertical = 12.dp), Alignment.Center) {
-              Text(
-                  stringResource(R.string.settings_sync_now),
-                  style = MaterialTheme.typography.labelLarge,
+    Section(stringResource(R.string.settings_move_heading)) {
+      if (move.state == MoveState.NOT_STARTED) {
+        LinkItem(
+            index = 0,
+            count = 1,
+            title = stringResource(R.string.settings_move_start),
+            detail = stringResource(R.string.settings_move_start_detail),
+            tag = SettingsTags.MOVE_START,
+            onClick = commands::start,
+        )
+        return@Section
+      }
+      val finished = move.state == MoveState.FINISHED
+      val lines = buildList {
+        add(
+            if (finished) stringResource(R.string.settings_move_finished)
+            else stringResource(R.string.settings_move_unsent, move.unsent)
+        )
+        if (move.refused > 0) add(stringResource(R.string.settings_move_refused, move.refused))
+      }
+      Text(
+          lines.joinToString("\n"),
+          modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+          style = MaterialTheme.typography.bodyMedium,
+      )
+      val count = if (finished) 2 else 3
+      LinkItem(
+          index = 0,
+          count = count,
+          title = stringResource(R.string.settings_move_play),
+          detail = null,
+          tag = SettingsTags.MOVE_PLAY,
+          onClick = {
+            runCatching {
+              context.startActivity(
+                  Intent(Intent.ACTION_VIEW, Uri.parse(PLAY_PAGE))
+                      .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
               )
             }
-          }
-        }
-        if (SHOW_RECOVERY) {
-          HorizontalDivider(color = p.line)
-          LinkRow(
-              title = stringResource(R.string.settings_recovery),
-              detail = stringResource(R.string.settings_recovery_sub),
-              tag = SettingsTags.RECOVERY,
-              onClick = navigation.onOpenRecovery,
-              icon = RowIcon.PHONE,
-          )
-        }
+          },
+      )
+      if (!finished) {
+        LinkItem(
+            index = 1,
+            count = count,
+            title = stringResource(R.string.settings_move_finish),
+            detail = null,
+            tag = SettingsTags.MOVE_FINISH,
+            onClick = commands::requestFinish,
+            enabled = move.unsent == 0,
+        )
+      }
+      LinkItem(
+          index = count - 1,
+          count = count,
+          title = stringResource(R.string.settings_move_cancel),
+          detail = null,
+          tag = SettingsTags.MOVE_CANCEL,
+          onClick = commands::cancel,
+      )
+      error
+          ?.takeIf { it == SettingsError.MOVE_UNSENT }
+          ?.let { Box(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) { ErrorLine(it) } }
+    }
+  }
+}
+
+internal fun LazyListScope.devicesSection(devices: DevicesSlice, navigation: SettingsNavigation) {
+  item {
+    val waiting = devices.unsent > 0
+    val count = if (SHOW_RECOVERY) 3 else 2
+    Section(stringResource(R.string.settings_devices_heading)) {
+      SegmentedListItem(
+          onClick = navigation.onSyncNow,
+          shapes = rowShapes(0, count),
+          modifier = Modifier.testTag(SettingsTags.SYNC_NOW).semantics { role = Role.Button },
+          leadingContent = {
+            Box(Modifier.size(12.dp).background(statusColor(devices), CircleShape))
+          },
+          supportingContent = syncDetail(devices)?.let { detail -> { Text(detail) } },
+          trailingContent = {
+            // The row is the button; the word says what a tap does.
+            Text(
+                stringResource(R.string.settings_sync_now),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary,
+            )
+          },
+          colors = rowColors(),
+      ) {
+        Text(
+            if (waiting) waitingText(devices.unsent)
+            else stringResource(R.string.settings_sync_all_sent)
+        )
+      }
+      val lastSync = devices.lastSyncAt
+      SegmentedListItem(shapes = rowShapes(1, count), colors = rowColors()) {
+        Text(
+            if (lastSync == null) stringResource(R.string.settings_sync_never)
+            else
+                stringResource(
+                    R.string.settings_sync_last,
+                    DateTimeFormatter.ofPattern("dd/MM/yyyy · HH:mm:ss", Locale.US)
+                        .withZone(ZoneId.systemDefault())
+                        .format(Instant.ofEpochMilli(lastSync)),
+                ),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+      }
+      if (SHOW_RECOVERY) {
+        LinkItem(
+            index = 2,
+            count = count,
+            title = stringResource(R.string.settings_recovery),
+            detail = stringResource(R.string.settings_recovery_sub),
+            tag = SettingsTags.RECOVERY,
+            onClick = navigation.onOpenRecovery,
+            icon = RowIcon.PHONE,
+        )
       }
     }
   }
@@ -384,44 +365,47 @@ internal fun LazyListScope.securitySection(
     navigation: SettingsNavigation,
 ) {
   item {
-    val p = sadadPalette
+    val count = if (security.biometricAvailable) 4 else 3
+    var index = 0
     Section(stringResource(R.string.settings_security_heading)) {
-      BoardCard(radius = 12.dp) {
-        SwitchLine(
-            title = stringResource(R.string.settings_lock_enable),
-            detail = stringResource(R.string.settings_lock_enable_sub),
-            checked = security.lockOn,
-            onChange = commands::setLockEnabled,
-        )
-        if (security.biometricAvailable) {
-          HorizontalDivider(color = p.line)
-          SwitchLine(
-              title = stringResource(R.string.settings_lock_biometric),
-              detail = stringResource(R.string.settings_lock_biometric_sub),
-              checked = security.biometricEnabled,
-              onChange = commands::setBiometric,
-          )
-        }
-        HorizontalDivider(color = p.line)
-        LinkRow(
-            title =
-                stringResource(
-                    if (security.pinSet) R.string.settings_lock_change_pin
-                    else R.string.settings_lock_create_pin
-                ),
-            detail = null,
-            tag = null,
-            onClick = commands::requestPin,
-            minHeight = 52.dp,
-        )
-        LinkRow(
-            title = stringResource(R.string.settings_change_password),
-            detail = null,
-            tag = null,
-            onClick = navigation.onChangePassword,
-            minHeight = 52.dp,
+      SwitchItem(
+          index = index++,
+          count = count,
+          title = stringResource(R.string.settings_lock_enable),
+          detail = stringResource(R.string.settings_lock_enable_sub),
+          checked = security.lockOn,
+          onChange = commands::setLockEnabled,
+      )
+      if (security.biometricAvailable) {
+        SwitchItem(
+            index = index++,
+            count = count,
+            title = stringResource(R.string.settings_lock_biometric),
+            detail = stringResource(R.string.settings_lock_biometric_sub),
+            checked = security.biometricEnabled,
+            onChange = commands::setBiometric,
         )
       }
+      LinkItem(
+          index = index++,
+          count = count,
+          title =
+              stringResource(
+                  if (security.pinSet) R.string.settings_lock_change_pin
+                  else R.string.settings_lock_create_pin
+              ),
+          detail = null,
+          tag = null,
+          onClick = commands::requestPin,
+      )
+      LinkItem(
+          index = index,
+          count = count,
+          title = stringResource(R.string.settings_change_password),
+          detail = null,
+          tag = null,
+          onClick = navigation.onChangePassword,
+      )
     }
   }
 }
@@ -433,13 +417,43 @@ internal fun LazyListScope.dataSection(data: DataSlice, navigation: SettingsNavi
   if (!data.canDelete) return
   item {
     Section(stringResource(R.string.settings_data_heading)) {
-      BoardCard(radius = 12.dp) {
-        LinkRow(
-            title = stringResource(R.string.settings_trash),
-            detail = trashText(data.trashCount),
-            tag = SettingsTags.TRASH,
-            onClick = navigation.onOpenTrash,
-        )
+      LinkItem(
+          index = 0,
+          count = 1,
+          title = stringResource(R.string.settings_trash),
+          detail = trashText(data.trashCount),
+          tag = SettingsTags.TRASH,
+          onClick = navigation.onOpenTrash,
+      )
+    }
+  }
+}
+
+/** One connected toggle group: exactly one choice is on. */
+@Composable
+private fun <T> ChoiceRow(
+    choices: List<Pair<T, String>>,
+    selected: T,
+    onSelect: (T) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+  Row(
+      modifier.fillMaxWidth(),
+      horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
+  ) {
+    choices.forEachIndexed { i, (choice, label) ->
+      ToggleButton(
+          checked = selected == choice,
+          onCheckedChange = { onSelect(choice) },
+          shapes =
+              when (i) {
+                0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                choices.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+              },
+          modifier = Modifier.weight(1f).semantics { role = Role.RadioButton },
+      ) {
+        Text(label, maxLines = 1)
       }
     }
   }
@@ -447,56 +461,57 @@ internal fun LazyListScope.dataSection(data: DataSlice, navigation: SettingsNavi
 
 internal fun LazyListScope.appearanceSection(
     theme: ThemeChoice,
+    palette: PaletteChoice,
+    suppliers: Boolean,
     commands: AppearanceModule,
     context: Context,
 ) {
   item {
-    val p = sadadPalette
     Section(stringResource(R.string.settings_appearance_heading)) {
-      // The board's group: one surface block, three equal cells, the chosen one primary.
-      Row(
-          modifier =
-              Modifier.fillMaxWidth()
-                  .background(p.surface, RoundedCornerShape(12.dp))
-                  .padding(4.dp)
-                  .testTag(SettingsTags.THEME),
-          horizontalArrangement = Arrangement.spacedBy(4.dp),
-      ) {
-        for ((choice, label) in
-            listOf(
-                ThemeChoice.SYSTEM to stringResource(R.string.settings_theme_system),
-                ThemeChoice.LIGHT to stringResource(R.string.settings_theme_light),
-                ThemeChoice.DARK to stringResource(R.string.settings_theme_dark),
-            )) {
-          val chosen = theme == choice
-          Surface(
-              onClick = { commands.setTheme(choice) },
-              shape = RoundedCornerShape(12.dp),
-              color = if (chosen) p.primary else Color.Transparent,
-              contentColor = if (chosen) Color.White else p.muted,
-              modifier =
-                  Modifier.weight(1f).heightIn(min = 48.dp).semantics {
-                    this.selected = chosen
-                  },
-          ) {
-            Box(Modifier.padding(vertical = 12.dp), Alignment.Center) {
-              Text(
-                  label,
-                  style = MaterialTheme.typography.labelLarge,
-                  maxLines = 1,
-              )
-            }
-          }
-        }
-      }
-      BoardCard(radius = 12.dp) {
-        LinkRow(
-            title = stringResource(R.string.settings_notification_settings),
-            detail = stringResource(R.string.settings_notification_settings_sub),
-            tag = SettingsTags.NOTIFICATIONS,
-            onClick = { openNotificationSettings(context) },
-        )
-      }
+      ChoiceRow(
+          listOf(
+              ThemeChoice.SYSTEM to stringResource(R.string.settings_theme_system),
+              ThemeChoice.LIGHT to stringResource(R.string.settings_theme_light),
+              ThemeChoice.DARK to stringResource(R.string.settings_theme_dark),
+          ),
+          theme,
+          commands::setTheme,
+          Modifier.testTag(SettingsTags.THEME),
+      )
+      Spacer(Modifier.height(8.dp))
+      Text(
+          stringResource(R.string.settings_palette),
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+          style = MaterialTheme.typography.titleSmall,
+      )
+      ChoiceRow(
+          listOf(
+              PaletteChoice.DEFAULT to stringResource(R.string.settings_palette_default),
+              PaletteChoice.CLASSIC to stringResource(R.string.settings_palette_classic),
+          ),
+          palette,
+          commands::setPalette,
+          Modifier.testTag(SettingsTags.PALETTE),
+      )
+      Spacer(Modifier.height(8.dp))
+      SwitchItem(
+          index = 0,
+          count = 1,
+          title = stringResource(R.string.settings_suppliers),
+          detail = null,
+          checked = suppliers,
+          onChange = commands::setSuppliers,
+          modifier = Modifier.testTag(SettingsTags.SUPPLIERS),
+      )
+      Spacer(Modifier.height(8.dp))
+      LinkItem(
+          index = 0,
+          count = 1,
+          title = stringResource(R.string.settings_notification_settings),
+          detail = stringResource(R.string.settings_notification_settings_sub),
+          tag = SettingsTags.NOTIFICATIONS,
+          onClick = { openNotificationSettings(context) },
+      )
     }
   }
 }
@@ -507,53 +522,43 @@ internal fun LazyListScope.accountSection(
     error: SettingsError?,
 ) {
   item {
-    val p = sadadPalette
     Section(stringResource(R.string.settings_account_heading)) {
-      BoardCard(radius = 12.dp) {
-        LinkRow(
-            title = stringResource(R.string.settings_sign_out),
-            detail = null,
-            tag = SettingsTags.SIGN_OUT,
-            onClick = commands::requestSignOut,
-            enabled = !busy,
-        )
-        HorizontalDivider(color = p.line)
-        LinkRow(
-            title = stringResource(R.string.settings_remove_store),
-            detail = null,
-            tag = SettingsTags.REMOVE,
-            onClick = commands::requestRemove,
-            enabled = !busy,
-        )
-        error
-            ?.takeIf { it == SettingsError.ACTION_FAILED }
-            ?.let {
-              Box(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) { ErrorLine(it) }
-            }
-      }
+      LinkItem(
+          index = 0,
+          count = 2,
+          title = stringResource(R.string.settings_sign_out),
+          detail = null,
+          tag = SettingsTags.SIGN_OUT,
+          onClick = commands::requestSignOut,
+          enabled = !busy,
+      )
+      LinkItem(
+          index = 1,
+          count = 2,
+          title = stringResource(R.string.settings_remove_store),
+          detail = null,
+          tag = SettingsTags.REMOVE,
+          onClick = commands::requestRemove,
+          enabled = !busy,
+      )
+      error
+          ?.takeIf { it == SettingsError.ACTION_FAILED }
+          ?.let { Box(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) { ErrorLine(it) } }
     }
   }
 }
 
 internal fun LazyListScope.supportItem(context: Context) {
   item {
-    BoardCard(radius = 12.dp, onClick = { openSupport(context) }) {
-      Row(
-          modifier =
-              Modifier.fillMaxWidth()
-                  .padding(horizontal = 16.dp, vertical = 16.dp)
-                  .testTag(SettingsTags.SUPPORT),
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(12.dp),
-      ) {
-        RowGlyph(RowIcon.CHAT)
-        Text(
-            stringResource(R.string.settings_support),
-            color = linkColor(),
-            style = MaterialTheme.typography.labelLarge,
-        )
-      }
-    }
+    LinkItem(
+        index = 0,
+        count = 1,
+        title = stringResource(R.string.settings_support),
+        detail = null,
+        tag = SettingsTags.SUPPORT,
+        onClick = { openSupport(context) },
+        icon = RowIcon.CHAT,
+    )
   }
 }
 
@@ -578,16 +583,16 @@ internal fun LazyListScope.updateItem(update: UpdateState, onOpen: () -> Unit) {
               stringResource(R.string.updates_row_ready, version)
           else -> stringResource(R.string.updates_row_available, version)
         }
-    BoardCard(radius = 12.dp) {
-      LinkRow(
-          title = stringResource(R.string.updates_row_title),
-          detail = detail,
-          tag = SettingsTags.UPDATE,
-          onClick = onOpen,
-          icon = RowIcon.UPDATE,
-          badge = update.manifest != null,
-      )
-    }
+    LinkItem(
+        index = 0,
+        count = 1,
+        title = stringResource(R.string.updates_row_title),
+        detail = detail,
+        tag = SettingsTags.UPDATE,
+        onClick = onOpen,
+        icon = RowIcon.UPDATE,
+        badge = update.manifest != null,
+    )
   }
 }
 
@@ -596,185 +601,118 @@ internal fun LazyListScope.versionItem() {
     Text(
         text = stringResource(R.string.settings_version, BuildConfig.VERSION_NAME),
         modifier = Modifier.fillMaxWidth().testTag(SettingsTags.VERSION),
-        color = sadadPalette.muted,
-        fontSize = 12.sp,
-        lineHeight = 18.sp,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        style = MaterialTheme.typography.bodySmall,
         textAlign = TextAlign.Center,
     )
   }
 }
 
-// --- The board's building blocks -------------------------------------------------------------
+// --- Building blocks -------------------------------------------------------------------------
 
-/** The board's card: `--card` white, a 1 dp `--line` border, and the given corner radius. */
+/** A section heading above its segmented group. */
 @Composable
-private fun BoardCard(
-    radius: Dp = 12.dp,
-    onClick: (() -> Unit)? = null,
-    modifier: Modifier = Modifier,
-    contentPadding: PaddingValues = PaddingValues(0.dp),
-    content: @Composable ColumnScope.() -> Unit,
-) {
-  val p = sadadPalette
-  val shape = RoundedCornerShape(radius)
-  val border = BorderStroke(1.dp, p.line)
-  if (onClick == null) {
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = shape,
-        color = p.card,
-        border = border,
-    ) {
-      Column(Modifier.padding(contentPadding), content = content)
-    }
-  } else {
-    Surface(
-        onClick = onClick,
-        modifier = modifier.fillMaxWidth(),
-        shape = shape,
-        color = p.card,
-        border = border,
-    ) {
-      Column(Modifier.padding(contentPadding), content = content)
-    }
-  }
-}
-
-/** A section title above its card: 13 sp bold muted, as the board's headings. */
-@Composable
-private fun Section(title: String, content: @Composable () -> Unit) {
-  Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+private fun Section(title: String, content: @Composable ColumnScope.() -> Unit) {
+  Column {
     Text(
         text = title,
-        modifier = Modifier.semantics { heading() },
-        color = sadadPalette.muted,
+        modifier = Modifier.padding(bottom = 8.dp).semantics { heading() },
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
         style = MaterialTheme.typography.titleSmall,
     )
-    content()
+    Column(verticalArrangement = Arrangement.spacedBy(SegmentedGap), content = content)
   }
 }
 
-/** The icons the board puts before a row's label. */
+/** The icons some rows lead with. */
 private enum class RowIcon(@DrawableRes val icon: Int) {
-  LIST(R.drawable.ic_list),
   PHONE(R.drawable.ic_phone),
   CHAT(R.drawable.ic_whatsapp),
   UPDATE(R.drawable.ic_update),
 }
 
-/** A card row that leads somewhere: the label, an optional second line, then the chevron. */
 @Composable
-private fun LinkRow(
+private fun rowShapes(index: Int, count: Int) =
+    ListItemDefaults.shapes(shape = segmentShape(index, count))
+
+@Composable
+private fun rowColors() =
+    ListItemDefaults.segmentedColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+
+/** Row [index] of [count] that leads somewhere: the label, an optional second line, a chevron. */
+@Composable
+private fun LinkItem(
+    index: Int,
+    count: Int,
     title: String,
     detail: String?,
     tag: String?,
     onClick: () -> Unit,
     enabled: Boolean = true,
-    minHeight: Dp = 56.dp,
     icon: RowIcon? = null,
-    /** A dot after the label: there is something to do here, and it stays until it is done. */
+    /** A dot before the chevron: there is something to do here, and it stays until it is done. */
     badge: Boolean = false,
 ) {
-  val p = sadadPalette
-  Surface(
+  SegmentedListItem(
       onClick = onClick,
+      shapes = rowShapes(index, count),
+      modifier = if (tag == null) Modifier else Modifier.testTag(tag),
       enabled = enabled,
-      color = Color.Transparent,
-      modifier =
-          Modifier.fillMaxWidth().heightIn(min = minHeight).let { base ->
-            if (tag == null) base else base.testTag(tag)
-          },
-  ) {
-    Row(
-        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-      if (icon != null) RowGlyph(icon)
-      Column(Modifier.weight(1f)) {
-        Text(title, color = p.text, fontSize = 15.sp, lineHeight = 22.sp)
-        if (detail != null) {
-          Text(detail, color = p.muted, fontSize = 12.sp, lineHeight = 18.sp)
+      leadingContent = icon?.let { { Icon(painterResource(it.icon), contentDescription = null) } },
+      supportingContent = detail?.let { { Text(it) } },
+      trailingContent = {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+          if (badge) Badge()
+          Icon(painterResource(R.drawable.ic_chevron_start), contentDescription = null)
         }
-      }
-      if (badge) {
-        Box(Modifier.size(8.dp).background(p.primary, CircleShape))
-      }
-      Chevron()
-    }
+      },
+      colors = rowColors(),
+  ) {
+    Text(title)
   }
 }
 
-/** The 21 dp icon before a row's label, in the link colour. */
+/** Row [index] of [count] with a switch: the whole row toggles, the switch only draws the state. */
 @Composable
-private fun RowGlyph(kind: RowIcon) {
-  Icon(
-      painterResource(kind.icon),
-      contentDescription = null,
-      tint = linkColor(),
-      modifier = Modifier.size(20.dp),
-  )
-}
-
-/** A labelled switch: the whole row toggles, the switch only draws the state. */
-@Composable
-private fun SwitchLine(
+private fun SwitchItem(
+    index: Int,
+    count: Int,
     title: String,
-    detail: String,
+    detail: String?,
     checked: Boolean,
     onChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-  val p = sadadPalette
-  Row(
+  // Not the toggleable SegmentedListItem: it announces a checkbox and tints the row when on.
+  val shape = segmentShape(index, count)
+  SegmentedListItem(
+      shapes = ListItemDefaults.shapes(shape = shape),
       modifier =
-          Modifier.fillMaxWidth()
-              .heightIn(min = 56.dp)
-              .clip(RoundedCornerShape(12.dp))
-              .toggleable(value = checked, role = Role.Switch, onValueChange = onChange)
-              .padding(horizontal = 16.dp, vertical = 12.dp),
-      verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(12.dp),
+          modifier
+              .clip(shape)
+              .toggleable(value = checked, role = Role.Switch, onValueChange = onChange),
+      supportingContent = detail?.let { text -> { Text(text) } },
+      trailingContent = { Switch(checked = checked, onCheckedChange = null) },
+      colors = rowColors(),
   ) {
-    Column(Modifier.weight(1f)) {
-      Text(title, color = p.text, fontSize = 15.sp, lineHeight = 22.sp)
-      Text(detail, color = p.muted, fontSize = 12.sp, lineHeight = 18.sp)
-    }
-    Switch(
-        checked = checked,
-        onCheckedChange = null,
-        colors =
-            SwitchDefaults.colors(
-                // As the board draws it: the on track is the primary colour with a white thumb,
-                // so it reads on a white card instead of sinking into it.
-                checkedThumbColor = Color.White,
-                checkedTrackColor = p.primary,
-                checkedBorderColor = p.primary,
-                uncheckedThumbColor = Color.White,
-                uncheckedTrackColor = p.line,
-                uncheckedBorderColor = p.line,
-            ),
-    )
+    Text(title)
   }
-}
-
-/** The board's 18 dp muted chevron, pointing left: toward the screen the row opens. */
-@Composable
-private fun Chevron() {
-  Icon(
-      painterResource(R.drawable.ic_chevron_start),
-      contentDescription = null,
-      tint = sadadPalette.muted,
-      modifier = Modifier.size(16.dp),
-  )
 }
 
 /** The 32 dp soft block with a store's initials, as the switcher draws each saved store. */
 @Composable
 private fun Initials(name: String) {
-  val p = sadadPalette
   val initials = name.trim().split(Regex("\\s+")).take(2).mapNotNull { it.firstOrNull() }
   Box(
-      modifier = Modifier.size(32.dp).background(p.soft, RoundedCornerShape(12.dp)),
+      modifier =
+          Modifier.size(32.dp)
+              .background(
+                  MaterialTheme.colorScheme.surfaceContainerHighest,
+                  MaterialTheme.shapes.medium,
+              ),
       contentAlignment = Alignment.Center,
   ) {
     Text(
@@ -785,12 +723,8 @@ private fun Initials(name: String) {
   }
 }
 
-/** The board's link colour: `--link`, the primary in light and the accent in dark. */
-@Composable
-internal fun linkColor(): Color {
-  val p = sadadPalette
-  return if (p.isDark) p.accent else p.primary
-}
+/** The board's link colour. */
+@Composable internal fun linkColor(): Color = MaterialTheme.colorScheme.primary
 
 // --- Text ------------------------------------------------------------------------------------
 
@@ -848,14 +782,16 @@ internal fun statusPhrase(line: SyncLine): String? =
 
 @Composable
 private fun statusColor(devices: DevicesSlice): Color {
-  val p = sadadPalette
+  val scheme = MaterialTheme.colorScheme
   return when (devices.sync) {
     SyncLine.SignedOut,
     SyncLine.Revoked,
     SyncLine.Suspended,
     SyncLine.PasswordChangeRequired,
-    is SyncLine.Failed -> p.debt
-    else -> if (devices.unsent > 0 || devices.sync == SyncLine.Offline) p.warn else p.primary
+    is SyncLine.Failed -> scheme.error
+    else ->
+        if (devices.unsent > 0 || devices.sync == SyncLine.Offline) scheme.secondary
+        else scheme.primary
   }
 }
 
@@ -868,10 +804,11 @@ private fun ErrorLine(error: SettingsError) {
                 SettingsError.NOTHING_TO_EXPORT -> R.string.settings_nothing_to_export
                 SettingsError.SHARE_FAILED -> R.string.settings_share_failed
                 SettingsError.ACTION_FAILED -> R.string.settings_action_failed
+                SettingsError.MOVE_UNSENT -> R.string.settings_move_still_unsent
               }
           ),
-      color = sadadPalette.debt,
-      fontSize = 12.sp,
+      color = MaterialTheme.colorScheme.error,
+      style = MaterialTheme.typography.bodySmall,
   )
 }
 

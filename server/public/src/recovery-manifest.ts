@@ -1,7 +1,7 @@
 // Pre-flight for a recovery manifest. Approving a recovery cannot be undone, and the server reports
 // only its first problem. sadid_private.approve_recovery requires 1..1000 commands, each with
 // schemaVersion 1, the old installation's id and generation, a unique operationId, and a type in
-// contact.create, debt.create, payment.create. All of that is checked here so the admin sees what
+// contact.create, debt.create, payment.create, debt.offset. All of that is checked here so the admin sees what
 // they authorise before they authorise it.
 import { englishDigits, fmt, money } from "./format";
 
@@ -9,6 +9,7 @@ export const RECOVERY_TYPES = {
   "contact.create": "إضافة شخص",
   "debt.create": "إضافة دين",
   "payment.create": "تسجيل دفعة",
+  "debt.offset": "خصم من الرصيد",
 } as const;
 
 const METHODS: Record<string, string> = {
@@ -154,6 +155,19 @@ export function inspectManifest(
       const method = String(payload.method ?? "");
       if (!(method in METHODS)) block(`${at}: طريقة الدفع غير صالحة.`);
       details.push({ at, text: `دفعة: ${money(cents)}`, sub: METHODS[method] ?? (method || "—") });
+    } else if (known === "debt.offset") {
+      // Not cash, so it stays out of both totals.
+      const cents = Number(englishDigits(payload.amountCents));
+      if (!Number.isSafeInteger(cents) || cents < 1) block(`${at}: مبلغ الخصم من الرصيد غير صالح.`);
+      const { receivableDebtId: receivable, payableDebtId: payable } = payload;
+      if (!receivable || !payable || receivable === payable) {
+        block(`${at}: الخصم من الرصيد يحتاج دينين مختلفين.`);
+      }
+      details.push({
+        at,
+        text: `${RECOVERY_TYPES[known]}: ${money(cents)}`,
+        sub: "ليس دفعة نقدية",
+      });
     }
   });
   if (!read.length) block("القائمة فارغة.");

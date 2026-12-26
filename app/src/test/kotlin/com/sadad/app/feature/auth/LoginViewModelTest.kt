@@ -93,12 +93,49 @@ class LoginViewModelTest {
       fixture.enqueueSession(STORE_A, forcePasswordChange = true)
       val model = viewModel(fixture)
       model.onUsernameChange("store-a")
-      model.onPasswordChange("password-store-a")
+      model.onPasswordChange(" password-store-a ")
 
       model.signIn()
 
       val state = model.state.first { !it.busy && it.destination != null }
       assertEquals(PasswordChange, state.destination)
+      // Held exactly as it was sent, without the pasted spaces.
+      assertEquals("password-store-a", fixture.graph.sessions.temporaryPassword)
+    }
+  }
+
+  @Test
+  fun anOrdinarySignInHoldsNoPassword() = runTest {
+    TestGraph.unsigned().use { fixture ->
+      fixture.enqueueSession(STORE_A)
+      val model = viewModel(fixture)
+      model.onUsernameChange("store-a")
+      model.onPasswordChange("password-store-a")
+
+      model.signIn()
+
+      model.state.first { !it.busy && it.destination != null }
+      assertNull(fixture.graph.sessions.temporaryPassword)
+    }
+  }
+
+  @Test
+  fun theTemporaryPasswordReachesNoSavedStateDiskOrText() = runTest {
+    TestGraph.unsigned().use { fixture ->
+      fixture.enqueueSession(STORE_A, forcePasswordChange = true)
+      val saved = SavedStateHandle()
+      val model = viewModel(fixture, saved)
+      model.onUsernameChange("store-a")
+      model.onPasswordChange("K7M2QX")
+
+      model.signIn()
+
+      val state = model.state.first { !it.busy && it.destination != null }
+      assertEquals("K7M2QX", fixture.graph.sessions.temporaryPassword)
+      assertEquals(listOf("store-a"), saved.keys().map { saved.get<Any>(it) })
+      val stored = String(fixture.accountsFile.readBytes(), Charsets.ISO_8859_1)
+      assertFalse(stored.contains("K7M2QX"))
+      assertFalse(state.toString().contains("K7M2QX"))
     }
   }
 

@@ -1,62 +1,43 @@
 package com.sadad.app.feature.home
 
-import android.content.Context
-import android.content.Intent
-import android.net.Uri
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.sizeIn
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -65,13 +46,22 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.sadad.app.R
+import com.sadad.app.export.MovementKind
 import com.sadad.app.requireGraph
+import com.sadad.app.ui.components.BalanceTone
+import com.sadad.app.ui.components.CentredEmpty
 import com.sadad.app.ui.components.MoneyText
-import com.sadad.app.ui.components.formatShekels
+import com.sadad.app.ui.components.MovementRow
+import com.sadad.app.ui.components.SadadButton
+import com.sadad.app.ui.components.SegmentedGap
+import com.sadad.app.ui.components.formatTime
 import com.sadad.app.ui.components.sadadPageBackground
-import com.sadad.app.ui.components.softShadow
-import com.sadad.app.ui.theme.sadadPalette
+import com.sadad.app.ui.components.segmentShape
+import com.sadad.app.ui.components.toneColor
+import com.sadad.app.ui.theme.bold
+import com.sadad.ledger.Cents
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -79,43 +69,47 @@ import java.util.Locale
 /** The handles the screen tests and the a11y sweep hold on to. */
 object HomeTags {
   const val SCREEN = "screen:home"
+  const val HERO = "home:hero"
+  const val DATE = "home:date"
   const val OWED = "home:owed"
   const val OWES = "home:owes"
-  const val MONTH_LINE = "home:month"
-  const val FOLLOW = "home:follow"
+  const val DEBTS = "home:debts"
+  const val COLLECTED = "home:collected"
   const val SHOW_ALL = "home:show-all"
+  const val YESTERDAY = "home:yesterday"
   const val OFFLINE = "home:offline"
+  const val EMPTY = "home:empty"
   const val EMPTY_CTA = "home:empty-cta"
 
-  fun follow(contactId: String) = "home:follow-$contactId"
-
-  fun remind(contactId: String) = "home:remind-$contactId"
+  fun movement(id: String) = "home:movement-$id"
 }
 
 /**
- * Two questions, nothing else: what people owe the store and what the store owes, then who is late
- * enough to chase. A new store sees how to start instead, and a store that cannot reach the server
- * is told how many entries wait and until when it may keep recording.
+ * What people owe the store in a solid card and what the store owes in a row under it; then today:
+ * the date, the day's Debts and Payments in two rows, and the day's newest Movements, opened in
+ * place to the whole day. A new store sees how to start instead, and a store that cannot reach the
+ * server is told how many entries wait and until when it may keep recording.
  */
 @Composable
 fun HomeScreen(
     onOpenContact: (String) -> Unit = {},
-    onOpenPeople: (filter: String?) -> Unit = {},
     onRecord: () -> Unit = {},
-    onOpenActivity: () -> Unit = {},
+    onOpenYesterday: () -> Unit = {},
+    onOpenToday: (MovementKind) -> Unit = {},
     viewModel: HomeViewModel = homeViewModel(),
 ) {
   val state by viewModel.state.collectAsStateWithLifecycle()
   val lifecycle = LocalLifecycleOwner.current.lifecycle
   LaunchedEffect(viewModel, lifecycle) {
-    lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { viewModel.followMonth() }
+    lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { viewModel.followToday() }
   }
   HomeContent(
       state = state,
       onOpenContact = onOpenContact,
-      onOpenPeople = onOpenPeople,
       onRecord = onRecord,
-      onOpenActivity = onOpenActivity,
+      onOpenYesterday = onOpenYesterday,
+      onOpenToday = onOpenToday,
+      onToggleExpanded = viewModel::toggleExpanded,
       onRefresh = viewModel::refresh,
   )
 }
@@ -126,46 +120,71 @@ private fun homeViewModel(): HomeViewModel {
   return viewModel(factory = viewModelFactory { initializer { HomeViewModel(graph.homeSource()) } })
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun HomeContent(
     state: HomeUiState,
     onOpenContact: (String) -> Unit = {},
-    onOpenPeople: (filter: String?) -> Unit = {},
     onRecord: () -> Unit = {},
-    onOpenActivity: () -> Unit = {},
+    onOpenYesterday: () -> Unit = {},
+    onToggleExpanded: () -> Unit = {},
     onRefresh: () -> Unit = {},
+    onOpenToday: (MovementKind) -> Unit = {},
 ) {
-  val storeName = state.storeName.ifBlank { stringResource(R.string.home_default_store) }
   Column(Modifier.fillMaxSize().sadadPageBackground().testTag(HomeTags.SCREEN)) {
     if (!state.loaded) {
       val loading = stringResource(R.string.home_loading)
       Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        CircularProgressIndicator(Modifier.semantics { contentDescription = loading })
+        LoadingIndicator(Modifier.semantics { contentDescription = loading })
       }
       return@Column
     }
     PullToRefreshBox(isRefreshing = state.refreshing, onRefresh = onRefresh) {
-      Column(
-          Modifier.fillMaxSize()
-              .verticalScroll(rememberScrollState())
-              .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
-          verticalArrangement = Arrangement.spacedBy(16.dp),
-      ) {
-        val offline = state.offline
-        if (offline != null) OfflineBanner(offline)
-        if (state.empty) {
-          EmptyStart(onRecord)
-        } else {
-          HeroCard(state, onOpenActivity)
-          FollowUpSection(
-              followUps = state.followUps,
-              count = state.followUpCount,
-              storeName = storeName,
-              onOpenContact = onOpenContact,
-              onOpenPeople = onOpenPeople,
-          )
+      BoxWithConstraints {
+        val page = maxHeight
+        Column(
+            Modifier.fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+          state.offline?.let { OfflineBanner(it) }
+          if (state.empty) {
+            // The scroll column has no height of its own: the block takes the page's (less the
+            // column's 28dp padding) to sit in its middle.
+            EmptyStart(onRecord, Modifier.fillMaxWidth().heightIn(min = page - 28.dp))
+          } else {
+            Hero(state, onOpenToday)
+            TodayList(state, onOpenContact, onOpenYesterday, onToggleExpanded)
+          }
         }
       }
+    }
+  }
+}
+
+@Composable
+private fun TodayList(
+    state: HomeUiState,
+    onOpenContact: (String) -> Unit,
+    onOpenYesterday: () -> Unit,
+    onToggleExpanded: () -> Unit,
+) {
+  val rows = state.shown
+  Column(verticalArrangement = Arrangement.spacedBy(SegmentedGap)) {
+    TodayHeader(state, onOpenYesterday, onToggleExpanded)
+    rows.forEachIndexed { index, movement ->
+      MovementRow(
+          name = movement.name,
+          kind = movement.kind,
+          amount = movement.amount,
+          time = formatTime(movement.createdAt),
+          index = index,
+          count = rows.size,
+          pending = movement.pending,
+          onClick = { onOpenContact(movement.contactId) },
+          modifier = Modifier.testTag(HomeTags.movement(movement.id)),
+      )
     }
   }
 }
@@ -174,382 +193,224 @@ fun HomeContent(
 
 @Composable
 private fun OfflineBanner(offline: HomeOffline) {
-  val p = sadadPalette
   Surface(
-      color = p.creditSoft,
-      shape = RoundedCornerShape(12.dp),
+      color = MaterialTheme.colorScheme.secondaryContainer,
+      shape = MaterialTheme.shapes.medium,
       modifier = Modifier.fillMaxWidth().testTag(HomeTags.OFFLINE),
   ) {
-    Column(
+    Row(
         Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-      Text(
-          stringResource(R.string.home_offline_title, entriesLabel(offline.queued)),
-          style = MaterialTheme.typography.titleSmall,
-          color = p.text,
-      )
-      val until = offline.leaseEndsAt
-      Text(
-          if (until == null) stringResource(R.string.home_offline_body_no_time)
-          else stringResource(R.string.home_offline_body, clockTime(until.toEpochMilli())),
-          fontSize = 12.sp,
-          lineHeight = 18.sp,
-          color = p.muted,
-      )
+      Icon(painterResource(R.drawable.ic_cloud_off), contentDescription = null)
+      Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(
+            stringResource(R.string.home_offline_title, entriesLabel(offline.queued)),
+            style = MaterialTheme.typography.titleSmall,
+        )
+        val until = offline.leaseEndsAt
+        Text(
+            if (until == null) stringResource(R.string.home_offline_body_no_time)
+            else stringResource(R.string.home_offline_body, clockTime(until.toEpochMilli())),
+            style = MaterialTheme.typography.bodySmall,
+        )
+      }
     }
   }
 }
 
 /* ------------------------------------------------------------------- hero */
 
+/**
+ * What people owe the store alone in the solid card, what the store owes as a plain row under it,
+ * then today's date and its two rows.
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun HeroCard(state: HomeUiState, onOpenActivity: () -> Unit) {
-  val p = sadadPalette
-  val hero =
-      if (p.isDark) listOf(Color(0xFF1F5E4F), Color(0xFF02302B))
-      else listOf(Color(0xFF064B42), Color(0xFF02302B))
-  Box(
-      Modifier.fillMaxWidth()
-          // The board's `0 12px 28px rgba(2, 48, 43, 0.22)` under the hero.
-          .then(if (p.isDark) Modifier else Modifier.softShadow(16.dp, HeroShadow, 28.dp))
-          .clip(RoundedCornerShape(12.dp))
-          .background(Brush.linearGradient(hero))
-          .padding(20.dp)
-  ) {
-    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-      Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(
-            stringResource(R.string.home_owed_to_store),
-            fontSize = 13.sp,
-            lineHeight = 20.sp,
-            color = HeroInk,
-        )
-        MoneyText(
-            cents = state.owedToStore,
-            style = MaterialTheme.typography.displaySmall,
-            color = Color.White,
-            modifier = Modifier.testTag(HomeTags.OWED),
-        )
-        Row(verticalAlignment = Alignment.CenterVertically) {
-          Text(
-              stringResource(R.string.home_store_owes),
-              fontSize = 14.sp,
-              lineHeight = 20.sp,
-              color = HeroInk,
-          )
-          Spacer(Modifier.width(8.dp))
-          MoneyText(
-              cents = state.storeOwes,
-              style = TextStyle(fontSize = 14.sp, lineHeight = 20.sp),
-              color = Color.White,
-              modifier = Modifier.testTag(HomeTags.OWES),
-          )
-        }
-      }
-      Column(
-          Modifier.fillMaxWidth()
-              .clip(RoundedCornerShape(12.dp))
-              .background(HeroPanel)
-              .clickable(onClick = onOpenActivity)
-              .testTag(HomeTags.MONTH_LINE)
-              .semantics { role = Role.Button }
-              .padding(horizontal = 16.dp, vertical = 12.dp),
-          verticalArrangement = Arrangement.spacedBy(8.dp),
+private fun Hero(state: HomeUiState, onOpenToday: (MovementKind) -> Unit) {
+  val type = MaterialTheme.typography
+  Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+      Surface(
+          shape = RoundedCornerShape(28.dp),
+          color = MaterialTheme.colorScheme.primary,
+          contentColor = MaterialTheme.colorScheme.onPrimary,
+          modifier = Modifier.fillMaxWidth().testTag(HomeTags.HERO),
       ) {
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
+        Column(
+            Modifier.padding(24.dp).testTag(HomeTags.OWED).semantics(mergeDescendants = true) {}
         ) {
           Text(
-              stringResource(R.string.home_month_debts),
-              fontSize = 13.sp,
-              lineHeight = 18.sp,
-              color = HeroInk,
+              stringResource(R.string.home_owed_to_store),
+              style = type.titleLargeEmphasized.bold(),
           )
-          Row(
-              verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(8.dp),
-          ) {
-            MoneyText(
-                cents = state.monthDebts,
-                style = MaterialTheme.typography.labelMedium,
-                color = Color.White,
-            )
-            Icon(
-                painterResource(R.drawable.ic_chevron_start),
-                null,
-                tint = HeroInk,
-                modifier = Modifier.size(16.dp),
-            )
-          }
-        }
-        CollectionBar(state.collectionPercent)
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-          Text(
-              stringResource(
-                  R.string.home_month_collection,
-                  moneyText(state.monthPayments),
-                  paymentsLabel(state.monthPaymentsCount),
-              ),
-              fontSize = 14.sp,
-              lineHeight = 20.sp,
-              color = HeroInk,
-          )
-          Text(
-              stringResource(R.string.home_month_share, state.collectionPercent),
-              fontSize = 14.sp,
-              lineHeight = 20.sp,
-              color = Color.White,
-          )
+          MoneyText(state.owedToStore, style = type.displayLargeEmphasized, oneLine = true)
         }
       }
-    }
-  }
-}
-
-@Composable
-private fun CollectionBar(percent: Int) {
-  val description = stringResource(R.string.home_month_share, percent)
-  Box(
-      Modifier.fillMaxWidth()
-          .height(8.dp)
-          .clip(RoundedCornerShape(4.dp))
-          .background(HeroTrack)
-          .semantics { contentDescription = description }
-  ) {
-    // The bar fills from empty when Home opens, then follows the month's figure.
-    val target = percent.coerceIn(0, 100) / 100f
-    var started by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { started = true }
-    val fraction by
-        animateFloatAsState(if (started) target else 0f, tween(700, 120), label = "collection")
-    if (fraction <= 0f) return@Box
-    Box(
-        Modifier.fillMaxWidth(fraction)
-            .height(8.dp)
-            .clip(RoundedCornerShape(4.dp))
-            .background(HeroBar)
-    )
-  }
-}
-
-/* -------------------------------------------------------------- follow-up */
-
-@Composable
-private fun FollowUpSection(
-    followUps: List<HomeFollowUp>,
-    count: Int,
-    storeName: String,
-    onOpenContact: (String) -> Unit,
-    onOpenPeople: (filter: String?) -> Unit,
-) {
-  val p = sadadPalette
-  val context = LocalContext.current
-  val link = if (p.isDark) p.accent else p.primary
-  Column(
-      Modifier.fillMaxWidth().testTag(HomeTags.FOLLOW),
-      verticalArrangement = Arrangement.spacedBy(12.dp),
-  ) {
-    Row(
-        Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-      Row(
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(8.dp),
+      LabelAndAmount(
+          Modifier.padding(horizontal = 24.dp, vertical = 12.dp).testTag(HomeTags.OWES).semantics(
+              mergeDescendants = true
+          ) {}
       ) {
-        Text(
-            stringResource(R.string.home_follow_title),
-            style = MaterialTheme.typography.titleMedium,
-            color = p.text,
-        )
-        if (count > 0) {
-          Surface(color = p.owesSoft, shape = RoundedCornerShape(12.dp)) {
-            Box(
-                Modifier.heightIn(min = 24.dp)
-                    .widthIn(min = 24.dp)
-                    .padding(horizontal = 8.dp, vertical = 1.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-              Text("$count", style = MaterialTheme.typography.bodySmall, color = p.owes)
-            }
-          }
-        }
-      }
-      Box(
-          Modifier.heightIn(min = 44.dp)
-              .clickable { onOpenPeople("late") }
-              .testTag(HomeTags.SHOW_ALL)
-              .semantics { role = Role.Button },
-          contentAlignment = Alignment.CenterEnd,
-      ) {
-        Text(
-            stringResource(R.string.home_show_all),
-            style = MaterialTheme.typography.labelLarge,
-            color = link,
-        )
+        Text(stringResource(R.string.home_store_owes), style = type.titleLargeEmphasized.bold())
+        MoneyText(state.storeOwes, style = type.headlineMediumEmphasized, oneLine = true)
       }
     }
-    Surface(
-        color = p.card,
-        shape = RoundedCornerShape(12.dp),
-        border = BorderStroke(1.dp, p.line),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-      Column {
-        if (followUps.isEmpty()) {
-          Text(
-              stringResource(R.string.home_follow_empty),
-              fontSize = 14.sp,
-              color = p.muted,
-              modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp),
-          )
-        }
-        followUps.forEachIndexed { index, person ->
-          if (index > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(p.line))
-          FollowUpRow(
-              person = person,
-              onOpenContact = onOpenContact,
-              onRemind = { openWhatsApp(context, person, storeName) },
-          )
-        }
-      }
-    }
+    // Under the card, not on it: the date belongs to today's figures, not to the balances.
     Text(
-        stringResource(R.string.home_remind_note),
-        fontSize = 12.sp,
-        lineHeight = 18.sp,
-        color = p.muted,
+        dayName(state.today),
+        style = type.titleLargeEmphasized.bold(),
+        modifier = Modifier.padding(start = 24.dp).testTag(HomeTags.DATE),
     )
-  }
-}
-
-@Composable
-private fun FollowUpRow(
-    person: HomeFollowUp,
-    onOpenContact: (String) -> Unit,
-    onRemind: () -> Unit,
-) {
-  val p = sadadPalette
-  val late = person.lateDays != null
-  val link = if (p.isDark) p.accent else p.primary
-  val remindLabel = reminderLabel(person.name)
-  Row(
-      Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
-      verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(12.dp),
-  ) {
-    Row(
-        Modifier.weight(1f)
-            .testTag(HomeTags.follow(person.contactId))
-            .clickable { onOpenContact(person.contactId) }
-            .semantics { role = Role.Button },
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-      Box(
-          Modifier.sizeIn(minWidth = 40.dp, minHeight = 40.dp)
-              .clip(CircleShape)
-              .background(p.soft)
-              .padding(horizontal = 8.dp),
-          contentAlignment = Alignment.Center,
-      ) {
-        Text(
-            initialsOf(person.name),
-            style = MaterialTheme.typography.labelMedium,
-            color = link,
-        )
-      }
-      Column(Modifier.weight(1f)) {
-        Text(
-            person.name,
-            style = MaterialTheme.typography.titleSmall,
-            color = p.text,
-        )
-        Text(
-            text =
-                if (late) lateLabel(person.lateDays ?: 0)
-                else stringResource(R.string.home_follow_today),
-            fontSize = 12.sp,
-            lineHeight = 18.sp,
-            fontWeight = FontWeight.Medium,
-            color = if (late) p.credit else p.muted,
-        )
-      }
-      Column(horizontalAlignment = Alignment.End) {
-        Text(
-            stringResource(R.string.home_follow_owes),
-            style = MaterialTheme.typography.bodySmall,
-            color = p.owes,
-        )
-        MoneyText(
-            cents = person.amount,
-            style = MaterialTheme.typography.titleSmall,
-            color = p.owes,
-        )
-      }
-    }
-    Box(
-        Modifier.size(44.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(p.surface)
-            .clickable(onClick = onRemind)
-            .testTag(HomeTags.remind(person.contactId))
-            .semantics {
-              contentDescription = remindLabel
-              role = Role.Button
-            },
-        contentAlignment = Alignment.Center,
-    ) {
-      Icon(
-          painterResource(R.drawable.ic_whatsapp),
-          contentDescription = null,
-          tint = link,
-          modifier = Modifier.size(24.dp),
+    Column(verticalArrangement = Arrangement.spacedBy(SegmentedGap)) {
+      DayRow(
+          0,
+          MovementKind.DEBT,
+          state.debts,
+          stringResource(R.string.home_today_debts),
+          Modifier.testTag(HomeTags.DEBTS),
+          onOpenToday,
+      )
+      DayRow(
+          1,
+          MovementKind.PAYMENT,
+          state.collected,
+          stringResource(R.string.home_today_collected),
+          Modifier.testTag(HomeTags.COLLECTED),
+          onOpenToday,
       )
     }
+  }
+}
+
+/**
+ * The label at the start and the amount at the end; the amount drops below when both do not fit.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun LabelAndAmount(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+  FlowRow(
+      modifier.fillMaxWidth(),
+      horizontalArrangement = Arrangement.SpaceBetween,
+      itemVerticalAlignment = Alignment.CenterVertically,
+  ) {
+    content()
+  }
+}
+
+/** Row [index] of today's two: the Movement's sign, the word and the day's figure. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun DayRow(
+    index: Int,
+    kind: MovementKind,
+    amount: Cents,
+    title: String,
+    modifier: Modifier,
+    onOpen: (MovementKind) -> Unit,
+) {
+  val debt = kind == MovementKind.DEBT
+  val open = stringResource(if (debt) R.string.home_open_debts else R.string.home_open_collected)
+  val tone = toneColor(if (debt) BalanceTone.OWES else BalanceTone.CREDIT)
+  Surface(
+      onClick = { onOpen(kind) },
+      shape = segmentShape(index, 2),
+      color = MaterialTheme.colorScheme.surfaceContainerHigh,
+      modifier =
+          modifier.fillMaxWidth().semantics {
+            role = Role.Button
+            onClick(label = open) {
+              onOpen(kind)
+              true
+            }
+          },
+  ) {
+    LabelAndAmount(Modifier.padding(horizontal = 24.dp, vertical = 16.dp)) {
+      Row(
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+          verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Icon(
+            painterResource(if (debt) R.drawable.ic_sign_minus else R.drawable.ic_sign_plus),
+            contentDescription = null,
+            tint = tone,
+            modifier = Modifier.size(24.dp),
+        )
+        Text(title, style = MaterialTheme.typography.titleLargeEmphasized.bold())
+      }
+      MoneyText(
+          amount,
+          style = MaterialTheme.typography.headlineMediumEmphasized,
+          color = tone,
+          oneLine = true,
+      )
+    }
+  }
+}
+
+/* ------------------------------------------------------------------ today */
+
+@Composable
+private fun TodayHeader(
+    state: HomeUiState,
+    onOpenYesterday: () -> Unit,
+    onToggleExpanded: () -> Unit,
+) {
+  val quiet = state.movements.isEmpty()
+  Row(
+      Modifier.fillMaxWidth().padding(start = 24.dp, bottom = 8.dp),
+      horizontalArrangement = Arrangement.SpaceBetween,
+      verticalAlignment = Alignment.CenterVertically,
+  ) {
+    Text(
+        stringResource(if (quiet) R.string.home_today_none else R.string.home_today_title),
+        style = MaterialTheme.typography.titleMedium.bold(),
+        modifier = Modifier.weight(1f, fill = false),
+    )
+    when {
+      quiet ->
+          HeaderLink(
+              stringResource(R.string.home_show_yesterday),
+              HomeTags.YESTERDAY,
+              onOpenYesterday,
+          )
+      state.movements.size > HOME_ROWS ->
+          HeaderLink(
+              if (state.expanded) stringResource(R.string.home_show_less)
+              else stringResource(R.string.home_show_all_count, state.movements.size),
+              HomeTags.SHOW_ALL,
+              onToggleExpanded,
+          )
+    }
+  }
+}
+
+@Composable
+private fun HeaderLink(text: String, tag: String, onClick: () -> Unit) {
+  TextButton(
+      onClick = onClick,
+      colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.primary),
+      modifier = Modifier.testTag(tag),
+  ) {
+    Text(text)
   }
 }
 
 /* ------------------------------------------------------------------ empty */
 
+/** A store with no people yet: one centred block whose only action is the first Debt. */
 @Composable
-private fun EmptyStart(onRecord: () -> Unit) {
-  val p = sadadPalette
-  Column(
-      Modifier.fillMaxWidth().padding(top = 48.dp),
-      horizontalAlignment = Alignment.CenterHorizontally,
-      verticalArrangement = Arrangement.spacedBy(16.dp),
+private fun EmptyStart(onRecord: () -> Unit, modifier: Modifier) {
+  CentredEmpty(
+      line = stringResource(R.string.home_empty_card_title),
+      modifier = modifier.testTag(HomeTags.EMPTY),
   ) {
-    Text(
-        stringResource(R.string.home_empty_card_title),
-        style = MaterialTheme.typography.titleLarge,
-        color = p.text,
-        textAlign = TextAlign.Center,
+    SadadButton(
+        text = stringResource(R.string.home_empty_cta),
+        onClick = onRecord,
+        modifier = Modifier.fillMaxWidth().testTag(HomeTags.EMPTY_CTA),
     )
-    Box(
-        Modifier.fillMaxWidth()
-            .height(52.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(p.primary)
-            .clickable(onClick = onRecord)
-            .testTag(HomeTags.EMPTY_CTA)
-            .semantics { role = Role.Button },
-        contentAlignment = Alignment.Center,
-    ) {
-      Text(
-          stringResource(R.string.home_empty_cta),
-          style = MaterialTheme.typography.titleMedium,
-          color = Color.White,
-      )
-    }
   }
 }
 
@@ -566,63 +427,15 @@ internal fun entriesLabel(count: Int): String =
       else -> "$count إدخالًا بانتظار الإرسال"
     }
 
-/** «دفعة واحدة»، «دفعتان»، «14 دفعة». */
-internal fun paymentsLabel(count: Int): String =
-    when (count) {
-      1 -> "دفعة واحدة"
-      2 -> "دفعتان"
-      in 3..10 -> "$count دفعات"
-      else -> "$count دفعة"
-    }
-
-/** «متأخر يوم واحد»، «متأخر يومين»، «متأخر 3 أيام»، «متأخر 15 يومًا». */
-@Composable
-private fun lateLabel(days: Int): String =
-    when (days) {
-      1 -> stringResource(R.string.home_late_one)
-      2 -> stringResource(R.string.home_late_two)
-      in 3..10 -> stringResource(R.string.home_late_few, days)
-      else -> stringResource(R.string.home_late_many, days)
-    }
-
-@Composable
-private fun reminderLabel(name: String): String = stringResource(R.string.home_remind, name)
-
-/** «₪ 1,950.00», laid out left to right inside the Arabic line. */
-private fun moneyText(cents: com.sadad.ledger.Cents): String = formatShekels(cents)
+/** «الاثنين 14 ديسمبر»: weekday, day and month in Arabic with Latin digits, no year. */
+internal fun dayName(day: LocalDate): String = DAY_FORMAT.format(day)
 
 /** «8:00 م»: the time the offline window closes, in the phone's zone. */
 internal fun clockTime(epochMillis: Long, zone: ZoneId = ZoneId.systemDefault()): String =
     TIME_FORMAT.withZone(zone).format(Instant.ofEpochMilli(epochMillis))
 
-private fun openWhatsApp(context: Context, person: HomeFollowUp, storeName: String) {
-  val body =
-      "مرحبًا ${person.name}، معك $storeName. تذكير ودّي: عليك ${formatShekels(person.amount)}."
-  runCatching {
-    context.startActivity(
-        Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/?text=${Uri.encode(body)}"))
-    )
-  }
-}
-
-private fun initialsOf(name: String): String {
-  val words = name.trim().split(' ').filter { it.isNotEmpty() }
-  return when {
-    words.size > 1 -> "${words[0].first()}${words[1].first()}"
-    words.size == 1 -> words[0].take(2)
-    else -> "؟"
-  }
-}
-
 private val TIME_FORMAT: DateTimeFormatter =
     DateTimeFormatter.ofPattern("h:mm a", Locale.forLanguageTag("ar-u-nu-latn"))
 
-private val HeroInk = Color(0xFFC6F0E0)
-
-private val HeroPanel = Color(0x1FC6F0E0)
-
-private val HeroTrack = Color(0x38C6F0E0)
-
-private val HeroBar = Color(0xFF78DEC0)
-
-private val HeroShadow = Color(0x3802302B)
+private val DAY_FORMAT: DateTimeFormatter =
+    DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.forLanguageTag("ar-u-nu-latn"))

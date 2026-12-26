@@ -41,19 +41,25 @@ class SettingsViewModel(
   internal val data = DataModule(source, preferences, reminders, hiddenTrash, clock, ui)
   internal val appearance = AppearanceModule(preferences, ui)
   internal val account = AccountModule(source, ui)
+  internal val move = MoveModule(source, ui)
 
   val state: StateFlow<SettingsState> =
       combine(
               combine(store.state, devices.state, security.state) { a, b, c -> Triple(a, b, c) },
               combine(data.state, appearance.state, ui.state) { a, b, c -> Triple(a, b, c) },
-          ) { (storeSlice, devicesSlice, securitySlice), (dataSlice, theme, shared) ->
+              move.state,
+          ) { (storeSlice, devicesSlice, securitySlice), (dataSlice, appearance, shared), moveSlice
+            ->
             SettingsState(
                 loaded = true,
                 store = storeSlice,
                 devices = devicesSlice,
                 security = securitySlice,
                 data = dataSlice,
-                theme = theme,
+                move = moveSlice,
+                theme = appearance.theme,
+                suppliers = appearance.suppliers,
+                palette = appearance.palette,
                 busy = shared.busy,
                 pending = shared.pending,
                 pinError = shared.pinError,

@@ -22,6 +22,11 @@ import kotlinx.coroutines.flow.map
 
 /** The outbox row states; [column] is the text Room stores. */
 enum class OutboxState(val column: String) {
+  /**
+   * Written by quick add's save but still inside its undo window: shown and counted as pending, not
+   * sent. It becomes [QUEUED] when the window ends, or when the store next opens.
+   */
+  HELD("held"),
   QUEUED("queued"),
   ACCEPTED("accepted"),
   REJECTED("rejected"),
@@ -51,7 +56,7 @@ data class OutboxRow(
 sealed interface DismissResult {
   data object Dismissed : DismissResult
 
-  /** [dependentOperationId] still names this row in its `dependsOn`; dismiss it first. */
+  /** [dependentOperationId] rests on this row and is still waiting; nothing was deleted. */
   data class Blocked(val dependentOperationId: String) : DismissResult
 
   /** The row is not in a state the owner may dismiss (queued or already accepted). */
@@ -75,11 +80,36 @@ class Outbox(private val dao: OutboxDao, private val dataKey: SecretKey) {
   /** The rows as they are now, for a write that has to check the queue before appending. */
   suspend fun snapshot(): List<OutboxRow> = dao.all().map { it.toRow() }
 
+  /** Whether a row not rejected or cancelled is for [entityId]; no payload is opened. */
+  suspend fun has(entityId: String): Boolean = dao.hasEntity(entityId)
+
   /** Writes every command in one transaction, sealed, in queue order. */
   suspend fun append(commands: List<LedgerCommand>) {
     if (commands.isEmpty()) return
     dao.insertAll(commands.map { it.toEntity() })
   }
+
+  /**
+   * Writes every command [OutboxState.HELD], in one transaction: stored, so a process death cannot
+   * lose them; the views show them as pending, sync does not see them until [release].
+   */
+  suspend fun hold(commands: List<LedgerCommand>) {
+    if (commands.isEmpty()) return
+    dao.insertAll(commands.map { it.toEntity(OutboxState.HELD) })
+  }
+
+  /** Queues the held rows [operationIds] names; their order stays the order they were held in. */
+  suspend fun release(operationIds: List<String>) {
+    if (operationIds.isNotEmpty()) dao.releaseHeld(operationIds)
+  }
+
+  /** Deletes the held rows [operationIds] names: the undo of a [hold]. */
+  suspend fun discardHeld(operationIds: List<String>) {
+    if (operationIds.isNotEmpty()) dao.deleteHeld(operationIds)
+  }
+
+  /** Queues every held row, the ones a process death left behind; returns how many. */
+  suspend fun releaseAllHeld(): Int = dao.releaseAllHeld()
 
   /** The next queued commands, oldest first, decoded for a sync batch. */
   suspend fun queued(limit: Int = OperationsRequest.MAX_BATCH): List<LedgerCommand> =
@@ -126,21 +156,9 @@ class Outbox(private val dao: OutboxDao, private val dataKey: SecretKey) {
    * one statement. Only queued rows are cancelled: an answered row is the server's now.
    */
   suspend fun cancel(operationId: String) {
-    val all = snapshot()
-    if (all.none { it.operationId == operationId && it.state == OutboxState.QUEUED }) return
-    val cancelled = linkedSetOf(operationId)
-    var grew = true
-    while (grew) {
-      grew = false
-      for (row in all) {
-        if (row.state != OutboxState.QUEUED || row.operationId in cancelled) continue
-        if (row.command.dependsOn.any { it in cancelled }) {
-          cancelled += row.operationId
-          grew = true
-        }
-      }
-    }
-    dao.cancel(cancelled.toList())
+    val queued = snapshot().filter { it.state == OutboxState.QUEUED }
+    if (queued.none { it.operationId == operationId }) return
+    dao.cancel(withDependents(queued, operationId).toList())
   }
 
   /**
@@ -156,25 +174,19 @@ class Outbox(private val dao: OutboxDao, private val dataKey: SecretKey) {
   }
 
   /**
-   * Deletes a rejected, cancelled or unsendable row that no other row depends on. A dependent
-   * blocks the dismissal and is named, so the user dismisses it first. A row that is still queued
-   * or already accepted is refused by name rather than reported as dismissed.
+   * Deletes a rejected, cancelled or unsendable row with every row that depends on it, directly or
+   * through another row, in one statement. A dependent that still waits to be answered blocks the
+   * dismissal and is named, and nothing is deleted. A row that is still queued or already accepted
+   * is refused by name rather than reported as dismissed.
    */
   suspend fun dismiss(operationId: String): DismissResult {
     val all = snapshot()
     val row = all.firstOrNull { it.operationId == operationId } ?: return DismissResult.Dismissed
-    if (
-        row.state != OutboxState.REJECTED &&
-            row.state != OutboxState.CANCELLED &&
-            row.state != OutboxState.UNSENDABLE
-    ) {
-      return DismissResult.NotDismissible(row.state)
-    }
-    val dependent = all.firstOrNull {
-      it.operationId != operationId && operationId in it.command.dependsOn
-    }
-    if (dependent != null) return DismissResult.Blocked(dependent.operationId)
-    dao.deleteDismissed(operationId)
+    if (!row.isDismissible) return DismissResult.NotDismissible(row.state)
+    val group = withDependents(all, operationId)
+    val waiting = all.firstOrNull { it.operationId in group && !it.isDismissible }
+    if (waiting != null) return DismissResult.Blocked(waiting.operationId)
+    dao.deleteDismissed(group.toList())
     return DismissResult.Dismissed
   }
 
@@ -230,12 +242,12 @@ class Outbox(private val dao: OutboxDao, private val dataKey: SecretKey) {
         )
       }
 
-  private fun LedgerCommand.toEntity(): OutboxEntity =
+  private fun LedgerCommand.toEntity(state: OutboxState = OutboxState.QUEUED): OutboxEntity =
       OutboxEntity(
           operationId = operationId,
           entityId = entityId,
           type = type.wireName,
-          state = OutboxState.QUEUED.column,
+          state = state.column,
           code = null,
           createdAt = ServerTime.parse(createdAt).toEpochMilli(),
           recoveryPermit = null,
@@ -258,10 +270,38 @@ class Outbox(private val dao: OutboxDao, private val dataKey: SecretKey) {
   }
 }
 
-/** What `view()` projects: the unsettled commands in queue order. */
+/**
+ * A Debt or a Payment the server refused, or that this phone can never send. The one rule for the
+ * Notifications list, the bell, the dot on «المتجر» and the store-removal warning.
+ */
+internal val OutboxRow.isRefusedEntry: Boolean
+  get() =
+      (state == OutboxState.REJECTED || state == OutboxState.UNSENDABLE) &&
+          (type == CommandType.DEBT_CREATE || type == CommandType.PAYMENT_CREATE)
+
+internal val OutboxRow.isDismissible: Boolean
+  get() =
+      state == OutboxState.REJECTED ||
+          state == OutboxState.CANCELLED ||
+          state == OutboxState.UNSENDABLE
+
+/** [operationId] and every one of [rows] that depends on it, directly or through another row. */
+internal fun withDependents(rows: List<OutboxRow>, operationId: String): Set<String> {
+  val found = linkedSetOf(operationId)
+  do {
+    val dependents = rows.filter { row -> row.command.dependsOn.any { it in found } }
+  } while (found.addAll(dependents.map { it.operationId }))
+  return found
+}
+
+/** What `view()` projects: the unsettled commands, held ones included, in queue order. */
 internal fun pendingCommands(rows: List<OutboxRow>): List<LedgerCommand> =
     rows
-        .filter { it.state == OutboxState.QUEUED || it.state == OutboxState.ACCEPTED }
+        .filter {
+          it.state == OutboxState.HELD ||
+              it.state == OutboxState.QUEUED ||
+              it.state == OutboxState.ACCEPTED
+        }
         .map { it.command }
 
 /** The operation ids `view()` must not project because they were rejected or cancelled. */

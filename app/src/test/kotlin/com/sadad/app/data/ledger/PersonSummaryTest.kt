@@ -16,7 +16,6 @@ import com.sadad.ledger.PaymentMethod
 import com.sadad.ledger.ReceiptStatus
 import com.sadad.ledger.view
 import java.time.LocalDate
-import java.time.YearMonth
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 import java.util.UUID
@@ -37,7 +36,6 @@ class PersonSummaryTest {
   fun summaryEqualsWholeStoreViewFactsForEveryPerson() = runTest {
     val today = LocalDate.of(2026, 10, 16)
     val zone = ZoneId.of("UTC")
-    val month = YearMonth.of(2026, 10)
     com.sadad.app.testing.TestGraph.signedIn().use { fixture ->
       val store = checkNotNull(fixture.graph.current.value)
       val a = contactId(1)
@@ -171,7 +169,7 @@ class PersonSummaryTest {
                   store.staffName.first(),
               )
 
-      val home = homeUiState(view, month, zone, today = today)
+      val home = homeUiState(view, today)
 
       // Archived and rejected people have no row.
       assertNull("c archived must have no row", summaryOf(view, c))

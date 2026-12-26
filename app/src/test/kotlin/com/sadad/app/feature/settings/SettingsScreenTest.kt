@@ -1,33 +1,54 @@
 package com.sadad.app.feature.settings
 
+import android.content.Context
+import android.graphics.Bitmap
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.isSelected
+import androidx.compose.ui.test.isOff
+import androidx.compose.ui.test.isOn
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.width
+import androidx.test.core.app.ApplicationProvider
+import com.sadad.app.R
+import com.sadad.app.data.session.MoveState
 import com.sadad.app.data.session.StoredInstallation
 import com.sadad.app.feature.auth.MainDispatcherRule
 import com.sadad.app.feature.history.HistoryTags
+import com.sadad.app.feature.photo.PhotoKind
+import com.sadad.app.feature.photo.PhotoStore
 import com.sadad.app.testing.STORE_A
 import com.sadad.app.testing.STORE_B
 import com.sadad.app.testing.TestGraph
 import com.sadad.app.testing.seedDebt
 import com.sadad.app.ui.UiTestApplication
+import com.sadad.app.ui.WithAppSnackbar
+import com.sadad.app.ui.theme.PaletteChoice
 import com.sadad.app.ui.theme.SadadTheme
 import com.sadad.ledger.Cents
 import kotlinx.coroutines.flow.first
@@ -79,6 +100,40 @@ class SettingsScreenTest {
     show(selfUpdate = true) { _, _, _ ->
       scrollTo(hasTag(SettingsTags.UPDATE))
       compose.onNodeWithTag(SettingsTags.UPDATE).assertIsDisplayed()
+    }
+  }
+
+  @Test
+  fun aBuildThatIsNotTheOldAppOffersNoMove() {
+    show { _, _, _ ->
+      scrollTo(hasText("الحساب"))
+      compose.onNodeWithTag(SettingsTags.MOVE_START).assertDoesNotExist()
+    }
+  }
+
+  @Test
+  fun theOldAppStartsTheMoveAndCancelsIt() {
+    show(oldApp = true) { _, model, _ ->
+      scrollTo(hasTag(SettingsTags.MOVE_START))
+      compose.onNodeWithTag(SettingsTags.MOVE_START).performClick()
+      compose.waitUntil(timeoutMillis = 10_000) {
+        model.state.value.move?.state == MoveState.STARTED
+      }
+      scrollTo(hasTag(SettingsTags.MOVE_PLAY))
+      scrollTo(hasTag(SettingsTags.MOVE_FINISH))
+      scrollTo(hasTag(SettingsTags.MOVE_FINISH))
+      compose.onNodeWithTag(SettingsTags.MOVE_FINISH).performClick()
+      compose.waitUntil(timeoutMillis = 10_000) { model.state.value.pending != null }
+      compose.onNodeWithTag(SettingsDialogTags.MOVE_CONFIRM).performClick()
+      compose.waitUntil(timeoutMillis = 10_000) {
+        model.state.value.move?.state == MoveState.FINISHED
+      }
+      compose.onNodeWithTag(SettingsTags.MOVE_FINISH).assertDoesNotExist()
+      scrollTo(hasTag(SettingsTags.MOVE_CANCEL))
+      compose.onNodeWithTag(SettingsTags.MOVE_CANCEL).performClick()
+      compose.waitUntil(timeoutMillis = 10_000) {
+        model.state.value.move?.state == MoveState.NOT_STARTED
+      }
     }
   }
 
@@ -146,6 +201,87 @@ class SettingsScreenTest {
   }
 
   @Test
+  fun theWholeStoreCardOpensTheProfileAndThePhotoIsInsideIt() {
+    show { _, _, _ ->
+      scrollTo(hasTag(SettingsTags.PROFILE))
+      compose.onNodeWithTag(SettingsTags.PHOTO).assertDoesNotExist()
+      assertFillsTheList(SettingsTags.PROFILE)
+      // Inside the card's padding, at both ends.
+      for (x in listOf(0.02f, 0.98f)) {
+        compose.onNodeWithTag(SettingsTags.PROFILE).performTouchInput {
+          click(percentOffset(x, 0.5f))
+        }
+        compose.waitUntil(timeoutMillis = 10_000) {
+          compose
+              .onAllNodesWithTag(SettingsDialogTags.PROFILE_STORE)
+              .fetchSemanticsNodes()
+              .isNotEmpty()
+        }
+        compose.onNodeWithTag(SettingsTags.PHOTO).assertIsDisplayed().assertHasClickAction()
+        compose.onNodeWithText("إلغاء").performClick()
+        compose.waitUntil(timeoutMillis = 10_000) {
+          compose
+              .onAllNodesWithTag(SettingsDialogTags.PROFILE_STORE)
+              .fetchSemanticsNodes()
+              .isEmpty()
+        }
+      }
+    }
+  }
+
+  @Test
+  fun switchingStoresHasItsOwnFullWidthRow() {
+    show(twoStores = true) { _, _, _ ->
+      scrollTo(hasTag(SettingsTags.SWITCHER))
+      assertFillsTheList(SettingsTags.SWITCHER)
+    }
+  }
+
+  @Test
+  fun theWholeSyncRowSyncs() {
+    show { _, _, _ ->
+      scrollTo(hasTag(SettingsTags.SYNC_NOW))
+      assertFillsTheList(SettingsTags.SYNC_NOW)
+    }
+  }
+
+  @Test
+  fun typedProfileTextSurvivesOpeningThePhotoEditor() {
+    val app = ApplicationProvider.getApplicationContext<Context>()
+    val photo = Bitmap.createBitmap(96, 96, Bitmap.Config.ARGB_8888)
+    runBlocking { PhotoStore.get(app).save(STORE_A, PhotoKind.STORE, photo) }
+    show { _, _, _ ->
+      scrollTo(hasTag(SettingsTags.PROFILE))
+      compose.onNodeWithTag(SettingsTags.PROFILE).performClick()
+      compose.waitUntil(timeoutMillis = 10_000) {
+        compose
+            .onAllNodesWithTag(SettingsDialogTags.PROFILE_STORE)
+            .fetchSemanticsNodes()
+            .isNotEmpty()
+      }
+      compose.onNodeWithTag(SettingsDialogTags.PROFILE_STORE).performTextReplacement("متجر سامي")
+      compose.onNodeWithTag(SettingsTags.PHOTO).performClick()
+      val editor = app.getString(R.string.photo_title)
+      compose.waitUntil(timeoutMillis = 10_000) {
+        compose.onAllNodesWithText(editor).fetchSemanticsNodes().isNotEmpty()
+      }
+      // The editor's «إلغاء» is the last one: its window is on top of the profile dialog.
+      compose.onAllNodesWithText(app.getString(R.string.photo_cancel)).onLast().performClick()
+      compose.waitUntil(timeoutMillis = 10_000) {
+        compose.onAllNodesWithText(editor).fetchSemanticsNodes().isEmpty()
+      }
+      compose.onNodeWithTag(SettingsDialogTags.PROFILE_STORE).assertTextContains("متجر سامي")
+    }
+  }
+
+  /** The row is as wide as the list less its 16 dp margins. */
+  private fun assertFillsTheList(tag: String) {
+    val list = compose.onNodeWithTag(SettingsTags.LIST).getBoundsInRoot()
+    val row = compose.onNodeWithTag(tag).getBoundsInRoot()
+    assertEquals((list.width - 32.dp).value, row.width.value, 1f)
+  }
+
+  @Test
   fun theRecoveryLinkStaysHiddenOnTheStoreTab() {
     show { _, _, _ -> compose.onNodeWithTag(SettingsTags.RECOVERY).assertDoesNotExist() }
   }
@@ -181,6 +317,30 @@ class SettingsScreenTest {
   }
 
   @Test
+  fun syncNowSaysItStartedOnTheSharedSnackbar() {
+    show { _, _, _ ->
+      scrollTo(hasTag(SettingsTags.SYNC_NOW))
+      compose.onNodeWithTag(SettingsTags.SYNC_NOW).performClick()
+
+      compose.onNodeWithText("جارٍ المزامنة…").assertIsDisplayed()
+    }
+  }
+
+  @Test
+  fun thePaletteControlChangesTheSavedChoice() {
+    show { kit, _, _ ->
+      scrollTo(hasText("الكلاسيكي"))
+      compose.onNodeWithText("الكلاسيكي").performClick()
+
+      compose.waitUntil(timeoutMillis = 10_000) {
+        compose.onAllNodes(hasText("الكلاسيكي") and isOn()).fetchSemanticsNodes().isNotEmpty()
+      }
+      assertEquals(PaletteChoice.CLASSIC, runBlocking { kit.preferences.palette.first() })
+      compose.onNodeWithText("الأساسي").assertIsOff()
+    }
+  }
+
+  @Test
   fun theThemeControlChangesTheSavedChoice() {
     show { kit, _, _ ->
       scrollTo(hasText("داكن"))
@@ -191,9 +351,36 @@ class SettingsScreenTest {
       }
       assertEquals(ThemeChoice.DARK, runBlocking { kit.preferences.theme.first() })
       compose.waitUntil(timeoutMillis = 10_000) {
-        compose.onAllNodes(hasText("داكن") and isSelected()).fetchSemanticsNodes().isNotEmpty()
+        compose.onAllNodes(hasText("داكن") and isOn()).fetchSemanticsNodes().isNotEmpty()
+      }
+      // One connected group: choosing «داكن» turns the other two off.
+      compose.onAllNodes(hasText("فاتح") and isOff()).assertCountEquals(1)
+      compose.onAllNodes(hasText("حسب النظام") and isOff()).assertCountEquals(1)
+    }
+  }
+
+  @Test
+  fun theSuppliersSwitchStartsOffAndSavesTheChoice() {
+    show { kit, _, _ ->
+      scrollTo(hasTag(SettingsTags.SUPPLIERS))
+      compose.onNodeWithTag(SettingsTags.SUPPLIERS).assertIsOff().performClick()
+
+      compose.waitUntil(timeoutMillis = 10_000) {
+        runBlocking { kit.preferences.suppliers.first() }
+      }
+      compose.waitUntil(timeoutMillis = 10_000) {
+        compose
+            .onAllNodes(hasTestTag(SettingsTags.SUPPLIERS) and isOn())
+            .fetchSemanticsNodes()
+            .isNotEmpty()
       }
     }
+  }
+
+  @Test
+  fun theStoreTabHasNoSearchField() {
+    // Q26: the list is short, so there is nothing to search.
+    show { _, _, _ -> compose.onAllNodes(hasSetTextAction()).assertCountEquals(0) }
   }
 
   @Test
@@ -353,9 +540,10 @@ class SettingsScreenTest {
       sensor: Boolean = false,
       canDelete: Boolean = true,
       selfUpdate: Boolean = true,
+      oldApp: Boolean = false,
       check: (SettingsKit, SettingsViewModel, Nav) -> Unit,
   ) {
-    runBlocking { TestGraph.signedIn() }
+    runBlocking { TestGraph.signedIn(oldApp = oldApp) }
         .use { fixture ->
           SettingsKit(fixture).use { kit ->
             if (twoStores) {
@@ -397,15 +585,17 @@ class SettingsScreenTest {
             compose.setContent {
               SadadTheme {
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                  StoreScreen(
-                      onOpenTrash = { nav.trash++ },
-                      onOpenRecovery = { nav.recovery++ },
-                      onChangePassword = { nav.password++ },
-                      onAddStore = { nav.addStore++ },
-                      onNeedsLogin = { nav.login++ },
-                      settingsViewModel = model,
-                      selfUpdate = selfUpdate,
-                  )
+                  WithAppSnackbar {
+                    StoreScreen(
+                        onOpenTrash = { nav.trash++ },
+                        onOpenRecovery = { nav.recovery++ },
+                        onChangePassword = { nav.password++ },
+                        onAddStore = { nav.addStore++ },
+                        onNeedsLogin = { nav.login++ },
+                        settingsViewModel = model,
+                        selfUpdate = selfUpdate,
+                    )
+                  }
                 }
               }
             }

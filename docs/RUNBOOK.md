@@ -32,6 +32,11 @@
    سجل القطع يثبت الأساس `20261015000000` فقط. لا تشغّل `db push` عميانيًا عند اختلاف السجل.
    كل تغيير لاحق ترحيل جديد بعد الأساس المجمد باسم `YYYYMMDDHHMMSS_<slug>.sql`؛ يرفض `tools/check.sh` غير ذلك،
    ويبني [test-baseline.mjs](../Supabase-Setup/scripts/test-baseline.mjs) الأساس مع الترحيلات ويطابقه مع `schemas/`.
+
+   وقبل نشر الوظيفة، تحقّق في لوحة Supabase (Authentication ← Providers ← Email) أن
+   «Minimum password length» يساوي 6 أو أقل: كلمة المرور المؤقتة للمتجر الجديد ولإعادة التعيين
+   6 رموز، وAuth يرفض الأقصر من حدّه. `config.toml` لا يدير إعدادات Auth المستضافة، فلا تضعه هناك.
+   المالك وحده يغيّر هذا الإعداد؛ إن وجدته أكبر من 6 فأوقف النشر واطلب منه تغييره.
 3. الإنسان يشغّل سير العمل من `main`:
 
    ```sh
@@ -217,13 +222,13 @@ supabase functions deploy api --project-ref "$BRANCH_REF" --use-api --yes
 git tag vX.Y.Z <approved-main-sha>
 git push origin vX.Y.Z
 gh run list --workflow android-release.yml -R Abdalrahman-py/sadad
-gh release download vX.Y.Z -R Abdalrahman-py/sadad --pattern '*.apk' --pattern SHA256SUMS --dir <outside-repo>
+gh release download vX.Y.Z -R Abdalrahman-py/sadad --pattern '*.apk' --pattern '*.aab' --pattern SHA256SUMS --dir <outside-repo>
 ```
 
 استبدل القيم بين `<...>` و`X.Y.Z` قبل التنفيذ؛ لا تدفع وسمًا قبل اعتماد الإصدار.
 السير يشتق `versionCode` من الوسم (`major*10000 + minor*100 + patch`، فـ`v3.0.1` = `30001`)، ويشترط
 تطابق الوسم مع `versionName` و`versionCode` في الحزمة، وينتظر CI، ثم يفحص R8 والحجم وBaseline Profile
-والحزمة والتوقيع وعدم debuggable وعدم cleartext؛ وينشر APK و`SHA256SUMS` و`update.json`.
+والحزمة والتوقيع وعدم debuggable وعدم cleartext؛ وينشر APK و`Sadad-X.Y.Z-release.aab` و`SHA256SUMS` و`update.json`.
 داخل مجلد التنزيل، وبأدوات SDK التي يستخدمها السير:
 
 ```sh
@@ -232,10 +237,49 @@ sha256sum -c SHA256SUMS
 adb install -r Sadad-X.Y.Z-release.apk
 ```
 
+تم نشر `Sadad-X.Y.Z-release.aab` (في `SHA256SUMS`) بجانب الـ APK. هذه الحزمة بمعرّف `com.sadad.app`
+المحجوز على Play، فلا تُرفع إليه؛ ارفع حزمة `e.sadad.app` من القسم التالي. خطوات تحميل الإصدار على
+Play Console (مالك المنتج): (1) في Play App Signing أبقِ **مفتاح توقيع التطبيق الذي تولّده Google**، ومفتاح #82 هو مفتاح الرفع فقط.
+توقيع نسخة Play يختلف إذن عن توقيع أي APK موقّع بمفتاح #82، فلا تحدّث إحداهما الأخرى، (2) أنشئ إصدارًا
+جديدًا وارفع `app-release.aab` المنزّل من سير حزمة Play، وتأكّد من أن شهادة مفتاح الرفع في Play مطابقة لبصمة المفتاح في #82.
+تنزيل الحزمة بأمر `gh run download` في قسم حزمة Play أدناه.
+
+**تحقق المسؤول من حزمة Play:** `jarsigner -verify -verbose -certs app-release.aab` (ارفض `CN=Android Debug`)،
+و`bundletool dump manifest --bundle app-release.aab` يجب ألا يظهر `REQUEST_INSTALL_PACKAGES`،
+و`bundletool dump manifest --bundle app-release.aab --xpath /manifest/@package` يجب أن يطبع `e.sadad.app`.
+
 طابق بصمة SHA-256 مع بصمة keystore التي سجّلها الإنسان في #82، وارفض شهادة `CN=Android Debug`.
 إذا تعارضت شهادة نسخة الاختبار القديمة، لا تحذفها عميانيًا: تحقق من إرسال العمليات واحفظ نسخة استرداد
-قبل إزالتها بموافقة الإنسان؛ إزالة التطبيق تمس بياناته المحلية. التوزيع sideload، دون Play Console.
+قبل إزالتها بموافقة الإنسان؛ إزالة التطبيق تمس بياناته المحلية. التوزيع sideload (الـ APK على QA)، وحزمة Play Console من `play-bundle.yml`.
 سجّل الوسم والبصمة ونتيجة الدخول على هاتف QA؛ فحوص `app/src/androidTest` لم تُنفّذ هنا وتحتاج هاتف المسؤول.
+
+## حزمة Play بمعرّف `e.sadad.app`
+
+[play-bundle.yml](../.github/workflows/play-bundle.yml) يدوي من `main` وحده، ولا ينشئ وسمًا ولا إصدار GitHub،
+فلا يصل إلى الهواتف المثبّتة. شغّله بعد انتهاء CI على `main` (تشغيلان متزامنان لفحوص `main` يلغي أحدهما الآخر):
+
+```sh
+gh workflow run play-bundle.yml -R Abdalrahman-py/sadad --ref main -f version=X.Y.Z
+gh run list --workflow play-bundle.yml -R Abdalrahman-py/sadad
+gh run download <run-id> -R Abdalrahman-py/sadad --name Sadad-X.Y.Z-play-bundle --dir <outside-repo>
+```
+
+`versionCode` يُشتق من الإصدار كما في إصدار APK، ويجب أن يزيد في كل رفع إلى Play. السير يوقّع بمفتاح الإنتاج
+ويفحص التوقيع والصلاحيات ومحاذاة 16 KiB والمعرّف `e.sadad.app`. أول تشغيل له **غير محقّق**.
+
+خاصيتا البناء: `SADAD_APPLICATION_ID` (الافتراضي `com.sadad.app`)، و`SADAD_OLD_APP=true` للاسم «سدد (القديم)»
+والأيقونة الرمادية في إصدار `com.sadad.app` لاحق؛ لا سير يمرّر الثانية بعد.
+
+### إصدار الانتقال من التطبيق القديم
+
+خطوة واحدة عند إصدار `com.sadad.app` الأخير: أضف `-PSADAD_OLD_APP=true` إلى أمر
+`./gradlew assembleRelease bundleRelease` في [android-release.yml](../.github/workflows/android-release.yml)
+(PR إلى `dev` ثم ترقية إلى `main`)، ولا تفعل ذلك إلا حين يطلب المالك الإصدار. بدونها لا يظهر الانتقال.
+أبقِ الخاصية في كل إصدار `com.sadad.app` لاحق، وإلا اختفى زر «إلغاء الانتقال» عن متجر أنهى انتقاله.
+
+يبدأ صاحب المتجر الانتقال من «المتجر»، ويُنهيه بعد دخوله التطبيق الجديد واعتماد جهازه. لا يُنهى وفيه إدخال
+لم يُرسل، وبعد الإنهاء لا يُسجَّل في القديم أي إدخال ولا يصدر تذكير. قبل النشر جرّب على متجر اختبار: التحديث من
+1.4.0، ثم انتقال كامل، ثم مقارنة المجاميع (**غير محقّق**).
 
 ## بناء الفريق من `dev`
 

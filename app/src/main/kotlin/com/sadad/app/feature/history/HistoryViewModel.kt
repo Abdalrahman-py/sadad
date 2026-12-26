@@ -6,11 +6,12 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.sadad.app.R
-import com.sadad.app.data.ledger.paymentGroups
+import com.sadad.app.data.ledger.paymentMovements
 import com.sadad.app.export.MovementKind
 import com.sadad.app.export.StatementExport
 import com.sadad.app.export.StatementFormat
 import com.sadad.app.export.StatementHeader
+import com.sadad.app.feature.quickadd.PersonSearch
 import com.sadad.ledger.Cents
 import com.sadad.ledger.DebtOrigin
 import com.sadad.ledger.Direction
@@ -18,7 +19,6 @@ import com.sadad.ledger.LedgerView
 import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
-import java.time.YearMonth
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -46,9 +46,22 @@ data class HistoryMovement(
     val pending: Boolean,
 )
 
+/** A month's receivable Debts, collected Payments and what stays open, from the whole month. */
+data class MonthTotals(val debts: Cents, val collected: Cents) {
+  val net: Cents
+    get() = debts - collected
+}
+
 data class HistoryUiState(
     val period: Period = Period.All,
+    /** The day [period] is compared with: its movements are «اليوم». */
+    val today: LocalDate = LocalDate.now(),
     val newestFirst: Boolean = true,
+    val query: String = "",
+    /** The one type listed; null lists both. */
+    val kind: MovementKind? = null,
+    /** Set while the period is a month, from every movement of it, not only the searched ones. */
+    val totals: MonthTotals? = null,
     val movements: List<HistoryMovement> = emptyList(),
     val loaded: Boolean = false,
     val saved: Boolean = false,
@@ -63,46 +76,34 @@ internal fun historyMovements(
 ): List<HistoryMovement> {
   val names = view.contacts.associate { it.id to it.name }
   val debts = view.debts.associateBy { it.id }
-  val credits =
-      view.debts
-          .filter { it.origin == DebtOrigin.OVERPAYMENT && it.amount > Cents.ZERO }
-          .associateBy { Triple(it.contactId, it.createdAt, it.createdBy) }
-  val pairedCredits = HashSet<String>()
   val rows = mutableListOf<HistoryMovement>()
-  for (parts in paymentGroups(view.payments.filter { !it.reversed }, debts)) {
-    val first = parts.first()
-    val direction = debts.getValue(first.debtId).direction
-    val credit =
-        credits[Triple(first.contactId, first.createdAt, first.createdBy)]?.takeIf {
-          direction == Direction.RECEIVABLE
-        }
-    credit?.let { pairedCredits += it.id }
-    if (first.createdAt !in bounds) continue
-    val name = names[first.contactId] ?: continue
+  for (payment in paymentMovements(view.payments.filter { !it.reversed }, debts)) {
+    if (payment.createdAt !in bounds) continue
+    val name = names[payment.contactId] ?: continue
     rows +=
         HistoryMovement(
-            id = first.id,
-            contactId = first.contactId,
+            id = payment.id,
+            contactId = payment.contactId,
             name = name,
             kind = MovementKind.PAYMENT,
-            direction = direction,
-            amount = parts.fold(credit?.amount ?: Cents.ZERO) { sum, part -> sum + part.amount },
-            createdAt = first.createdAt,
-            pending = parts.any { it.pending } || credit?.pending == true,
+            direction = payment.direction,
+            amount = payment.amount,
+            createdAt = payment.createdAt,
+            pending = payment.pending,
         )
   }
   for (debt in view.debts) {
-    // A Debt corrected to zero was deleted.
-    if (debt.amount == Cents.ZERO || debt.createdAt !in bounds || debt.id in pairedCredits) continue
+    // A Debt corrected to zero was deleted; a credit belongs to its payment.
+    if (debt.amount == Cents.ZERO || debt.origin == DebtOrigin.OVERPAYMENT) continue
+    if (debt.createdAt !in bounds) continue
     val name = names[debt.contactId] ?: continue
-    val creditOnly = debt.origin == DebtOrigin.OVERPAYMENT
     rows +=
         HistoryMovement(
             id = debt.id,
             contactId = debt.contactId,
             name = name,
-            kind = if (creditOnly) MovementKind.PAYMENT else MovementKind.DEBT,
-            direction = if (creditOnly) Direction.RECEIVABLE else debt.direction,
+            kind = MovementKind.DEBT,
+            direction = debt.direction,
             amount = debt.amount,
             createdAt = debt.createdAt,
             pending = debt.pending,
@@ -112,21 +113,42 @@ internal fun historyMovements(
   return rows.sortedWith(if (newestFirst) order.reversed() else order)
 }
 
+internal fun monthTotals(movements: List<HistoryMovement>): MonthTotals {
+  fun sum(kind: MovementKind) =
+      movements
+          .filter { it.kind == kind && it.direction == Direction.RECEIVABLE }
+          .fold(Cents.ZERO) { total, row -> total + row.amount }
+  return MonthTotals(sum(MovementKind.DEBT), sum(MovementKind.PAYMENT))
+}
+
 /** The movement feed follows the current store; period and order survive recreation. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class HistoryViewModel(
     private val source: StatementSource,
     private val saved: SavedStateHandle,
     private val clock: Clock = Clock.systemDefaultZone(),
-    /** The period a first open shows; once the user picks one, the saved filter wins. */
-    initialPeriod: Period = Period.Month(YearMonth.now(clock)),
+    /**
+     * The period a first open shows. Once the user picks one, the saved filter wins, also across
+     * tab switches.
+     */
+    initialPeriod: Period = Period.Day(LocalDate.now(clock)),
+    /** One type alone, as Home's day rows ask; its chip clears it. */
+    initialKind: MovementKind? = null,
 ) : ViewModel() {
+  // Blank once cleared, so a restored entry does not bring the type back.
+  private val kind =
+      MutableStateFlow(
+          (saved.get<String>(KIND) ?: initialKind?.name)
+              ?.takeUnless(String::isBlank)
+              ?.let(MovementKind::valueOf)
+      )
   private val newestFirst = MutableStateFlow(saved.get<Boolean>(NEWEST_FIRST) ?: true)
   private val period =
       MutableStateFlow(
           saved.get<String>(PERIOD)?.takeUnless(String::isBlank)?.let { periodOf(it) }
               ?: initialPeriod
       )
+  private val query = MutableStateFlow(saved.get<String>(QUERY) ?: "")
   private val export = MutableStateFlow(Export())
 
   /** A view with the period it was read for: the list never cuts it to another period's bounds. */
@@ -134,16 +156,32 @@ class HistoryViewModel(
     source.view(period.bounds(clock.zone)).map { view -> period to view }
   }
 
+  private val narrowing = combine(query, kind, ::Pair)
+
   private val rows: StateFlow<HistoryUiState> =
-      combine(periodView, newestFirst, period, export) { (read, view), newestFirst, period, export
-            ->
+      combine(periodView, newestFirst, period, narrowing, export) {
+              (read, view),
+              newestFirst,
+              period,
+              (query, kind),
+              export ->
+            val all =
+                if (view == null) emptyList()
+                else historyMovements(view, read.bounds(clock.zone), newestFirst)
+            val needle = PersonSearch.normalize(query)
             HistoryUiState(
                 newestFirst = newestFirst,
                 period = period,
+                today = LocalDate.now(clock),
+                query = query,
+                totals = if (read is Period.Month && view != null) monthTotals(all) else null,
                 // The last period's list stays up, not loaded, until the new one is read.
                 movements =
-                    if (view == null) emptyList()
-                    else historyMovements(view, read.bounds(clock.zone), newestFirst),
+                    all.filter {
+                      (kind == null || it.kind == kind) &&
+                          (needle.isEmpty() || PersonSearch.normalize(it.name).contains(needle))
+                    },
+                kind = kind,
                 loaded = view != null && read == period,
                 saved = export.saved,
                 error = export.error,
@@ -153,10 +191,26 @@ class HistoryViewModel(
           .stateIn(
               viewModelScope,
               SharingStarted.Eagerly,
-              HistoryUiState(newestFirst = newestFirst.value, period = period.value),
+              HistoryUiState(
+                  newestFirst = newestFirst.value,
+                  period = period.value,
+                  today = LocalDate.now(clock),
+                  query = query.value,
+                  kind = kind.value,
+              ),
           )
 
   val state: StateFlow<HistoryUiState> = rows
+
+  fun setQuery(value: String) {
+    saved[QUERY] = value
+    query.value = value
+  }
+
+  fun clearKind() {
+    saved[KIND] = ""
+    kind.value = null
+  }
 
   fun setNewestFirst(value: Boolean) {
     saved[NEWEST_FIRST] = value
@@ -231,8 +285,10 @@ class HistoryViewModel(
       val error: String? = null,
   )
 
-  private companion object {
-    const val NEWEST_FIRST = "history:newest-first"
-    const val PERIOD = "history:period"
+  companion object {
+    private const val NEWEST_FIRST = "history:newest-first"
+    private const val PERIOD = "history:period"
+    private const val QUERY = "history:query"
+    private const val KIND = "history:kind"
   }
 }

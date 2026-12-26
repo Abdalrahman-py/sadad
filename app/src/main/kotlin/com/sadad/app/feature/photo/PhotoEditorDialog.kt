@@ -8,9 +8,10 @@ import android.graphics.RectF
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
@@ -31,6 +32,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import com.sadad.app.R
+import com.sadad.app.ui.components.ButtonsRow
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -59,7 +61,8 @@ fun PhotoEditorDialog(
       onDismissRequest = { if (!busy) onDismiss() },
       title = { Text(stringResource(R.string.photo_title)) },
       text = {
-        Column {
+        // Scrolls when the screen is short; a drag on the photo is taken by the photo first.
+        Column(Modifier.verticalScroll(rememberScrollState())) {
           Canvas(
               Modifier.fillMaxWidth()
                   .aspectRatio(1f)
@@ -93,7 +96,7 @@ fun PhotoEditorDialog(
                     contentDescription = description
                   },
           )
-          Row {
+          ButtonsRow {
             TextButton(
                 onClick = {
                   crop.rotate()
@@ -154,7 +157,7 @@ fun PhotoEditorDialog(
         }
       },
       dismissButton = {
-        Row {
+        ButtonsRow {
           TextButton(onClick = onDismiss, enabled = !busy) {
             Text(stringResource(R.string.photo_cancel))
           }

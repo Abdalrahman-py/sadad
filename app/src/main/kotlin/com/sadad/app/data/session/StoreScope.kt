@@ -85,6 +85,10 @@ class StoreScope(
 
   override fun onQueued() = queueSync()
 
+  // Read from the file, not [account]: the state changes while the store stays open.
+  override suspend fun moveFinished(): Boolean =
+      accounts.account(account.storeUserId)?.move == MoveState.FINISHED
+
   fun updateInstallation(value: StoredInstallation) {
     installation = value
   }

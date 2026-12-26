@@ -34,6 +34,7 @@ import com.sadad.ledger.confirmed
 import com.sadad.ledger.view
 import com.sadad.ledger.workingSetIds
 import java.time.Instant
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -42,6 +43,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -108,7 +110,13 @@ interface RepositorySession {
 
   /** Starts a sync pass; ticket 47 wires it to WorkManager. */
   fun onQueued()
+
+  /** The store finished its move to the Play app (#486): nothing new is queued here. */
+  suspend fun moveFinished(): Boolean = false
 }
+
+private const val MOVED_REASON =
+    "انتقل هذا المتجر إلى التطبيق الجديد، فلا يُحفظ هنا. سجّل في التطبيق الجديد، أو ألغِ الانتقال من «المتجر»."
 
 /**
  * The open store's writes and pages: Room is the only copy of the ledger (ticket 168), so nothing
@@ -122,6 +130,41 @@ class LedgerRepository(
     private val scope: CoroutineScope,
 ) {
   private val mutex = Mutex()
+
+  // Every new command passes this lock, and so does finishing a move: no write lands between the
+  // unsent check and the state. Apart from [mutex], which the fill and the pages hold for long.
+  private val queueGate = Mutex()
+
+  private val _undoWindows = MutableStateFlow(0)
+
+  /** Deletes promised to the owner but not queued yet; they count as unsent. */
+  val undoWindows: StateFlow<Int> = _undoWindows.asStateFlow()
+
+  /** Counts one undo window until the returned function is called. */
+  fun openUndoWindow(): () -> Unit {
+    val open = AtomicBoolean(true)
+    _undoWindows.update { it + 1 }
+    return { if (open.getAndSet(false)) _undoWindows.update { it - 1 } }
+  }
+
+  /** Runs [write], which queues new commands, unless the store has moved. */
+  suspend fun <T> queueing(write: suspend () -> T): Result<T> = guarded { gated(write) }
+
+  private suspend fun <T> gated(write: suspend () -> T): T = queueGate.withLock {
+    if (session.moveFinished()) throw Refusal.Invalid(MOVED_REASON)
+    write()
+  }
+
+  /** Runs [markFinished] only when nothing is unsent at this moment. */
+  suspend fun finishMove(markFinished: suspend () -> Unit): Boolean = queueGate.withLock {
+    val unsent =
+        undoWindows.value > 0 ||
+            outbox.snapshot().any {
+              it.state == OutboxState.QUEUED || it.state == OutboxState.HELD
+            }
+    if (!unsent) markFinished()
+    !unsent
+  }
 
   // The summary table is ready when no fill is needed, or when the one-time fill ends.
   private val _summaryReady = MutableStateFlow(false)
@@ -430,8 +473,8 @@ class LedgerRepository(
   }
 
   /**
-   * Drops a new person the server refused, with the debts saved alongside them: the debts' outbox
-   * rows first (they depend on the person), then the person's. An accepted person is never touched.
+   * Drops a new person the server refused with everything saved alongside them, all or nothing: one
+   * entry still waiting for its answer keeps them all. An accepted person is never touched.
    */
   suspend fun discardDraft(contactId: String): Result<Unit> = guarded {
     // The confirmed half decides: a stored row (visible or archived) is the server's now.
@@ -443,11 +486,8 @@ class LedgerRepository(
           (it.state == OutboxState.REJECTED || it.state == OutboxState.UNSENDABLE)
     }
     if (known || draft == null) throw Refusal.Unknown
-    val dependents = rows.filter { draft.operationId in it.command.dependsOn }
-    for (row in dependents + draft) {
-      val result = outbox.dismiss(row.operationId)
-      if (result != DismissResult.Dismissed) throw Refusal.Invalid(result.toString())
-    }
+    val result = outbox.dismiss(draft.operationId)
+    if (result != DismissResult.Dismissed) throw Refusal.Invalid(result.toString())
   }
 
   /** Permanent deletion is online-only and only targets a zero-balance contact in the trash. */
@@ -474,7 +514,7 @@ class LedgerRepository(
                       if (id == contactId) row.copy(archived = false) else row
                     }
             )
-            .view(pendingCommands(rows), failedOperations(rows), session.selfInstallationId, "")
+            .view(writeCommands(rows), failedOperations(rows), session.selfInstallationId, "")
     if (visible.debts.any { it.contactId == contactId && it.remaining > Cents.ZERO })
         throw Refusal.Invalid("سدّد الرصيد قبل الحذف النهائي.")
     enqueue(
@@ -512,12 +552,16 @@ class LedgerRepository(
     val rows = outbox.snapshot()
     val state = store.loadPerson(contactId) ?: LedgerState.EMPTY
     return state.view(
-        pendingCommands(rows),
+        writeCommands(rows),
         failedOperations(rows),
         session.selfInstallationId,
         "",
     )
   }
+
+  /** What a write is checked against: never a held row, which «تراجع» can still delete. */
+  private fun writeCommands(rows: List<OutboxRow>): List<LedgerCommand> =
+      pendingCommands(rows.filter { it.state != OutboxState.HELD })
 
   /**
    * The Contact a write names, from either side of the trash; anything else is [Refusal.Unknown].
@@ -590,7 +634,7 @@ class LedgerRepository(
       if (pending) listOf(operationId) else emptyList()
 
   private suspend fun enqueue(commands: List<LedgerCommand>) {
-    outbox.append(commands)
+    gated { outbox.append(commands) }
     session.onQueued()
   }
 

@@ -49,8 +49,8 @@ class ActivityA11yTest {
       HistoryScreen(historyViewModel = history)
     }
     compose.assertAccessible(
-        hasTestTag(HistoryTags.ORDER),
-        hasTestTag(HistoryTags.PERIOD),
+        hasTestTag(HistoryTags.SEARCH),
+        hasTestTag(HistoryTags.FILTER),
     )
   }
 }

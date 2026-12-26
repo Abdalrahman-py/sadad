@@ -9,8 +9,10 @@ import androidx.test.core.app.ApplicationProvider
 import com.sadad.app.data.db.Events
 import com.sadad.app.data.db.LedgerDatabase
 import com.sadad.app.data.ledger.OutboxState
+import com.sadad.app.data.ledger.contactCommand
 import com.sadad.app.feature.notifications.DueReminders
 import com.sadad.app.feature.notifications.Reminder
+import com.sadad.app.feature.notifications.seedRefusedPayment
 import com.sadad.app.feature.trash.TrashHidden
 import com.sadad.app.testing.STORE_A
 import com.sadad.app.testing.STORE_B
@@ -246,6 +248,34 @@ class StoresTest {
 
       assertNull(fixture.graph.accounts.account(STORE_A))
       assertFalse(file.exists())
+    }
+  }
+
+  @Test
+  fun removingAStoreWithOnlyARefusedPaymentNeedsTwoConfirmations() = runTest {
+    TestGraph.signedIn(STORE_A).use { fixture ->
+      fixture.seedRefusedPayment()
+
+      assertFalse(fixture.graph.removeStore(STORE_A))
+      assertNotNull(fixture.graph.accounts.account(STORE_A))
+      // Sign-out deletes nothing, so its warning still counts only what waits to be sent.
+      assertEquals(0, fixture.graph.unsentCount(STORE_A))
+
+      assertTrue(fixture.graph.removeStore(STORE_A, confirmedTwice = true))
+      assertNull(fixture.graph.accounts.account(STORE_A))
+    }
+  }
+
+  @Test
+  fun removingAStoreWithOnlyAnEntryInItsUndoWindowNeedsTwoConfirmations() = runTest {
+    TestGraph.signedIn(STORE_A).use { fixture ->
+      checkNotNull(fixture.graph.current.value).outbox.hold(listOf(contactCommand()))
+
+      assertFalse(fixture.graph.removeStore(STORE_A))
+      assertNotNull(fixture.graph.accounts.account(STORE_A))
+
+      assertTrue(fixture.graph.removeStore(STORE_A, confirmedTwice = true))
+      assertNull(fixture.graph.accounts.account(STORE_A))
     }
   }
 }

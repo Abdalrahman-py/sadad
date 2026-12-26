@@ -56,19 +56,6 @@ interface DebtDao {
   @Query("SELECT * FROM debts WHERE id IN (:ids)")
   suspend fun byIds(ids: List<String>): List<DebtEntity>
 
-  /**
-   * Home's month, confirmed part: the sum of `amount` of RECEIVABLE debts whose contact is not
-   * archived and whose `createdAt` is in `[from, to)`, in epoch ms.
-   */
-  @Query(
-      """
-      SELECT COALESCE(SUM(d.amountCents), 0) FROM debts d
-      JOIN contacts c ON c.id = d.contactId
-      WHERE d.direction = 'receivable' AND c.archived = 0 AND d.createdAt >= :from AND d.createdAt < :to
-      """
-  )
-  fun monthReceivableDebts(from: Long, to: Long): Flow<Long>
-
   @Query("SELECT contactId FROM debts WHERE id = :id") suspend fun contactId(id: String): String?
 
   @Upsert suspend fun upsert(row: DebtEntity)
@@ -98,30 +85,6 @@ interface PaymentDao {
 
   @Query("SELECT * FROM payments WHERE id IN (:ids)")
   suspend fun byIds(ids: List<String>): List<PaymentEntity>
-
-  /**
-   * Home's month, confirmed part: the sum and count of non-reversed payments whose debt is
-   * RECEIVABLE, whose contact is not archived and whose `createdAt` is in `[from, to)`.
-   */
-  @Query(
-      """
-      SELECT COALESCE(SUM(p.amountCents), 0) FROM payments p
-      JOIN debts d ON d.id = p.debtId JOIN contacts c ON c.id = d.contactId
-      WHERE d.direction = 'receivable' AND c.archived = 0 AND p.reversed = 0
-        AND p.createdAt >= :from AND p.createdAt < :to
-      """
-  )
-  fun monthReceivablePayments(from: Long, to: Long): Flow<Long>
-
-  @Query(
-      """
-      SELECT COUNT(*) FROM payments p
-      JOIN debts d ON d.id = p.debtId JOIN contacts c ON c.id = d.contactId
-      WHERE d.direction = 'receivable' AND c.archived = 0 AND p.reversed = 0
-        AND p.createdAt >= :from AND p.createdAt < :to
-      """
-  )
-  fun monthReceivablePaymentsCount(from: Long, to: Long): Flow<Int>
 
   @Query("SELECT debtId FROM payments WHERE id = :id") suspend fun debtId(id: String): String?
 
@@ -221,20 +184,10 @@ interface ContactSummaryDao {
   @Query("SELECT COALESCE(-SUM(net), 0) FROM contact_summary WHERE net < 0")
   fun owesTotal(): Flow<Long>
 
-  /**
-   * Home's follow-up candidates: `net > 0` and `earliestOpenDue <= today` (ISO dates compare as
-   * text). Earliest due first is `homeUiState`'s late-days order.
-   */
-  @Query(
-      """
-      SELECT * FROM contact_summary
-      WHERE net > 0 AND earliestOpenDue IS NOT NULL AND earliestOpenDue <= :today
-      ORDER BY earliestOpenDue ASC, net DESC, name ASC
-      """
-  )
-  fun followUpCandidates(today: String): Flow<List<ContactSummaryEntity>>
-
   @Query("SELECT * FROM contact_summary") fun observe(): Flow<List<ContactSummaryEntity>>
+
+  @Query("SELECT * FROM contact_summary WHERE contactId = :contactId")
+  fun observe(contactId: String): Flow<ContactSummaryEntity?>
 }
 
 /** One answered command for [OutboxDao.settle]; the SQL keeps a cancelled row cancelled. */
@@ -247,6 +200,11 @@ interface OutboxDao {
   @Insert suspend fun insertAll(rows: List<OutboxEntity>)
 
   @Query("SELECT * FROM outbox ORDER BY seq") suspend fun all(): List<OutboxEntity>
+
+  @Query(
+      "SELECT EXISTS(SELECT 1 FROM outbox WHERE entityId = :entityId AND state NOT IN ('rejected', 'cancelled'))"
+  )
+  suspend fun hasEntity(entityId: String): Boolean
 
   @Query("SELECT * FROM outbox ORDER BY seq") fun observe(): Flow<List<OutboxEntity>>
 
@@ -274,9 +232,20 @@ interface OutboxDao {
   suspend fun cancel(operationIds: List<String>)
 
   @Query(
-      "DELETE FROM outbox WHERE operationId = :operationId AND state IN ('rejected', 'cancelled', 'unsendable')"
+      "DELETE FROM outbox WHERE operationId IN (:operationIds) AND state IN ('rejected', 'cancelled', 'unsendable')"
   )
-  suspend fun deleteDismissed(operationId: String)
+  suspend fun deleteDismissed(operationIds: List<String>)
+
+  @Query(
+      "UPDATE outbox SET state = 'queued' WHERE state = 'held' AND operationId IN (:operationIds)"
+  )
+  suspend fun releaseHeld(operationIds: List<String>)
+
+  @Query("DELETE FROM outbox WHERE state = 'held' AND operationId IN (:operationIds)")
+  suspend fun deleteHeld(operationIds: List<String>)
+
+  @Query("UPDATE outbox SET state = 'queued' WHERE state = 'held'")
+  suspend fun releaseAllHeld(): Int
 
   @Query("DELETE FROM outbox WHERE state = 'accepted' AND operationId IN (:operationIds)")
   suspend fun deleteAccepted(operationIds: List<String>)

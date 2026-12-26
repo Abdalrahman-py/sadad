@@ -28,7 +28,7 @@ begin
 
   select user_id into v_user from sadid_private.store_memberships where store_id = new_i.store_id;
   for cmd in select jsonb_array_elements(p_manifest) loop
-    if cmd ->> 'type' not in ('contact.create', 'debt.create', 'payment.create')
+    if cmd ->> 'type' not in ('contact.create', 'debt.create', 'payment.create', 'debt.offset')
        or cmd ->> 'originInstallationId' is distinct from p_old::text
        or (cmd ->> 'originGeneration')::integer is distinct from old_i.generation
        or cmd ->> 'schemaVersion' is distinct from '1'

@@ -48,6 +48,7 @@ const StoreSchema = z
     verified: z.boolean(),
     debtorLimit: z.number().int(),
     allowedDevices: z.number().int(),
+    autoApproveInstalls: z.boolean(),
     permissions: z.record(z.string(), z.boolean()),
     revision: z.number().int(),
     createdAt: z.number().int(),
@@ -122,6 +123,7 @@ const settings = {
   debtorLimit: z.number().int().min(0).max(1_000_000),
   allowedDevices: z.number().int().min(1).max(50),
   permissions: z.partialRecord(z.enum(PERMISSIONS), z.boolean()),
+  autoApproveInstalls: z.boolean(),
 };
 
 const SubscriptionDays = z.number().int().min(1).max(36500);
@@ -150,6 +152,7 @@ const UpdateStoreSchema = z
     debtorLimit: settings.debtorLimit.optional(),
     allowedDevices: settings.allowedDevices.optional(),
     permissions: settings.permissions.optional(),
+    autoApproveInstalls: settings.autoApproveInstalls.optional(),
     status: z.enum(["active", "suspended"]).optional(),
   })
   .refine((b) => Object.keys(b).length > 0)
@@ -391,13 +394,19 @@ const deleteRoute = createRoute({
 type Store = z.infer<typeof StoreSchema>;
 type Summary = z.infer<typeof SummarySchema>;
 
+/** Capitals and digits without the look-alikes 0/O and 1/I: 32 symbols, so a byte & 31 stays uniform. */
+const CODE_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
+
 /**
- * 8 random digits, easy to read out to the owner. Random, never a fixed run: whoever signs in first
- * with it becomes the store's approved first phone.
+ * A 6-character one-time code (K7M2QX), short enough to send in a message. Random, never a fixed
+ * run: whoever signs in first with it becomes the store's approved first phone, and the owner must
+ * replace it at that first sign-in.
  */
 export function temporaryPassword(): string {
-  const [value] = crypto.getRandomValues(new Uint32Array(1));
-  return String(value % 100_000_000).padStart(8, "0");
+  return Array.from(
+    crypto.getRandomValues(new Uint8Array(6)),
+    (byte) => CODE_ALPHABET[byte & 31],
+  ).join("");
 }
 
 function authFailure(error: unknown): Error {

@@ -1,8 +1,10 @@
-<!-- Material Symbols Rounded «search». -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="24dp" android:height="24dp"
-    android:viewportWidth="960" android:viewportHeight="960">
-    <group android:translateY="960">
-        <path android:fillColor="#FFFFFFFF" android:pathData="M 380 -320 q -109 0 -184.5 -75.5 T 120 -580 q 0 -109 75.5 -184.5 T 380 -840 q 109 0 184.5 75.5 T 640 -580 q 0 44 -14 83 t -38 69 l 224 224 q 11 11 11 28 t -11 28 q -11 11 -28 11 t -28 -11 L 532 -372 q -30 24 -69 38 t -83 14 Z m 0 -80 q 75 0 127.5 -52.5 T 560 -580 q 0 -75 -52.5 -127.5 T 380 -760 q -75 0 -127.5 52.5 T 200 -580 q 0 75 52.5 127.5 T 380 -400 Z" />
-    </group>
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="960"
+    android:viewportHeight="960"
+    android:tint="?attr/colorControlNormal">
+  <path
+      android:fillColor="@android:color/white"
+      android:pathData="M380,640Q271,640 195.5,564.5Q120,489 120,380Q120,271 195.5,195.5Q271,120 380,120Q489,120 564.5,195.5Q640,271 640,380Q640,424 626,463Q612,502 588,532L812,756Q823,767 823,784Q823,801 812,812Q801,823 784,823Q767,823 756,812L532,588Q502,612 463,626Q424,640 380,640ZM380,560Q455,560 507.5,507.5Q560,455 560,380Q560,305 507.5,252.5Q455,200 380,200Q305,200 252.5,252.5Q200,305 200,380Q200,455 252.5,507.5Q305,560 380,560Z"/>
 </vector>

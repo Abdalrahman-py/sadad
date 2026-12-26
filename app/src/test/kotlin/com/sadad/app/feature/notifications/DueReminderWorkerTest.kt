@@ -10,6 +10,7 @@ import androidx.work.WorkerFactory
 import androidx.work.WorkerParameters
 import androidx.work.testing.TestListenableWorkerBuilder
 import com.sadad.app.data.db.Events
+import com.sadad.app.data.session.MoveState
 import com.sadad.app.testing.STORE_A
 import com.sadad.app.testing.STORE_B
 import com.sadad.app.testing.TestGraph
@@ -138,14 +139,22 @@ class DueReminderWorkerTest {
                   }
               )
               .build()
+      // A finished move gets no reminders: the Play app sends them now.
+      fixture.graph.accounts.update(STORE_B) { it.copy(move = MoveState.FINISHED) }
       assertEquals(ListenableWorker.Result.success(), worker().doWork())
       val manager = context.getSystemService(NotificationManager::class.java)
       val notifications = shadowOf(manager).allNotifications
-      assertEquals(3, notifications.size)
+      assertEquals(2, notifications.size)
       val texts = notifications.map { it.extras.getString(Notification.EXTRA_TEXT).orEmpty() }
       assertTrue(texts.any { it.contains("يستحق اليوم: 120 ₪") })
       assertTrue(texts.any { it.contains("يستحق غداً: 50 ₪") })
       assertEquals(2, reminders.inbox(STORE_A).first().size)
+      assertEquals(0, reminders.inbox(STORE_B).first().size)
+      // Cancelling the move resumes them.
+      manager.cancelAll()
+      fixture.graph.accounts.update(STORE_B) { it.copy(move = MoveState.NOT_STARTED) }
+      assertEquals(ListenableWorker.Result.success(), worker().doWork())
+      assertEquals(1, shadowOf(manager).allNotifications.size)
       assertEquals(1, reminders.inbox(STORE_B).first().size)
       manager.cancelAll()
       assertEquals(ListenableWorker.Result.success(), worker().doWork())
@@ -221,6 +230,67 @@ class DueReminderWorkerTest {
       assertFalse(publicText.contains("سامي"))
       assertFalse(publicText.contains("120 ₪"))
       assertFalse(publicText.contains(storeName))
+    } finally {
+      scope.cancel()
+      fixture.close()
+    }
+  }
+
+  /** «تراجع» can still delete a held Debt, and nothing withdraws a posted reminder. */
+  @Test
+  fun aHeldDebtIsNeitherPostedNorRecordedUntilItIsQueued() = runTest {
+    val fixture = TestGraph.signedIn()
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    try {
+      val context = fixture.context
+      shadowOf(context as Application).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+      val reminders =
+          DueReminders(
+              File(context.cacheDir, "reminders-${System.nanoTime()}.preferences_pb"),
+              scope,
+          )
+      val store = fixture.graph.current.value!!
+      val contact = Commands.contactCreate(Events.origin, Events.at(0), "سامي")
+      val debt =
+          Commands.debtCreate(
+              Events.origin,
+              Events.at(1),
+              contact.entityId,
+              Direction.RECEIVABLE,
+              Cents(12000),
+              dueDate = "2026-10-17",
+          )
+      store.outbox.hold(listOf(contact, debt))
+      val clock = Clock.fixed(Instant.parse("2026-10-17T05:00:00Z"), ZoneId.of("Asia/Gaza"))
+      fun worker(): DueReminderWorker =
+          TestListenableWorkerBuilder<DueReminderWorker>(context)
+              .setWorkerFactory(
+                  object : WorkerFactory() {
+                    override fun createWorker(
+                        appContext: Context,
+                        workerClassName: String,
+                        workerParameters: WorkerParameters,
+                    ): ListenableWorker =
+                        DueReminderWorker(
+                            appContext,
+                            workerParameters,
+                            fixture.graph,
+                            reminders,
+                            clock,
+                        )
+                  }
+              )
+              .build()
+      val manager = context.getSystemService(NotificationManager::class.java)
+
+      assertEquals(ListenableWorker.Result.success(), worker().doWork())
+      assertTrue(shadowOf(manager).allNotifications.isEmpty())
+      assertTrue(reminders.inbox(STORE_A).first().isEmpty())
+
+      store.outbox.release(listOf(contact.operationId, debt.operationId))
+      assertEquals(ListenableWorker.Result.success(), worker().doWork())
+      assertEquals(1, shadowOf(manager).allNotifications.size)
+      assertEquals(1, reminders.inbox(STORE_A).first().size)
     } finally {
       scope.cancel()
       fixture.close()

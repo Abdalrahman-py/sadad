@@ -168,7 +168,7 @@ D7. CI: actions pinned by tag in `android-ci.yml`, SHA in `admin-pages.yml`; no 
     AppGraph.kt   manual DI container held by Application
 ```
 Rules:
-- Room is the only copy of the ledger. Screens read Room queries: the per-person summary for Home, People and quick add; one person's rows for the contact page and writes; a period's rows for Activity and statements. A person's queued commands are projected over that person's rows with `LedgerState.view`. The read model is plaintext in Room (only outbox payloads and the refresh token are encrypted). Compose recomposes only what changed: no `refreshCurrentScreen`, no wiped forms.
+- Room is the only copy of the ledger. Screens read Room queries: the per-person summary for Home's totals, People, quick add and the contact page's balance; one person's rows for the contact page's list and writes; a period's rows for Home's day, Activity and statements. A person's queued commands are projected over that person's rows with `LedgerState.view`. The read model is plaintext in Room (only outbox payloads and the refresh token are encrypted). Compose recomposes only what changed: no `refreshCurrentScreen`, no wiped forms.
 - Form state lives in `SavedStateHandle`, so it survives process death.
 - Navigation Compose with type-safe routes; predictive back for free.
 - Money is `Cents(Long)` everywhere; it is formatted only in UI.

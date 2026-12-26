@@ -84,3 +84,26 @@ dbTest("recovery between unrelated devices is refused", async () => {
     refusals.invalidTransfer,
   );
 });
+
+dbTest("a permit accepts debt.offset and no other new type", async () => {
+  const store = await h.seedStore();
+  await h.database.query(
+    "insert into public.sadid_ledger_state(store_id) values ($1)",
+    [store.storeId],
+  );
+  const oldId = await device(store.storeId, 1, "revoked");
+  const newId = await device(store.storeId, 2, "active");
+  const approve = (type: string) =>
+    h.send(admin.jwt, "POST", "/admin/recovery", {
+      oldInstallationId: oldId,
+      newInstallationId: newId,
+      commands: [{ ...command(oldId), type }],
+      reason: "هاتف بديل",
+    });
+
+  assertEqual((await approve("debt.offset")).status, 200);
+  await assertRefusal(await approve("debt.correct"), {
+    status: 400,
+    code: "invalid_manifest",
+  });
+});

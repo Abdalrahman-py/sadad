@@ -23,8 +23,10 @@ import com.sadad.app.R
 import com.sadad.app.SadadApplication
 import com.sadad.app.data.db.LedgerStore
 import com.sadad.app.data.ledger.Outbox
+import com.sadad.app.data.ledger.OutboxState
 import com.sadad.app.data.ledger.failedOperations
 import com.sadad.app.data.ledger.pendingCommands
+import com.sadad.app.data.session.MoveState
 import com.sadad.app.ui.components.formatCents
 import com.sadad.ledger.Cents
 import com.sadad.ledger.Direction
@@ -54,11 +56,17 @@ constructor(
           val reminders = suppliedReminders ?: DueReminders.get(applicationContext)
           val today = LocalDate.now(clock)
           for (account in graph.accounts.file().accounts) {
+            // The Play app reminds for a moved store; reminding here too would say it twice.
+            if (account.move == MoveState.FINISHED) continue
             val current =
                 graph.withDatabase(account.storeUserId) { database ->
                   database.withTransaction {
                     val state = LedgerStore(database).load()
-                    val rows = Outbox(database.outboxDao(), graph.dataKey.key).snapshot()
+                    // Never a held row: «تراجع» can still delete it, and a post stays posted.
+                    val rows =
+                        Outbox(database.outboxDao(), graph.dataKey.key).snapshot().filter {
+                          it.state != OutboxState.HELD
+                        }
                     state.view(
                         pendingCommands(rows),
                         failedOperations(rows),

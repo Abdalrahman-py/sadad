@@ -5,7 +5,9 @@ import com.sadad.app.R
 import com.sadad.app.data.ledger.WhatsAppPhone
 import com.sadad.app.feature.contactform.ContactFormState
 import com.sadad.app.feature.contactform.DuplicateContact
+import com.sadad.ledger.Cents
 import com.sadad.ledger.ContactView
+import java.time.Instant
 
 /**
  * What the new-person step decided about its three fields: the person to record for, or the same
@@ -64,6 +66,26 @@ internal fun checkNewPerson(
   }
   return NewPersonCheck.Valid(name, phone)
 }
+
+/** The person these fields describe, under the [id] their contact.create will carry. */
+internal fun ContactFormState.toQuickAddPerson(id: String) =
+    QuickAddPerson(id, name, phone, kind, net = Cents.ZERO, lastActivity = null)
+
+/** Someone no stored row names yet, for the checks that compare phones. */
+internal fun QuickAddPerson.toContactView() =
+    ContactView(
+        id = id,
+        name = name,
+        phone = phone,
+        kind = kind,
+        category = "",
+        note = "",
+        version = 0,
+        pending = true,
+        createdAt = Instant.now(),
+        createdBy = "",
+        operationId = "",
+    )
 
 /** The longest name the server takes, in code points. */
 private const val MAX_NAME = 120

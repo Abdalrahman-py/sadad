@@ -1,13 +1,27 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">سدد</string>
+    <string name="app_name_old">سدد (القديم)</string>
     <string name="nav_home">الرئيسية</string>
     <string name="nav_people">الأشخاص</string>
-    <string name="nav_record">تسجيل</string>
     <string name="nav_record_description">تسجيل دين أو دفعة</string>
     <string name="nav_activity">الحركات</string>
     <string name="nav_store">المتجر</string>
     <string name="nav_store_pending">المتجر، إدخالات بانتظار الإرسال</string>
     <string name="nav_store_offline">المتجر، لا يوجد اتصال</string>
-    <string name="nav_store_stuck">المتجر، إدخالات لا يمكن إرسالها</string>
+    <string name="nav_store_stuck">المتجر، إدخالات لم تُقبل</string>
+    <string name="settings_move_heading">التطبيق الجديد</string>
+    <string name="settings_move_start">الانتقال إلى التطبيق الجديد</string>
+    <string name="settings_move_start_detail">من Google Play، في الوقت الذي تختاره</string>
+    <string name="settings_move_unsent">إدخالات لم تُرسل بعد: %1$d</string>
+    <string name="settings_move_refused">إدخالات لم تُقبل، تظهر في «الإشعارات»: %1$d</string>
+    <string name="settings_move_finished">اكتمل الانتقال: لا تُسجَّل إدخالات جديدة في هذا التطبيق.</string>
+    <string name="settings_move_play">فتح صفحة التطبيق في Google Play</string>
+    <string name="settings_move_finish">إنهاء الانتقال</string>
+    <string name="settings_move_cancel">إلغاء الانتقال</string>
+    <string name="settings_move_confirm">هل سجّلت الدخول في التطبيق الجديد واعتُمد الجهاز؟ بعد الإنهاء لا تُسجَّل إدخالات هنا.</string>
+    <string name="settings_move_confirm_refused">الإدخالات التي لم تُقبل (%1$d) لن تنتقل إلى التطبيق الجديد.</string>
+    <string name="settings_move_confirm_yes">نعم، أنهِ الانتقال</string>
+    <string name="settings_move_confirm_no">ليس بعد</string>
+    <string name="settings_move_still_unsent">لم يكتمل الانتقال: ما زالت هناك إدخالات لم تُرسل.</string>
 </resources>

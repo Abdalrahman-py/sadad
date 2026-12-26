@@ -16,6 +16,14 @@ const command = {
   payload: { name: "عميل", phone: "" },
 };
 
+const offset = {
+  ...command,
+  type: "debt.offset",
+  payload: { receivableDebtId: "d1", payableDebtId: "d2", amountCents: 200 },
+};
+
+const offsetWith = (change: object) => ({ ...offset, payload: { ...offset.payload, ...change } });
+
 const blocking = (commands: unknown) =>
   inspectManifest(JSON.stringify(commands), phone).problems.filter((p) => p.blocking);
 
@@ -50,6 +58,10 @@ describe("recovery manifest pre-flight", () => {
       "an unknown payment method",
       [{ ...command, type: "payment.create", payload: { amountCents: 5, method: "gold" } }],
     ],
+    ["an Offset with no receivable Debt", [offsetWith({ receivableDebtId: undefined })]],
+    ["an Offset with no payable Debt", [offsetWith({ payableDebtId: undefined })]],
+    ["an Offset of one Debt twice", [offsetWith({ payableDebtId: "d1" })]],
+    ["a zero Offset", [offsetWith({ amountCents: 0 })]],
     ["an empty list", []],
     ["not a list", { nothing: true }],
   ])("blocks %s", (_label, commands) => {
@@ -80,5 +92,16 @@ describe("recovery manifest pre-flight", () => {
       phone,
     );
     expect(report.stats).toMatchObject({ total: 2, debtCents: 1250, paymentCents: 500 });
+  });
+
+  it("accepts an Offset and leaves it out of the money totals", () => {
+    const report = inspectManifest(JSON.stringify([offset]), phone);
+    expect(report.problems).toEqual([]);
+    expect(report.stats).toMatchObject({
+      byType: { "debt.offset": 1 },
+      debtCents: 0,
+      paymentCents: 0,
+    });
+    expect(report.details[0]?.text).toContain("خصم من الرصيد");
   });
 });

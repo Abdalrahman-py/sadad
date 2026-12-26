@@ -162,6 +162,7 @@ private constructor(
           LedgerDatabase.open(context, id)
         },
         sync: SyncSettings = SyncSettings(),
+        oldApp: Boolean = false,
     ): TestGraph {
       val context = ApplicationProvider.getApplicationContext<Context>()
       val server = MockWebServer().apply { start() }
@@ -193,6 +194,7 @@ private constructor(
               bootCount = sync.bootCount,
               now = sync.now,
               syncScheduler = sync.scheduler,
+              oldApp = oldApp,
           )
       return TestGraph(graph, server, accountsFile, graphScope, dataStoreScope)
     }
@@ -206,8 +208,9 @@ private constructor(
           LedgerDatabase.open(context, id)
         },
         sync: SyncSettings = SyncSettings(),
+        oldApp: Boolean = false,
     ): TestGraph {
-      val graph = unsigned(online, database, sync)
+      val graph = unsigned(online, database, sync, oldApp)
       graph.signIn(storeUserId, username)
       graph.activate(storeUserId)
       return graph

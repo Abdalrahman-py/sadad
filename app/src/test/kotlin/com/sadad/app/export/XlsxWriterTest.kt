@@ -3,10 +3,14 @@ package com.sadad.app.export
 import com.sadad.app.data.db.Events
 import com.sadad.ledger.Cents
 import com.sadad.ledger.Commands
+import com.sadad.ledger.ContactKind
 import com.sadad.ledger.Direction
+import com.sadad.ledger.LedgerCommand
+import com.sadad.ledger.PaymentMethod
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.time.Instant
+import java.time.ZoneId
 import java.util.zip.ZipInputStream
 import javax.xml.parsers.DocumentBuilderFactory
 import org.junit.Assert.assertEquals
@@ -17,28 +21,28 @@ import org.w3c.dom.Document
 import org.w3c.dom.Element
 
 class XlsxWriterTest {
+  private val zone: ZoneId = ZoneId.of("Asia/Gaza")
+  private val at = Instant.parse("2026-10-01T09:00:00Z")
+
+  private fun days(vararg commands: LedgerCommand) =
+      Statement.buildByDay(exportView(*commands), null, null, null, zone)
+
   @Test
-  fun workbookHasUniqueArabicRtlSheetsWithExactNumericMoney() {
-    val at = Instant.parse("2026-10-01T00:00:00Z")
-    val first = Commands.contactCreate(Events.origin, at, "سامي")
-    val second = Commands.contactCreate(Events.origin, at, "سامي")
+  fun everySheetIsRightToLeftAndFilterableWithExactNumericMoney() {
+    val contact = Commands.contactCreate(Events.origin, at, "سامي <و> \"أخوه\"")
     val debt =
         Commands.debtCreate(
             Events.origin,
             at,
-            first.entityId,
+            contact.entityId,
             Direction.RECEIVABLE,
             Cents(12345),
             "<وصف> & تفصيل",
         )
-    val statements = Statement.build(exportView(first, second, debt), null, null, null)
     val out = ByteArrayOutputStream()
-    XlsxWriter(testLabels()).write(statements, "متجر", "مالك", "أكتوبر", out)
+    XlsxWriter(testLabels())
+        .writeDays(days(contact, debt), "متجر", "مالك", "أكتوبر", false, out, zone)
     val entries = unzip(out.toByteArray())
-    val sheets = xml(entries.getValue("xl/workbook.xml")).getElementsByTagName("sheet")
-    assertEquals(2, sheets.length)
-    val names = (0 until sheets.length).map { (sheets.item(it) as Element).getAttribute("name") }
-    assertEquals(listOf("سامي", "سامي (2)"), names)
     for (index in 1..2) {
       val sheet = xml(entries.getValue("xl/worksheets/sheet$index.xml"))
       assertEquals(
@@ -47,59 +51,46 @@ class XlsxWriterTest {
       )
       assertEquals(1, sheet.getElementsByTagName("autoFilter").length)
     }
-    val firstSheet = xml(entries.getValue("xl/worksheets/sheet1.xml"))
-    val cells = firstSheet.getElementsByTagName("c")
+    val day = xml(entries.getValue("xl/worksheets/sheet2.xml"))
+    val cells = day.getElementsByTagName("c")
     assertTrue(
         (0 until cells.length).any {
           val cell = cells.item(it) as Element
           cell.getAttribute("t") == "n" && cell.textContent == "123.45"
         }
     )
-    assertTrue(firstSheet.documentElement.textContent.contains("<وصف> & تفصيل"))
+    assertTrue(day.documentElement.textContent.contains("<وصف> & تفصيل"))
+    assertTrue(day.documentElement.textContent.contains("سامي <و> \"أخوه\""))
     assertTrue(entries.containsKey("[Content_Types].xml"))
     entries.values.forEach { xml(it) }
   }
 
   @Test
-  fun sheetNamesAreSafeShortAndCaseInsensitiveUnique() {
-    val at = Instant.EPOCH
-    val names =
-        listOf(
-            "A/B:*?[]\\'",
-            "a-b-----",
-            "😀".repeat(50),
-            "😀".repeat(50),
-            "History",
-            "سامي\nأحمد",
-            "سامي أحمد",
-            "سامي\tأحمد",
-            "سامي\rأحمد",
+  fun aSuppliersRowsSayWhatTheyAre() {
+    val supplier = Commands.contactCreate(Events.origin, at, "مخبز", kind = ContactKind.SUPPLIER)
+    val debt =
+        Commands.debtCreate(Events.origin, at, supplier.entityId, Direction.PAYABLE, Cents(9_000))
+    val paid =
+        Commands.paymentCreate(
+            Events.origin,
+            at.plusSeconds(60),
+            debt.entityId,
+            Cents(2_500),
+            PaymentMethod.CASH,
         )
-    val contacts = names.map { Commands.contactCreate(Events.origin, at, it) }
     val out = ByteArrayOutputStream()
     XlsxWriter(testLabels())
-        .write(
-            Statement.build(exportView(*contacts.toTypedArray()), null, null, null),
-            "",
-            "",
-            "",
-            out,
-        )
-    val sheets =
-        xml(unzip(out.toByteArray()).getValue("xl/workbook.xml")).getElementsByTagName("sheet")
-    val actual = (0 until sheets.length).map { (sheets.item(it) as Element).getAttribute("name") }
-    assertEquals(actual.size, actual.map { it.lowercase() }.toSet().size)
-    actual.forEach {
-      assertTrue(it.length in 1..31)
-      assertFalse(it.any { char -> char in "\\/:*?[]" })
-      assertFalse(it.equals("History", ignoreCase = true))
-      assertFalse(Character.isHighSurrogate(it.last()))
-    }
+        .writeDays(days(supplier, debt, paid), "متجر", "مالك", "أكتوبر", false, out, zone)
+    val entries = unzip(out.toByteArray())
+    val day = xml(entries.getValue("xl/worksheets/sheet2.xml")).documentElement.textContent
+    assertTrue(day, day.contains("بضاعة بالدين90.00"))
+    assertTrue(day, day.contains("دفع للمورد25.00"))
+    val summary = entries.getValue("xl/worksheets/sheet1.xml")
+    assertFalse("the totals are the customers'", summary.contains("90.00"))
   }
 
   @Test
   fun doesNotCloseTheCallersStreamAndSerializesLargeCentsExactly() {
-    val at = Instant.EPOCH
     val contact = Commands.contactCreate(Events.origin, at, "زبون")
     val debt =
         Commands.debtCreate(
@@ -116,17 +107,11 @@ class XlsxWriterTest {
             closed = true
           }
         }
-    XlsxWriter(testLabels())
-        .write(Statement.build(exportView(contact, debt), null, null, null), "", "", "", out)
+    XlsxWriter(testLabels()).writeDays(days(contact, debt), "", "", "", true, out, zone)
     assertFalse(closed)
     assertTrue(
         unzip(out.toByteArray()).getValue("xl/worksheets/sheet1.xml").contains("90071992547409.91")
     )
-  }
-
-  @Test(expected = IllegalArgumentException::class)
-  fun noContactsDoesNotProduceAnInvalidWorkbook() {
-    XlsxWriter(testLabels()).write(emptyList(), "", "", "", ByteArrayOutputStream())
   }
 }
 
@@ -160,7 +145,15 @@ internal fun testLabels(): ExportLabels = ExportLabels { key ->
     ExportLabel.OPENING -> "افتتاحي"
     ExportLabel.DEBT -> "دين"
     ExportLabel.PAYMENT -> "دفعة"
+    ExportLabel.SUPPLIER_DEBT -> "بضاعة بالدين"
+    ExportLabel.SUPPLIER_PAYMENT -> "دفع للمورد"
     ExportLabel.TOTAL -> "الإجمالي"
+    ExportLabel.SUMMARY -> "الملخص"
+    ExportLabel.COLLECTED -> "المحصّل ₪"
+    ExportLabel.NET -> "الصافي ₪"
+    ExportLabel.TIME -> "الوقت"
+    ExportLabel.AMOUNT -> "المبلغ ₪"
+    ExportLabel.REGISTERED_BY -> "سجّلها"
     else -> key.name
   }
 }

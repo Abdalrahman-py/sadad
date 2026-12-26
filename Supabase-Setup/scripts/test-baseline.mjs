@@ -88,6 +88,17 @@ async function apply(cmd, permit = null) {
   return (await db.query('select public.sadid_apply($1) as result', [cmd])).rows[0].result;
 }
 
+// What is still unpaid on a Debt: principal (or its latest correction) less payments and Offsets.
+const remaining = async (id) => Number((await db.query(
+  `select coalesce((select a.amount_cents from public.sadid_adjustments a
+                    where a.store_id = d.store_id and a.debt_id = d.id order by a.version desc limit 1), d.amount_cents)
+          - coalesce((select sum(p.amount_cents) from public.sadid_payments p
+                      where p.store_id = d.store_id and p.debt_id = d.id
+                        and not exists (select 1 from public.sadid_reversals r where r.store_id = p.store_id and r.payment_id = p.id)), 0)
+          - coalesce((select sum(o.amount_cents) from public.sadid_offsets o
+                      where o.store_id = d.store_id and (o.receivable_debt_id = d.id or o.payable_debt_id = d.id)), 0) as left
+   from public.sadid_debts d where d.id = $1`, [id])).rows[0].left);
+
 async function applyBatch(cmds, permit = null) {
   await capability('write', cmds, permit);
   return (await db.query('select public.sadid_apply_batch($1) as result', [JSON.stringify(cmds)])).rows[0].result;
@@ -791,9 +802,12 @@ try {
       const p = command('payment.create', { debtId:d.entityId, amountCents:100, method:'cash' });
       assert.equal((await apply(p)).status, 'accepted');
       assert.equal((await apply(command('contact.archive', {contactId:c.entityId,reason:'سلة'}, {expectedVersion:1}))).status,'accepted');
-      assert.equal((await apply(command('payment.reverse', {paymentId:p.entityId,reason:'عكس أثناء السلة'}))).status,'accepted');
-      assert.equal((await apply(command('contact.delete', {contactId:c.entityId,reason:'مرفوض'}, {expectedVersion:2}))).code,'contact_has_balance');
+      // The trash is hidden from every total, so nothing reopens a balance there.
+      assert.equal((await apply(command('payment.reverse', {paymentId:p.entityId,reason:'عكس أثناء السلة'}))).code,'contact_unavailable');
+      assert.equal((await apply(command('debt.correct', {debtId:d.entityId,amountCents:200,reason:'رفع أثناء السلة'}, {expectedVersion:1}))).code,'contact_unavailable');
+      assert.equal((await apply(command('debt.correct', {debtId:d.entityId,amountCents:100,reason:'تصحيح بلا رصيد'}, {expectedVersion:1}))).status,'accepted');
       assert.equal((await apply(command('contact.restore', {contactId:c.entityId,reason:'استعادة'}, {expectedVersion:2}))).status,'accepted');
+      assert.equal((await apply(command('payment.reverse', {paymentId:p.entityId,reason:'عكس بعد الاستعادة'}))).status,'accepted');
       assert.equal((await apply(command('payment.create', {debtId:d.entityId,amountCents:100,method:'cash'}))).status,'accepted');
       assert.equal((await apply(command('contact.archive', {contactId:c.entityId,reason:'سلة'}, {expectedVersion:3}))).status,'accepted');
       const del = command('contact.delete', {contactId:c.entityId,reason:'حذف نهائي'}, {expectedVersion:4, entityId:c.entityId});
@@ -863,15 +877,6 @@ try {
       const off100 = command('debt.offset', { receivableDebtId: debt100.entityId, payableDebtId: credit.entityId, amountCents: 10000 }, { dependsOn: [debt100.operationId, credit.operationId] });
       assert.equal((await apply(off100)).status, 'accepted');
 
-      const remaining = async (id) => Number((await db.query(
-        `select coalesce((select a.amount_cents from public.sadid_adjustments a
-                          where a.store_id = d.store_id and a.debt_id = d.id order by a.version desc limit 1), d.amount_cents)
-                - coalesce((select sum(p.amount_cents) from public.sadid_payments p
-                            where p.store_id = d.store_id and p.debt_id = d.id
-                              and not exists (select 1 from public.sadid_reversals r where r.store_id = p.store_id and r.payment_id = p.id)), 0)
-                - coalesce((select sum(o.amount_cents) from public.sadid_offsets o
-                            where o.store_id = d.store_id and (o.receivable_debt_id = d.id or o.payable_debt_id = d.id)), 0) as left
-         from public.sadid_debts d where d.id = $1`, [id])).rows[0].left);
       await db.exec('reset role');
       assert.equal(await remaining(debt100.entityId), 0, 'the new debt is settled by the offset');
       assert.equal(await remaining(credit.entityId), 15000, '150 of 250 credit remains');
@@ -909,6 +914,45 @@ try {
       );
       await db.exec('reset role');
       assert.equal(await remaining(credit2.entityId), 0, 'a zero correction closes the credit');
+    } finally {
+      await db.exec('rollback; reset role');
+    }
+  });
+
+  await check('A refused Payment refuses its Credit, and a spent Credit refuses the reversal', async () => {
+    await db.exec('reset role; begin');
+    try {
+      const person = command('contact.create', { kind: 'customer', name: 'عميل زيادة', phone: '' });
+      assert.equal((await apply(person)).status, 'accepted');
+      const debt = command('debt.create', { contactId: person.entityId, amountCents: 10000, direction: 'receivable' });
+      assert.equal((await apply(debt)).status, 'accepted');
+      // Two phones each record 150 on the Debt of 100: this one pays it first and keeps 50.
+      const paid = command('payment.create', { debtId: debt.entityId, amountCents: 10000, method: 'cash' });
+      assert.equal((await apply(paid)).status, 'accepted');
+      const credit = command('debt.create', { contactId: person.entityId, amountCents: 5000, direction: 'payable', origin: 'overpayment' }, { dependsOn: [paid.operationId] });
+      assert.equal((await apply(credit)).status, 'accepted');
+
+      const late = command('payment.create', { debtId: debt.entityId, amountCents: 10000, method: 'cash' });
+      assert.equal((await apply(late)).code, 'overpayment');
+      const lateCredit = command('debt.create', { contactId: person.entityId, amountCents: 5000, direction: 'payable', origin: 'overpayment' }, { dependsOn: [late.operationId] });
+      assert.equal((await apply(lateCredit)).code, 'dependency_rejected');
+
+      const next = command('debt.create', { contactId: person.entityId, amountCents: 1000, direction: 'receivable' });
+      assert.equal((await apply(next)).status, 'accepted');
+      assert.equal((await apply(command('debt.offset', { receivableDebtId: next.entityId, payableDebtId: credit.entityId, amountCents: 1000 }))).status, 'accepted');
+
+      const zero = command('debt.correct', { debtId: credit.entityId, amountCents: 0, reason: 'حذف دفعة' }, { expectedVersion: 1 });
+      assert.equal((await apply(zero)).code, 'below_paid_total');
+      const reverse = command('payment.reverse', { paymentId: paid.entityId, reason: 'حذف دفعة' }, { dependsOn: [zero.operationId] });
+      assert.equal((await apply(reverse)).code, 'dependency_rejected');
+
+      await db.exec('reset role');
+      assert.equal(await remaining(debt.entityId), 0, 'the payment still counts');
+      assert.equal(
+        (await db.query('select count(*)::int as n from public.sadid_debts where id = $1', [lateCredit.entityId])).rows[0].n,
+        0,
+        'the refused credit was never written',
+      );
     } finally {
       await db.exec('rollback; reset role');
     }
@@ -1334,8 +1378,8 @@ try {
       assert.equal(cents(afterSupplierLedger.receivableCents) - cents(beforeSupplierLedger.receivableCents), 0);
       assert.equal(cents(afterSupplierLedger.payableCents) - cents(beforeSupplierLedger.payableCents), 50);
 
-      // An archived person with an open receivable is not counted. The balance reopens with a
-      // payment reversal after the archive, the one path the guards allow.
+      // An archived person with an open receivable is not counted. No command reopens a balance in
+      // the trash any more, so the reversal is written the way a row from before that rule was.
       const beforeArchived = await summaries();
       const beforeArchivedLedger = await ledgerTotals();
       const trashed = command('contact.create', { kind: 'customer', name: 'مؤرشف', phone: '' });
@@ -1359,10 +1403,23 @@ try {
       );
       assert.equal(
         (await apply(command('payment.reverse', { paymentId: trashedPayment.entityId, reason: 'عكس أثناء السلة' })))
-          .status,
-        'accepted',
+          .code,
+        'contact_unavailable',
+      );
+      await db.exec('reset role');
+      await db.query(
+        "insert into public.sadid_reversals(store_id, id, payment_id, reason, operation_id) values (1, gen_random_uuid(), $1, 'قديم', gen_random_uuid())",
+        [trashedPayment.entityId],
       );
       assert.equal(await personNet(trashed.entityId), 200);
+      assert.equal(
+        (
+          await apply(
+            command('contact.delete', { contactId: trashed.entityId, reason: 'مرفوض' }, { expectedVersion: 2 }),
+          )
+        ).code,
+        'contact_has_balance',
+      );
       const afterArchived = await summaries();
       const afterArchivedLedger = await ledgerTotals();
       assert.equal(cents(afterArchived.receivableCents) - cents(beforeArchived.receivableCents), 0);
@@ -1435,6 +1492,15 @@ try {
     const recovered = command('contact.create', { kind: 'customer', name: 'مدخل مستعاد' });
     const newInstallation = randomUUID();
 
+    // A customer with 300 Credit, then a Debt and its Offset the lost phone never sent.
+    const person = command('contact.create', { kind: 'customer', name: 'رصيد قبل الاسترداد', phone: '' });
+    const paid = command('debt.create', { contactId: person.entityId, amountCents: 500, direction: 'receivable' });
+    const payment = command('payment.create', { debtId: paid.entityId, amountCents: 500, method: 'cash' });
+    const credit = command('debt.create', { contactId: person.entityId, amountCents: 300, direction: 'payable', origin: 'overpayment' });
+    for (const cmd of [person, paid, payment, credit]) assert.equal((await apply(cmd)).status, 'accepted');
+    const debt = command('debt.create', { contactId: person.entityId, amountCents: 200, direction: 'receivable' });
+    const offset = command('debt.offset', { receivableDebtId: debt.entityId, payableDebtId: credit.entityId, amountCents: 200 }, { dependsOn: [debt.operationId] });
+
     // Revoke the lost installation as admin, then enroll and approve the replacement installation
     await asAdmin('admin', adminUser);
     await db.query('select public.sadid_revoke_installation($1, $2)', [installation, 'هاتف مفقود']);
@@ -1461,7 +1527,7 @@ try {
     const permit = (
       await db.query(
         'select public.sadid_approve_recovery($1, $2, $3, $4) as result',
-        [installation, newInstallation, JSON.stringify([recovered, contact]), 'استرداد معتمد للاختبار'],
+        [installation, newInstallation, JSON.stringify([recovered, contact, debt, offset]), 'استرداد معتمد للاختبار'],
       )
     ).rows[0].result.permitId;
 
@@ -1472,6 +1538,11 @@ try {
       apply({ ...recovered, payload: { name: 'محتوى غير معتمد' } }, permit),
       /recovery_not_authorized/,
     );
+
+    for (const cmd of [debt, offset]) assert.equal((await apply(cmd, permit)).status, 'accepted');
+    await db.exec('reset role');
+    assert.equal(await remaining(debt.entityId), 0, 'the recovered Debt is settled by its Offset');
+    assert.equal(await remaining(credit.entityId), 100, 'the Credit drops by the offset amount');
   });
 
   await check('service_role links a new store to its Auth user; only a store without history can be deleted', async () => {

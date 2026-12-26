@@ -44,6 +44,8 @@ Boards: map, nav, Home (normal/empty/offline), Quick add (picker, new person, am
 Small grey text uses #5B6F63 (not #65796C): #65796C is 4.36:1 on the page bg, below 4.5:1.
 
 ## Admin dashboard (web, server/public) — 2026-10-25
+**Replaced (2026-11-14)** by the approved prototype in [`dashboard-prototype/`](dashboard-prototype/README.md); the notes below are history.
+
 Boards: AdminSignIn, AdminTasks, AdminStores, AdminStore, AdminCreate, AdminBar (row at y 8000). Tajawal kept (dashboard's own face), app green tokens.
 - Users: role `admin` (writes) and `support` (read-only, session.ts). Support sees everything, no write controls, a read-only note.
 - Landing = «المهام» queue, not a metrics hero: devices waiting (owner is often waiting at the counter) with inline approve/reject; full device limit offers «رفع الحد واعتماد» or replace; subscriptions ending ≤7 days or expired with one-tap extend. Separate «طلبات الأجهزة» tab merged into it (no duplication). Metrics shrink to a side card.

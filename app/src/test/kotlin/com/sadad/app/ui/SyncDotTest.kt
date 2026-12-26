@@ -1,16 +1,26 @@
 package com.sadad.app.ui
 
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.compose.rememberNavController
+import com.sadad.app.feature.notifications.refuseQueued
+import com.sadad.app.feature.notifications.seedRefusedPayment
 import com.sadad.app.testing.TestGraph
 import com.sadad.app.ui.theme.SadadTheme
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -25,27 +35,65 @@ class SyncDotTest {
 
   @Test
   fun aQueuedEntryShowsThePendingDot() =
-      withStore(queued = true) {
-        compose
-            .onNodeWithTag(ScreenTag.NAV_STORE)
-            .assertContentDescriptionEquals("المتجر، إدخالات بانتظار الإرسال")
-      }
+      withStore(queued = true, SyncDot.PENDING, "المتجر، إدخالات بانتظار الإرسال")
 
   @Test
   fun anEntryThatCannotBeSentShowsTheStuckDot() =
-      withStore(queued = false, stuck = true) {
-        compose
-            .onNodeWithTag(ScreenTag.NAV_STORE)
-            .assertContentDescriptionEquals("المتجر، إدخالات لا يمكن إرسالها")
-      }
+      withStore(queued = false, SyncDot.STUCK, "المتجر، إدخالات لم تُقبل", stuck = true)
+
+  @Test fun nothingWaitingShowsNoDot() = withStore(queued = false, SyncDot.NONE, "المتجر")
 
   @Test
-  fun nothingWaitingShowsNoDot() =
-      withStore(queued = false) {
-        compose.onNodeWithTag(ScreenTag.NAV_STORE).assertContentDescriptionEquals("المتجر")
-      }
+  fun aRefusedPaymentKeepsTheDotRedUntilItIsDismissed() = withGraph { fixture ->
+    fixture.seedRefusedPayment()
+    assertEquals(SyncDot.STUCK, syncDot(fixture.graph).first())
 
-  private fun withStore(queued: Boolean, stuck: Boolean = false, check: () -> Unit) {
+    val outbox = checkNotNull(fixture.graph.current.value).outbox
+    outbox.dismiss(outbox.snapshot().single().operationId)
+
+    assertEquals(SyncDot.NONE, syncDot(fixture.graph).first())
+  }
+
+  @Test
+  fun aRefusedContactEditAloneDoesNotTurnTheDotRed() = withGraph { fixture ->
+    fixture.seed {
+      val person = addContact("سامي", null, null, null, null).getOrThrow()
+      fixture.settleAll()
+      updateContact(person, "سامي حسن", null, null, null).getOrThrow()
+    }
+    fixture.refuseQueued("entity_version_changed")
+
+    assertEquals(SyncDot.NONE, syncDot(fixture.graph).first())
+  }
+
+  private fun withGraph(body: suspend (TestGraph) -> Unit) = runBlocking {
+    withTimeout(10_000) { TestGraph.signedIn().use { body(it) } }
+  }
+
+  @Test
+  fun pendingAndOfflineBadgesDifferInMoreThanColour() {
+    var dot by mutableStateOf(SyncDot.PENDING)
+    compose.setContent { SadadTheme { SadadBottomBar(rememberNavController(), dot) } }
+    // Pending draws a clock, offline an alert mark: two different badge nodes, not one recoloured.
+    compose.onNodeWithTag(ScreenTag.SYNC_PENDING, useUnmergedTree = true).assertExists()
+    compose.onNodeWithTag(ScreenTag.SYNC_OFFLINE, useUnmergedTree = true).assertDoesNotExist()
+
+    dot = SyncDot.OFFLINE
+
+    compose.onNodeWithTag(ScreenTag.SYNC_OFFLINE, useUnmergedTree = true).assertExists()
+    compose.onNodeWithTag(ScreenTag.SYNC_PENDING, useUnmergedTree = true).assertDoesNotExist()
+
+    dot = SyncDot.NONE
+
+    compose.onNodeWithTag(ScreenTag.SYNC_OFFLINE, useUnmergedTree = true).assertDoesNotExist()
+  }
+
+  private fun withStore(
+      queued: Boolean,
+      expected: SyncDot,
+      description: String,
+      stuck: Boolean = false,
+  ) {
     runBlocking { withTimeout(10_000) { TestGraph.signedIn() } }
         .use { fixture ->
           if (queued || stuck)
@@ -57,21 +105,21 @@ class SyncDotTest {
                 val scope = checkNotNull(fixture.graph.current.value)
                 scope.outbox.markUnsendable(scope.outbox.snapshot().map { it.operationId })
               }
-          // The collector is dropped before the fixture closes the database under it: a query that
-          // starts after close would throw "connection is closed".
-          val showing = mutableStateOf(true)
+          // The fixture cancels this collector before it closes the database, so no Room query
+          // runs against a closed pool.
+          val collector =
+              CoroutineScope(SupervisorJob() + Dispatchers.Default).also {
+                fixture.closeWithStore(it)
+              }
+          val dot = syncDot(fixture.graph).stateIn(collector, SharingStarted.Eagerly, SyncDot.NONE)
           compose.setContent {
             SadadTheme {
-              if (showing.value) {
-                val dot by syncDot(fixture.graph).collectAsStateWithLifecycle(SyncDot.NONE)
-                SadadBottomBar(rememberNavController(), dot)
-              }
+              val shown by dot.collectAsState()
+              SadadBottomBar(rememberNavController(), shown)
             }
           }
-          compose.waitForIdle()
-          check()
-          compose.runOnIdle { showing.value = false }
-          compose.waitForIdle()
+          compose.waitUntil(5_000) { dot.value == expected }
+          compose.onNodeWithTag(ScreenTag.NAV_STORE).assertContentDescriptionEquals(description)
         }
   }
 }

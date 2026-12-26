@@ -1,35 +1,21 @@
 package com.sadad.app.feature.trash
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -39,44 +25,36 @@ import com.sadad.app.R
 import com.sadad.app.SadadApplication
 import com.sadad.app.feature.notifications.DueReminders
 import com.sadad.app.requireGraph
-import com.sadad.app.ui.components.Avatar
+import com.sadad.app.ui.ShowSnackbar
+import com.sadad.app.ui.components.ButtonsRow
 import com.sadad.app.ui.components.ConfirmDialog
 import com.sadad.app.ui.components.EmptyState
-import com.sadad.app.ui.components.SadadButton
-import com.sadad.app.ui.components.SadadButtonStyle
-import com.sadad.app.ui.components.ScreenHeader
+import com.sadad.app.ui.components.SegmentedGap
+import com.sadad.app.ui.components.SegmentedRow
 import com.sadad.app.ui.components.formatCents
-import com.sadad.app.ui.theme.sadadPalette
+import com.sadad.app.ui.components.nameInitials
 
 @Composable
-fun TrashScreen(onBack: () -> Unit) {
-  Column(Modifier.fillMaxSize()) {
-    ScreenHeader(stringResource(R.string.title_trash), onBack = onBack)
-    TrashScreen(trashViewModel(), Modifier.weight(1f))
-  }
+fun TrashScreen() {
+  TrashScreen(trashViewModel())
 }
 
-/** The Trash board: the intro, one card per archived item with «استعادة», and the toast. */
+/**
+ * The Trash board: the intro, one card per archived item with «استعادة»; messages go to the shared
+ * snackbar.
+ */
 @Composable
 fun TrashScreen(viewModel: TrashViewModel, modifier: Modifier = Modifier) {
   val state by viewModel.state.collectAsStateWithLifecycle()
-  val p = sadadPalette
+  // The message stays in the state after it is shown: the same text again does not show twice.
+  ShowSnackbar(state.message)
 
   Box(modifier.fillMaxSize()) {
     LazyColumn(
         Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 88.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(SegmentedGap),
     ) {
-      item(key = "intro") {
-        Text(
-            stringResource(R.string.trash_subtitle),
-            color = p.muted,
-            fontSize = 14.sp,
-            lineHeight = 21.sp,
-            modifier = Modifier.padding(bottom = 8.dp),
-        )
-      }
       if (state.items.isEmpty()) {
         item(key = "empty") {
           EmptyState(
@@ -87,9 +65,11 @@ fun TrashScreen(viewModel: TrashViewModel, modifier: Modifier = Modifier) {
           )
         }
       } else {
-        items(state.items, key = { it.id }) { item ->
+        itemsIndexed(state.items, key = { _, it -> it.id }) { index, item ->
           TrashRow(
               item,
+              index = index,
+              count = state.items.size,
               restoring = item.id in state.restoring,
               onRestore = { viewModel.restore(item) },
               onDelete = { viewModel.askDelete(item) },
@@ -97,24 +77,6 @@ fun TrashScreen(viewModel: TrashViewModel, modifier: Modifier = Modifier) {
           )
         }
       }
-    }
-    // The board's dark toast after a restore or a refusal.
-    AnimatedVisibility(
-        visible = state.message != null,
-        enter = fadeIn() + slideInVertically { it / 2 },
-        exit = fadeOut(),
-        modifier = Modifier.align(Alignment.BottomCenter).padding(16.dp),
-    ) {
-      Text(
-          state.message.orEmpty(),
-          color = Color.White,
-          fontSize = 14.sp,
-          modifier =
-              Modifier.fillMaxWidth()
-                  .background(TOAST, RoundedCornerShape(12.dp))
-                  .padding(horizontal = 16.dp, vertical = 12.dp)
-                  .semantics { liveRegion = LiveRegionMode.Polite },
-      )
     }
   }
 
@@ -131,57 +93,44 @@ fun TrashScreen(viewModel: TrashViewModel, modifier: Modifier = Modifier) {
   }
 }
 
+/** One archived item as a segmented row: «استعادة» and the destructive «حذف» under it. */
 @Composable
 private fun TrashRow(
     item: TrashItem,
+    index: Int,
+    count: Int,
     restoring: Boolean,
     onRestore: () -> Unit,
     onDelete: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-  val p = sadadPalette
-  Column(
-      modifier
-          .fillMaxWidth()
-          .background(p.card, RoundedCornerShape(12.dp))
-          .border(1.dp, p.line, RoundedCornerShape(12.dp))
-          .padding(16.dp),
-      verticalArrangement = Arrangement.spacedBy(12.dp),
-  ) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-      Avatar(item.title())
-      Column(Modifier.weight(1f)) {
-        Text(
-            item.title(),
-            color = p.text,
-            style = MaterialTheme.typography.titleSmall,
-        )
-        Text(item.detail(), color = p.muted, fontSize = 12.sp, lineHeight = 18.sp)
-      }
-    }
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-      SadadButton(
-          text = stringResource(R.string.trash_restore),
-          onClick = onRestore,
-          enabled = !restoring,
-          height = 44.dp,
-          modifier = Modifier.weight(1f),
-      )
-      SadadButton(
-          text = stringResource(R.string.trash_delete),
-          onClick = onDelete,
-          style = SadadButtonStyle.TEXT,
-          enabled = !restoring,
-          height = 44.dp,
-      )
-    }
-  }
+  val title = item.title()
+  SegmentedRow(
+      index = index,
+      count = count,
+      headline = title,
+      supporting = item.detail(),
+      leading = { Text(nameInitials(title), style = MaterialTheme.typography.titleMedium) },
+      // Their own line, so neither squeezes the name, and far enough apart that a near miss
+      // on one does not land on the other.
+      below = {
+        ButtonsRow(gap = 24.dp) {
+          TextButton(onClick = onRestore, enabled = !restoring) {
+            Text(stringResource(R.string.trash_restore))
+          }
+          TextButton(
+              onClick = onDelete,
+              enabled = !restoring,
+              colors =
+                  ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+          ) {
+            Text(stringResource(R.string.trash_delete))
+          }
+        }
+      },
+      modifier = modifier,
+  )
 }
-
-private val TOAST = Color(0xFF142C24)
 
 @Composable
 private fun TrashItem.title(): String =
@@ -195,10 +144,10 @@ private fun TrashItem.detail(): String =
     when (this) {
       is TrashItem.Contact ->
           stringResource(R.string.trash_kind_contact) +
-              if (contact.phone.isBlank()) "" else " · ${contact.phone}"
+              if (contact.phone.isBlank()) "" else "، ${contact.phone}"
       is TrashItem.Notification ->
           stringResource(R.string.trash_kind_notification) +
-              " · ${formatCents(reminder.amountCents)} · ${reminder.dueDate}"
+              "، ${formatCents(reminder.amountCents)}، ${reminder.dueDate}"
     }
 
 @Composable

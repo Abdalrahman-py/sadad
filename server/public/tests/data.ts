@@ -25,6 +25,7 @@ export function storeRow(name = "بقالة الزاوية"): StoreRow {
     verified: true,
     debtorLimit: 300,
     allowedDevices: 2,
+    autoApproveInstalls: false,
     permissions: { export: false },
     revision: 3,
     createdAt: Date.parse("2026-10-15T09:00:00Z"),

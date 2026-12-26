@@ -1,12 +1,24 @@
 package com.sadad.app.export
 
 import com.sadad.ledger.Cents
+import com.sadad.ledger.Direction
 import java.math.BigDecimal
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 internal fun Cents.decimal(): String = BigDecimal.valueOf(value, 2).toPlainString()
+
+/** What a by-day row is, in Quick Add's words: a supplier's rows never read as a customer's. */
+internal val DayMovement.label: ExportLabel
+  get() =
+      when (kind) {
+        MovementKind.DEBT ->
+            if (direction == Direction.RECEIVABLE) ExportLabel.DEBT else ExportLabel.SUPPLIER_DEBT
+        MovementKind.PAYMENT ->
+            if (direction == Direction.RECEIVABLE) ExportLabel.PAYMENT
+            else ExportLabel.SUPPLIER_PAYMENT
+      }
 
 internal data class TableRow(
     val cells: List<String>,

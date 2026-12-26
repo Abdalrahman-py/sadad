@@ -27,6 +27,6 @@ curl -fsSL -o /tmp/tools.zip https://dl.google.com/android/repository/commandlin
 mkdir -p /opt/android-sdk/cmdline-tools
 unzip -q /tmp/tools.zip -d /tmp/tools && mv /tmp/tools/cmdline-tools /opt/android-sdk/cmdline-tools/latest
 yes | /opt/android-sdk/cmdline-tools/latest/bin/sdkmanager --licenses >/dev/null
-/opt/android-sdk/cmdline-tools/latest/bin/sdkmanager "platforms;android-37.0" "build-tools;36.0.0"
+/opt/android-sdk/cmdline-tools/latest/bin/sdkmanager "platforms;android-37.1" "build-tools;36.0.0"
 
 exit 0

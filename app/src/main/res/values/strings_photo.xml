@@ -10,5 +10,5 @@
     <string name="photo_cancel">إلغاء</string>
     <string name="photo_delete">حذف الصورة</string>
     <string name="photo_failed">تعذر فتح الصورة أو حفظها. حاول مجددًا.</string>
-    <string name="photo_store">صورة المتجر</string>
+    <string name="photo_store_change">تغيير صورة المتجر</string>
 </resources>

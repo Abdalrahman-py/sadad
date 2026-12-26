@@ -237,6 +237,37 @@ class StatementTest {
   }
 
   @Test
+  fun aPaymentOnAZeroBalanceIsAPaymentRowOfItsCredit() {
+    // Nothing owed, 300 paid: the quick-add flow writes only the credit Debt.
+    val credit =
+        Commands.debtCreate(
+            Events.origin,
+            from,
+            contact.entityId,
+            Direction.PAYABLE,
+            Cents(30000),
+            "رصيد من دفعة زائدة",
+            debtOrigin = DebtOrigin.OVERPAYMENT,
+        )
+    val later = debt(from.plusSeconds(2), 20000)
+    val use =
+        Commands.debtOffset(
+            Events.origin,
+            from.plusSeconds(2),
+            later.entityId,
+            credit.entityId,
+            Cents(20000),
+        )
+    val statement =
+        Statement.build(exportView(contact, credit, later, use), null, null, null).single()
+
+    assertEquals(listOf(credit.entityId, later.entityId), statement.rows.map { it.id })
+    assertEquals(listOf(Cents(30000), Cents.ZERO), statement.rows.map { it.payment })
+    assertEquals(listOf(Cents(-30000), Cents(-10000)), statement.rows.map { it.balance })
+    assertEquals(Cents(-10000), statement.closing)
+  }
+
+  @Test
   fun includesQueuedMovementsFromTheViewOnce() {
     val view =
         LedgerState.EMPTY.view(

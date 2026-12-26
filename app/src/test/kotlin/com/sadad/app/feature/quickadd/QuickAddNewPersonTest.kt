@@ -24,7 +24,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
@@ -66,6 +65,7 @@ class QuickAddNewPersonTest {
       private val limit: Int? = null,
   ) : QuickAddSource {
     val appended = CompletableDeferred<List<LedgerCommand>>()
+    val held = java.util.concurrent.ConcurrentLinkedQueue<LedgerCommand>()
     override val summaries =
         MutableStateFlow<List<ContactSummaryEntity>?>(view.contacts.map(::summaryOf))
     override val summaryReady = MutableStateFlow(true)
@@ -73,9 +73,11 @@ class QuickAddNewPersonTest {
     override val permissions = flowOf(emptyMap<String, Boolean>())
     override val blocked = flowOf(false)
 
-    override fun personView(contactId: String): Flow<LedgerView?> = flowOf(view)
+    override suspend fun personView(contactId: String): LedgerView? = view
 
     override fun contactLimit() = limit
+
+    override suspend fun isRecorded(entryId: String) = held.any { it.entityId == entryId }
 
     override fun refusalText(code: String) = "refused:$code"
 
@@ -87,14 +89,23 @@ class QuickAddNewPersonTest {
 
           override fun isOnline() = true
 
-          override suspend fun append(commands: List<LedgerCommand>) {
-            appended.complete(commands)
+          override suspend fun hold(commands: List<LedgerCommand>, entryId: String): Boolean {
+            held += commands
+            return true
+          }
+
+          override suspend fun release(operationIds: List<String>) {
+            appended.complete(held.filter { it.operationId in operationIds })
+          }
+
+          override suspend fun discard(operationIds: List<String>) {
+            held.removeAll { it.operationId in operationIds }
           }
         }
   }
 
-  private fun model(source: QuickAddSource) =
-      QuickAddViewModel(source, null, false, SavedStateHandle(), undoWindowMs = 100)
+  private fun model(source: QuickAddSource, pending: PendingEntries = PendingEntries(100)) =
+      QuickAddViewModel(source, null, false, SavedStateHandle(), pending)
 
   /** The store's people must be loaded before a picked number can be matched against them. */
   private suspend fun QuickAddViewModel.pickOnceLoaded(contact: DeviceContact) {
@@ -124,6 +135,7 @@ class QuickAddNewPersonTest {
       model.press("4")
       model.press("0")
       assertFalse(source.appended.isCompleted)
+      model.chooseNoNote()
       model.save(context)
 
       val commands = source.appended.await()
@@ -154,6 +166,7 @@ class QuickAddNewPersonTest {
       model.onNewPersonKind(ContactKind.SUPPLIER)
       model.confirmNewPerson(context)
       model.press("9")
+      model.chooseNoNote()
       model.save(context)
 
       val commands = source.appended.await()
@@ -166,19 +179,50 @@ class QuickAddNewPersonTest {
   fun undoInsideTheWindowCreatesNeitherThePersonNorTheDebt() = runBlocking {
     withTimeout(5_000) {
       val source = FakeSource(jobs, ledger())
-      val model = model(source)
+      val pending = PendingEntries(300)
+      val model = model(source, pending)
       model.state.first { it.loaded }
       model.onQueryChange("منى")
       model.addNewPerson()
       model.confirmNewPerson(context)
       model.press("5")
+      model.chooseNoNote()
       model.save(context)
-      model.undo(context)
-      delay(300)
+      // «تراجع» exists only once the hold returned.
+      val entry = pending.current.first { it != null }!!
+      assertTrue(pending.undo(entry))
+      delay(600)
 
-      assertFalse(source.appended.isCompleted)
-      assertEquals(QuickAddStep.AMOUNT, model.state.value.step)
-      assertEquals("منى", model.state.value.selected?.name)
+      assertFalse("the person and the debt were one held batch", source.appended.isCompleted)
+      assertEquals(QuickAddStep.PICKER, model.state.value.step)
+    }
+  }
+
+  /** Ticket 252: the store's summaries list a held new person, and «تراجع» still drops them. */
+  @Test
+  fun undoDropsANewPersonTheSummariesAlreadyList() = runBlocking {
+    withTimeout(5_000) {
+      val source = FakeSource(jobs, ledger())
+      val pending = PendingEntries(60_000)
+      val model = model(source, pending)
+      model.state.first { it.loaded }
+      model.onQueryChange("منى")
+      model.addNewPerson()
+      model.confirmNewPerson(context)
+      model.press("5")
+      model.chooseNoNote()
+      model.save(context)
+      val entry = pending.current.first { it != null }!!
+      val id = source.held.first().entityId
+      model.state.first { it.step == QuickAddStep.PICKER }
+      // A name only the summary has, so the rows below are the summaries' and not the held entry.
+      source.summaries.value = listOf(summaryOf(contact(id, "منى المحفوظة")))
+      model.state.first { it.people.any { person -> person.name == "منى المحفوظة" } }
+
+      assertTrue(pending.undo(entry))
+
+      model.state.first { it.people.none { person -> person.id == id } }
+      Unit
     }
   }
 
@@ -277,6 +321,90 @@ class QuickAddNewPersonTest {
       noLease.onQueryChange("منى")
       noLease.addNewPerson()
       assertEquals(QuickAddStep.NEW_PERSON, noLease.state.value.step)
+    }
+  }
+
+  /** منى, new, saved with a first Debt that is still inside [pending]'s undo window. */
+  private suspend fun QuickAddViewModel.saveNewMona(pending: PendingEntries): String {
+    state.first { it.loaded }
+    onQueryChange("منى")
+    addNewPerson()
+    onNewPersonPhone("0599123456")
+    confirmNewPerson(context)
+    press("5")
+    chooseNoNote()
+    save(context)
+    checkNotNull(pending.current.first { it != null })
+    return checkNotNull(state.first { it.recentId != null }.recentId)
+  }
+
+  @Test
+  fun aHeldNewPersonIsFoundByTheirName() = runBlocking {
+    withTimeout(5_000) {
+      val pending = PendingEntries(60_000)
+      val source = FakeSource(jobs, ledger(contact(KHALED, "خالد")))
+      val model = model(source, pending)
+      val id = model.saveNewMona(pending)
+
+      model.onQueryChange("مني")
+      assertEquals(
+          listOf(id),
+          model.state.first { state -> state.people.none { it.id == KHALED } }.people.map { it.id },
+      )
+    }
+  }
+
+  @Test
+  fun aHeldNewPersonsPhoneContactOpensThemAndNotASecondNewPerson() = runBlocking {
+    withTimeout(5_000) {
+      val pending = PendingEntries(60_000)
+      val source = FakeSource(jobs, ledger(contact(KHALED, "خالد")))
+      val id = model(source, pending).saveNewMona(pending)
+
+      // «+» after another tab: a new Quick Add over the same undo window.
+      val model = model(source, pending)
+      model.pickOnceLoaded(DeviceContact("منى", listOf("0599123456")))
+      assertEquals(QuickAddStep.AMOUNT, model.state.value.step)
+      assertEquals(id, model.state.value.selected?.id)
+      assertNull(model.state.value.newPerson)
+    }
+  }
+
+  @Test
+  fun aHeldNewPersonsPhoneTypedAgainIsADuplicate() = runBlocking {
+    withTimeout(5_000) {
+      val pending = PendingEntries(60_000)
+      val source = FakeSource(jobs, ledger(contact(KHALED, "خالد")))
+      val model = model(source, pending)
+      val id = model.saveNewMona(pending)
+
+      model.onQueryChange("منى أحمد")
+      model.addNewPerson()
+      model.onNewPersonPhone("0599123456")
+      model.confirmNewPerson(context)
+      assertEquals(QuickAddStep.NEW_PERSON, model.state.value.step)
+      assertEquals(id, model.state.value.newPerson?.duplicate?.contactId)
+    }
+  }
+
+  /** Undone, they were never created: a Debt on them would name nobody. */
+  @Test
+  fun anUndoneNewPersonIsNotFoundAgain() = runBlocking {
+    withTimeout(5_000) {
+      val pending = PendingEntries(60_000)
+      val source = FakeSource(jobs, ledger(contact(KHALED, "خالد")))
+      val model = model(source, pending)
+      val id = model.saveNewMona(pending)
+      model.requestRestart()
+
+      assertTrue(pending.undo(checkNotNull(pending.current.value)))
+      model.onQueryChange("منى")
+      model.state.first { it.people.isEmpty() }
+      model.clearQuery()
+      val everyone = model.state.first { it.people.isNotEmpty() }.people
+      assertFalse(everyone.any { it.id == id })
+      model.pickPhoneContact(DeviceContact("منى", listOf("0599123456")))
+      assertEquals(QuickAddStep.NEW_PERSON, model.state.value.step)
     }
   }
 

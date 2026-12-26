@@ -18,6 +18,7 @@ import com.sadad.app.feature.people.PeopleViewModel
 import com.sadad.app.feature.people.peopleSource
 import com.sadad.app.ui.UiTestApplication
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -39,9 +40,14 @@ class PeopleA11yTest {
   private fun people(fontScale: Float) = compose.withStore { fixture ->
     awaiting { seedContacts(fixture) }
     val model =
-        PeopleViewModel(fixture.graph.peopleSource(), SavedStateHandle()).also {
-          fixture.closeWithStore(it.viewModelScope)
-        }
+        PeopleViewModel(
+                fixture.graph.peopleSource(),
+                SavedStateHandle(),
+                suppliers = flowOf(true),
+            )
+            .also {
+              fixture.closeWithStore(it.viewModelScope)
+            }
     awaiting { model.state.first { it.registered > 0 } }
     compose.showAt(fontScale) { PeopleScreen(onOpenContact = {}, viewModel = model) }
     compose.assertAccessible(

@@ -91,7 +91,7 @@ class AuthApiTest {
           change.body!!.utf8(),
       )
       val logout = server.takeRequest()
-      assertEquals("/auth/v1/logout", logout.target)
+      assertEquals("/auth/v1/logout?scope=local", logout.target)
       assertEquals("POST", logout.method)
       for (request in listOf(refresh, change, logout)) assertEquals(
           "publishable",

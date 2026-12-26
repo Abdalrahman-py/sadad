@@ -259,7 +259,7 @@ const enrollRoute = createRoute({
   tags: ["mobile"],
   security: [{ Bearer: [] }],
   description:
-    `${signedDescription} Registers this installation as pending, signed by the key it registers. Call it only while the installation is not active.`,
+    `${signedDescription} Registers this installation, signed by the key it registers. It is active at once when it is the store's first, or when the store auto-approves and is under its device cap; otherwise pending. Call it only while the installation is not active.`,
   middleware: [limitBody(MAX_BODY_BYTES), keepRawBody] as const,
   request: {
     body: {
@@ -277,7 +277,8 @@ const enrollRoute = createRoute({
   },
   responses: {
     200: {
-      description: "The installation, pending until an admin approves it",
+      description:
+        "The installation; a pending one waits for an admin's approval",
       content: {
         "application/json": {
           schema: z.object({

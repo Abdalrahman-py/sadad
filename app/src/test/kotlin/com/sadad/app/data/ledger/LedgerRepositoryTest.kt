@@ -15,6 +15,7 @@ import com.sadad.ledger.Commands
 import com.sadad.ledger.ContactArchive
 import com.sadad.ledger.ContactCreate
 import com.sadad.ledger.ContactDelete
+import com.sadad.ledger.ContactKind
 import com.sadad.ledger.ContactRestore
 import com.sadad.ledger.ContactUpdate
 import com.sadad.ledger.ContactView
@@ -70,6 +71,45 @@ class LedgerRepositoryTest : LedgerTestCase() {
   }
 
   @Test
+  fun aFinishedStoreRefusesACommandAndAfterCancelAcceptsAgain() = runTest {
+    val repo = repository()
+    repo.load()
+    session.finished = true
+
+    val refused = repo.addContact("سامي", null, null, null, FirstDebt(Cents(100)))
+
+    assertTrue(refused.exceptionOrNull() is Refusal.Invalid)
+    assertTrue(repo.queueing { outbox.append(emptyList()) }.isFailure)
+    assertTrue(outbox.snapshot().isEmpty())
+    assertEquals(0, session.queued)
+
+    session.finished = false
+
+    assertTrue(repo.addContact("سامي", null, null, null, null).isSuccess)
+    assertEquals(1, outbox.snapshot().size)
+  }
+
+  @Test
+  fun aMoveDoesNotFinishWhileAnEntryIsHeldOrInAnUndoWindow() = runTest {
+    val repo = repository()
+    repo.load()
+    var finished = 0
+    val command = Commands.contactCreate(Events.origin, Events.at(0), "سامي")
+    outbox.hold(listOf(command))
+    assertFalse(repo.finishMove { finished++ })
+    outbox.release(listOf(command.operationId))
+    assertFalse(repo.finishMove { finished++ })
+    outbox.settle(listOf(receiptOf(command, ReceiptStatus.ACCEPTED)))
+    val close = repo.openUndoWindow()
+    assertFalse(repo.finishMove { finished++ })
+    close()
+    close()
+    assertEquals(0, repo.undoWindows.value)
+    assertTrue(repo.finishMove { finished++ })
+    assertEquals(1, finished)
+  }
+
+  @Test
   fun firstContactWithAnInvalidPhoneCannotQueueThePersonOrItsDebt() = runTest {
     val repo = repository()
     repo.load()
@@ -81,6 +121,20 @@ class LedgerRepositoryTest : LedgerTestCase() {
       )
       assertTrue(outbox.snapshot().isEmpty())
     }
+  }
+
+  @Test
+  fun aSuppliersFirstDebtIsWhatTheStoreOwes() = runTest {
+    val repo = repository()
+    repo.load()
+
+    val id =
+        repo
+            .addContact("مخبز", null, null, null, FirstDebt(Cents(10_000)), ContactKind.SUPPLIER)
+            .getOrThrow()
+
+    val records = awaitPerson(id) { it.ledger.debts.isNotEmpty() }
+    assertEquals(Direction.PAYABLE, records.ledger.debts.single().direction)
   }
 
   @Test
@@ -392,6 +446,21 @@ class LedgerRepositoryTest : LedgerTestCase() {
 
     assertTrue(outbox.snapshot().isEmpty())
     assertNull(personLedger().records(id))
+  }
+
+  @Test
+  fun discardingARefusedPersonTakesThePaymentOnTheirDebtToo() = runTest {
+    val repo = repository()
+    repo.load()
+    val person = contactCommand()
+    val debt = debtCommand().copy(dependsOn = listOf(person.operationId))
+    val payment = paymentCommand().copy(dependsOn = listOf(debt.operationId))
+    outbox.append(listOf(person, debt, payment))
+    outbox.settle(listOf(person, debt, payment).map { receiptOf(it, ReceiptStatus.REJECTED) })
+
+    assertTrue(repo.discardDraft(CONTACT_ID).isSuccess)
+
+    assertTrue(outbox.snapshot().isEmpty())
   }
 
   @Test
@@ -1437,6 +1506,59 @@ class LedgerRepositoryTest : LedgerTestCase() {
             outbox.snapshot().map { it.type },
         )
       }
+
+  /** Ticket 252: a held Debt is shown as pending and counted, and «تراجع» takes it back. */
+  @Test
+  fun aHeldDebtIsOnThePageTheStatementAndTheSummaryUntilUndone() = runTest {
+    val repo = repository()
+    repo.load()
+    countedScope.launch { repo.followOutbox(db) }
+    val id = repo.addContact("سامي", null, null, null, null).getOrThrow()
+    awaitSummary { rows -> rows.any { it.contactId == id && it.net == 0L } }
+    val debt = debtCommand(contactId = id, amount = 8_500)
+
+    outbox.hold(listOf(debt))
+
+    awaitSummary { rows -> rows.single { it.contactId == id }.net == 8_500L }
+    val page = awaitPerson(id) { it.ledger.debts.isNotEmpty() }
+    assertTrue(page.ledger.debts.single().pending)
+    assertEquals(Cents(8_500), personLedger().wholeView().debts.single().amount)
+    assertTrue(personLedger().period(null, null).first().debts.single().pending)
+
+    outbox.discardHeld(listOf(debt.operationId))
+
+    awaitSummary { rows -> rows.single { it.contactId == id }.net == 0L }
+    assertTrue(awaitPerson(id) { it.ledger.debts.isEmpty() }.ledger.debts.isEmpty())
+    assertTrue(personLedger().wholeView().debts.isEmpty())
+    assertTrue(personLedger().period(null, null).first().debts.isEmpty())
+  }
+
+  /** Ticket 252: «تراجع» on a new person leaves no summary row behind. */
+  @Test
+  fun aHeldNewPersonHasASummaryUntilUndone() = runTest {
+    val repo = repository()
+    repo.load()
+    countedScope.launch { repo.followOutbox(db) }
+    val commands = listOf(contactCommand(), debtCommand(amount = 8_500))
+
+    outbox.hold(commands)
+    awaitSummary { rows -> rows.singleOrNull()?.net == 8_500L }
+
+    outbox.discardHeld(commands.map { it.operationId })
+    awaitSummary { rows -> rows.isEmpty() }
+  }
+
+  /** Ticket 252: a write check ignores held rows, which «تراجع» can still take back. */
+  @Test
+  fun aHeldPaymentDoesNotLetTheArchiveThrough() = runTest {
+    val repo = repository()
+    repo.load()
+    val id = repo.addContact("سامي", null, null, null, FirstDebt(Cents(1_000))).getOrThrow()
+    val debt = outbox.snapshot().single { it.type == CommandType.DEBT_CREATE }
+    outbox.hold(listOf(paymentCommand(debtId = debt.entityId, amount = 1_000)))
+
+    assertTrue(repo.archiveContact(id, "ترحيل").exceptionOrNull() is Refusal.Invalid)
+  }
 
   /** Waits (real time, on Default) until the summary table satisfies [predicate]. */
   private suspend fun awaitSummary(predicate: suspend (List<ContactSummaryEntity>) -> Boolean) {

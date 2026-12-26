@@ -1,12 +1,14 @@
 package com.sadad.app.export
 
-import com.sadad.app.data.ledger.paymentGroups
+import com.sadad.app.data.ledger.paymentMovements
 import com.sadad.ledger.Cents
 import com.sadad.ledger.ContactView
 import com.sadad.ledger.DebtOrigin
 import com.sadad.ledger.Direction
 import com.sadad.ledger.LedgerView
 import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
 
 enum class MovementKind {
   DEBT,
@@ -34,6 +36,32 @@ data class ContactStatement(
     val closing: Cents,
 )
 
+/** One Movement of a store-wide, by-day Statement; contactName names the Contact it belongs to. */
+data class DayMovement(
+    val id: String,
+    val date: Instant,
+    val kind: MovementKind,
+    val contactId: String,
+    val contactName: String,
+    val direction: Direction,
+    val debt: Cents,
+    val payment: Cents,
+    val note: String,
+    val createdBy: String,
+)
+
+/**
+ * One calendar Day of the store's Statement: every Movement, and the totals of the receivable ones
+ * alone, as the on-screen Statement adds up its month.
+ */
+data class DayStatement(
+    val date: LocalDate,
+    val movements: List<DayMovement>,
+    val totalDebt: Cents,
+    val totalPaid: Cents,
+    val net: Cents,
+)
+
 object Statement {
   /**
    * A half-open period: [fromInclusive] and [toExclusive]; null means unbounded. The same
@@ -51,18 +79,11 @@ object Statement {
     }
     val contacts = view.contacts.filter { contactId == null || it.id == contactId }
     val selected = contacts.map { it.id }.toHashSet()
-    val debts =
-        view.debts.filter {
-          it.contactId in selected && it.direction == Direction.RECEIVABLE && it.amount > Cents.ZERO
-        }
+    val own = view.debts.filter { it.contactId in selected }
+    // A credit is payable, so it is never a Debt row here: it counts inside its payment's row.
+    val debts = own.filter { it.direction == Direction.RECEIVABLE && it.amount > Cents.ZERO }
     val debtIds = debts.map { it.id }.toHashSet()
-    // A credit Debt is the second half of the payment that left it: one row, at that one instant.
-    val credits =
-        view.debts
-            .filter { it.origin == DebtOrigin.OVERPAYMENT && it.amount > Cents.ZERO }
-            .associateBy { it.contactId to it.createdAt }
     val seen = view.payments.filter { !it.reversed && it.debtId in debtIds }
-    val groups = paymentGroups(seen, debts.associateBy { it.id })
     val movements = HashMap<String, MutableList<StatementRow>>()
     for (debt in debts) {
       movements.getOrPut(debt.contactId) { mutableListOf() } +=
@@ -78,18 +99,14 @@ object Statement {
               debt.createdBy,
           )
     }
-    for (parts in groups) {
-      val payment = parts.first()
-      val key = payment.contactId to payment.createdAt
-      val credit = credits[key]?.takeIf { it.createdBy == payment.createdBy }
-      val settled = parts.fold(Cents.ZERO) { total, part -> total + part.amount }
+    for (payment in paymentMovements(seen, own.associateBy { it.id })) {
       movements.getOrPut(payment.contactId) { mutableListOf() } +=
           StatementRow(
               payment.id,
               payment.createdAt,
               MovementKind.PAYMENT,
               Cents.ZERO,
-              settled + (credit?.amount ?: Cents.ZERO),
+              payment.amount,
               Cents.ZERO,
               null,
               payment.note,
@@ -116,5 +133,81 @@ object Statement {
       }
       ContactStatement(contact, opening, rows, totalDebt, totalPaid, balance)
     }
+  }
+
+  /**
+   * The store-wide Statement grouped by calendar Day in [zone]: only Days with Movements, days with
+   * none left out, each Day's Movements ordered by time then id. Days ascend by date.
+   */
+  fun buildByDay(
+      view: LedgerView,
+      contactId: String?,
+      fromInclusive: Instant?,
+      toExclusive: Instant?,
+      zone: ZoneId = ZoneId.systemDefault(),
+  ): List<DayStatement> {
+    require(fromInclusive == null || toExclusive == null || fromInclusive <= toExclusive) {
+      "from must not be after to"
+    }
+    val contacts = view.contacts.filter { contactId == null || it.id == contactId }
+    val byId = contacts.associateBy { it.id }
+    val own = view.debts.filter { it.contactId in byId }.associateBy { it.id }
+    // A Debt corrected to zero was deleted; a credit counts inside its payment's row.
+    val debts = own.values.filter { it.amount > Cents.ZERO && it.origin != DebtOrigin.OVERPAYMENT }
+    val seen = view.payments.filter { !it.reversed && it.debtId in own }
+    val byDay = sortedMapOf<LocalDate, MutableList<DayMovement>>()
+    fun add(movement: DayMovement) {
+      if (fromInclusive != null && movement.date < fromInclusive) return
+      if (toExclusive != null && movement.date >= toExclusive) return
+      val day = movement.date.atZone(zone).toLocalDate()
+      byDay.getOrPut(day) { mutableListOf() } += movement
+    }
+    for (debt in debts) {
+      add(
+          DayMovement(
+              debt.id,
+              debt.createdAt,
+              MovementKind.DEBT,
+              debt.contactId,
+              byId.getValue(debt.contactId).name,
+              debt.direction,
+              debt.amount,
+              Cents.ZERO,
+              debt.note,
+              debt.createdBy,
+          ),
+      )
+    }
+    for (payment in paymentMovements(seen, own)) {
+      add(
+          DayMovement(
+              payment.id,
+              payment.createdAt,
+              MovementKind.PAYMENT,
+              payment.contactId,
+              byId.getValue(payment.contactId).name,
+              payment.direction,
+              Cents.ZERO,
+              payment.amount,
+              payment.note,
+              payment.createdBy,
+          ),
+      )
+    }
+    return byDay.map { (day, movements) ->
+      val sorted = movements.sortedWith(compareBy({ it.date }, { it.id }))
+      val counted = sorted.filter { it.direction == Direction.RECEIVABLE }
+      val totalDebt = counted.fold(Cents.ZERO) { total, row -> total + row.debt }
+      val totalPaid = counted.fold(Cents.ZERO) { total, row -> total + row.payment }
+      DayStatement(day, sorted, totalDebt, totalPaid, totalDebt - totalPaid)
+    }
+  }
+
+  /** True when [fromInclusive]..[toExclusive] is exactly one local calendar Day in [zone]. */
+  fun isSingleDay(fromInclusive: Instant?, toExclusive: Instant?, zone: ZoneId): Boolean {
+    if (fromInclusive == null || toExclusive == null) return false
+    val start = fromInclusive.atZone(zone).toLocalDate().atStartOfDay(zone).toInstant()
+    val end = fromInclusive.atZone(zone).toLocalDate().plusDays(1).atStartOfDay(zone).toInstant()
+    return fromInclusive == start && toExclusive == end
   }
 }
