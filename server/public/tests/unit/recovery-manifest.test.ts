@@ -22,6 +22,8 @@ const offset = {
   payload: { receivableDebtId: "d1", payableDebtId: "d2", amountCents: 200 },
 };
 
+const offsetWith = (change: object) => ({ ...offset, payload: { ...offset.payload, ...change } });
+
 const blocking = (commands: unknown) =>
   inspectManifest(JSON.stringify(commands), phone).problems.filter((p) => p.blocking);
 
@@ -56,15 +58,10 @@ describe("recovery manifest pre-flight", () => {
       "an unknown payment method",
       [{ ...command, type: "payment.create", payload: { amountCents: 5, method: "gold" } }],
     ],
-    ...[
-      ["no receivable Debt", { receivableDebtId: undefined }],
-      ["no payable Debt", { payableDebtId: undefined }],
-      ["one Debt twice", { payableDebtId: "d1" }],
-      ["a zero amount", { amountCents: 0 }],
-    ].map(([label, change]) => [
-      `an Offset with ${label}`,
-      [{ ...offset, payload: { ...offset.payload, ...(change as object) } }],
-    ]),
+    ["an Offset with no receivable Debt", [offsetWith({ receivableDebtId: undefined })]],
+    ["an Offset with no payable Debt", [offsetWith({ payableDebtId: undefined })]],
+    ["an Offset of one Debt twice", [offsetWith({ payableDebtId: "d1" })]],
+    ["a zero Offset", [offsetWith({ amountCents: 0 })]],
     ["an empty list", []],
     ["not a list", { nothing: true }],
   ])("blocks %s", (_label, commands) => {
