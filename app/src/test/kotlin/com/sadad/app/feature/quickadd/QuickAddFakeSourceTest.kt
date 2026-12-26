@@ -55,6 +55,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLog
 
 /**
  * The ViewModel built from [QuickAddSource] alone: no `AppGraph`, no Room database and no
@@ -141,6 +142,7 @@ class QuickAddFakeSourceTest {
 
     /** Keeps an undo's delete from landing until it completes. */
     @Volatile var discardGate: CompletableDeferred<Unit>? = null
+    @Volatile var discardError: Exception? = null
 
     override fun origin() = Events.origin
 
@@ -168,6 +170,7 @@ class QuickAddFakeSourceTest {
 
     override suspend fun discard(operationIds: List<String>) {
       discardGate?.await()
+      discardError?.let { throw it }
       discards += operationIds
     }
   }
@@ -245,6 +248,24 @@ class QuickAddFakeSourceTest {
       pending.commitAll()
       Thread.sleep(100)
       assertTrue(source.store.releases.isEmpty())
+    }
+  }
+
+  @Test
+  fun aDiscardThatFailsIsLogged() = runBlocking {
+    withTimeout(5_000) {
+      val pending = PendingEntries(60_000)
+      val (source, _) = savedDebt(pending)
+      val entry = pending.current.first { it != null }!!
+      source.store.discardError = IllegalStateException("disk full")
+
+      assertTrue(pending.undo(entry))
+      assertTrue(pending.settle(C1))
+
+      assertEquals(
+          listOf(source.store.discardError),
+          ShadowLog.getLogsForTag("PendingEntries").map { it.throwable },
+      )
     }
   }
 
@@ -1185,9 +1206,6 @@ class QuickAddFakeSourceTest {
     }
   }
 
-  /**
-   * The first entry's rows stay held and the second stays on screen, so one more tap saves both.
-   */
   /** Ticket 252: the ledger shows held rows, so a new save must not read them mid-undo. */
   @Test
   fun settleWaitsForTheUndoneRowsToBeDeleted() = runBlocking {
@@ -1209,6 +1227,9 @@ class QuickAddFakeSourceTest {
     }
   }
 
+  /**
+   * The first entry's rows stay held and the second stays on screen, so one more tap saves both.
+   */
   @Test
   fun aFailedReleaseDropsNeitherEntry() = runBlocking {
     withTimeout(5_000) {

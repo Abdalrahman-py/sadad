@@ -14,6 +14,9 @@ import com.sadad.app.data.ledger.Refusal
 import com.sadad.app.export.MovementKind
 import com.sadad.app.feature.auth.MainDispatcherRule
 import com.sadad.app.feature.people.peopleSource
+import com.sadad.app.feature.quickadd.PendingEntries
+import com.sadad.app.feature.quickadd.QuickAddStore
+import com.sadad.app.feature.quickadd.quickAddSource
 import com.sadad.app.testing.TestGraph
 import com.sadad.app.testing.seedContactPayment
 import com.sadad.app.testing.seedDebt
@@ -28,6 +31,7 @@ import com.sadad.ledger.DebtCorrect
 import com.sadad.ledger.Direction
 import com.sadad.ledger.LedgerView
 import com.sadad.ledger.PaymentReverse
+import java.time.Instant
 import java.time.YearMonth
 import java.time.ZoneId
 import java.util.UUID
@@ -369,6 +373,91 @@ class ContactDetailViewModelTest {
         assertEquals("970", model.state.value.whatsappCode)
       }
       assertTrue(outboxRows(fixture).isEmpty())
+    }
+  }
+
+  /** A new person and their first Debt saved in Quick Add, still inside the undo window. */
+  private suspend fun TestGraph.holdNewPerson(
+      pending: PendingEntries,
+      releaseError: Exception? = null,
+  ): String {
+    val real = checkNotNull(graph.quickAddSource().open())
+    val origin = checkNotNull(real.origin())
+    val person = Commands.contactCreate(origin, Instant.now(), "منى")
+    val debt =
+        Commands.debtCreate(
+            origin,
+            Instant.now(),
+            person.entityId,
+            Direction.RECEIVABLE,
+            Cents(5_000),
+            dependsOn = listOf(person.operationId),
+        )
+    real.hold(listOf(person, debt), debt.entityId)
+    val store =
+        object : QuickAddStore by real {
+          override suspend fun release(operationIds: List<String>) {
+            releaseError?.let { throw it }
+            real.release(operationIds)
+          }
+        }
+    val ids = listOf(person.operationId, debt.operationId)
+    pending.add(store, person.entityId, ids, "سجّل ₪50 على منى")
+    return person.entityId
+  }
+
+  @Test
+  fun aNewPersonsCodeChangesInsideTheUndoWindow() = runTest {
+    TestGraph.signedIn().use { fixture ->
+      val pending = PendingEntries(60_000)
+      val id = fixture.holdNewPerson(pending)
+      val model =
+          ContactDetailViewModel(
+                  fixture.graph.contactDetailSource(),
+                  id,
+                  context,
+                  pending = pending,
+              )
+              .also { fixture.closeWithStore(it.viewModelScope) }
+      model.state.first { it.name == "منى" }
+      model.askCode()
+      model.state.first { it.codeQuestion != null }
+
+      model.chooseCode("972")
+
+      val rows = outboxRows(fixture)
+      assertEquals(
+          listOf(CommandType.CONTACT_CREATE, CommandType.DEBT_CREATE, CommandType.CONTACT_UPDATE),
+          rows.map { it.type },
+      )
+      assertTrue(rows.all { it.state == OutboxState.QUEUED })
+    }
+  }
+
+  @Test
+  fun aCodeChangeWaitsWhileTheHeldEntryCannotBeQueued() = runTest {
+    TestGraph.signedIn().use { fixture ->
+      val pending = PendingEntries(60_000)
+      val id = fixture.holdNewPerson(pending, IllegalStateException("disk full"))
+      val model =
+          ContactDetailViewModel(
+                  fixture.graph.contactDetailSource(),
+                  id,
+                  context,
+                  pending = pending,
+              )
+              .also { fixture.closeWithStore(it.viewModelScope) }
+      model.state.first { it.name == "منى" }
+      model.askCode()
+      model.state.first { it.codeQuestion != null }
+
+      assertNull(model.chooseCode("972"))
+
+      assertEquals(
+          context.getString(R.string.contacts_code_failed),
+          model.state.first { it.error != null }.error,
+      )
+      assertTrue(outboxRows(fixture).none { it.type == CommandType.CONTACT_UPDATE })
     }
   }
 

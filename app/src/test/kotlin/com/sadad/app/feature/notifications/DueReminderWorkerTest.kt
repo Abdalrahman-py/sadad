@@ -227,6 +227,67 @@ class DueReminderWorkerTest {
     }
   }
 
+  /** «تراجع» can still delete a held Debt, and nothing withdraws a posted reminder. */
+  @Test
+  fun aHeldDebtIsNeitherPostedNorRecordedUntilItIsQueued() = runTest {
+    val fixture = TestGraph.signedIn()
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    try {
+      val context = fixture.context
+      shadowOf(context as Application).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+      val reminders =
+          DueReminders(
+              File(context.cacheDir, "reminders-${System.nanoTime()}.preferences_pb"),
+              scope,
+          )
+      val store = fixture.graph.current.value!!
+      val contact = Commands.contactCreate(Events.origin, Events.at(0), "سامي")
+      val debt =
+          Commands.debtCreate(
+              Events.origin,
+              Events.at(1),
+              contact.entityId,
+              Direction.RECEIVABLE,
+              Cents(12000),
+              dueDate = "2026-10-17",
+          )
+      store.outbox.hold(listOf(contact, debt))
+      val clock = Clock.fixed(Instant.parse("2026-10-17T05:00:00Z"), ZoneId.of("Asia/Gaza"))
+      fun worker(): DueReminderWorker =
+          TestListenableWorkerBuilder<DueReminderWorker>(context)
+              .setWorkerFactory(
+                  object : WorkerFactory() {
+                    override fun createWorker(
+                        appContext: Context,
+                        workerClassName: String,
+                        workerParameters: WorkerParameters,
+                    ): ListenableWorker =
+                        DueReminderWorker(
+                            appContext,
+                            workerParameters,
+                            fixture.graph,
+                            reminders,
+                            clock,
+                        )
+                  }
+              )
+              .build()
+      val manager = context.getSystemService(NotificationManager::class.java)
+
+      assertEquals(ListenableWorker.Result.success(), worker().doWork())
+      assertTrue(shadowOf(manager).allNotifications.isEmpty())
+      assertTrue(reminders.inbox(STORE_A).first().isEmpty())
+
+      store.outbox.release(listOf(contact.operationId, debt.operationId))
+      assertEquals(ListenableWorker.Result.success(), worker().doWork())
+      assertEquals(1, shadowOf(manager).allNotifications.size)
+      assertEquals(1, reminders.inbox(STORE_A).first().size)
+    } finally {
+      scope.cancel()
+      fixture.close()
+    }
+  }
+
   @Test
   fun aReminderThatCannotBePostedStaysUnsentAndFiresOnTheNextRun() = runTest {
     val fixture = TestGraph.signedIn()

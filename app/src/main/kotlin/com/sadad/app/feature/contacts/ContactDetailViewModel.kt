@@ -13,6 +13,7 @@ import com.sadad.app.data.ledger.paymentMovements
 import com.sadad.app.export.MovementKind
 import com.sadad.app.export.StatementExport
 import com.sadad.app.export.StatementHeader
+import com.sadad.app.feature.quickadd.PendingEntries
 import com.sadad.app.ui.components.formatShekels
 import com.sadad.ledger.Cents
 import com.sadad.ledger.Commands
@@ -163,6 +164,7 @@ class ContactDetailViewModel(
      * built from without PDFs or Android's share sheet.
      */
     private val shareStatement: StatementShareCall = StatementExport::sharePdf,
+    private val pending: PendingEntries = PendingEntries(),
 ) : ViewModel() {
   private data class Dialogs(
       val settleFirst: Cents? = null,
