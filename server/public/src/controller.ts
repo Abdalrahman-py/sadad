@@ -561,6 +561,7 @@ export class Controller implements Actions {
         debtorLimit: integer(form.get("debtorLimit"), 0, 1_000_000),
         allowedDevices: integer(form.get("allowedDevices"), 1, 50),
         verified: form.get("verified") === "on",
+        autoApproveInstalls: form.get("autoApproveInstalls") === "on",
         permissions: readPermissions(form),
       });
       this.afterStoreChange();

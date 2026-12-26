@@ -494,6 +494,9 @@
           "allowedDevices": {
             "type": "integer"
           },
+          "autoApproveInstalls": {
+            "type": "boolean"
+          },
           "permissions": {
             "type": "object",
             "additionalProperties": {
@@ -545,6 +548,7 @@
           "verified",
           "debtorLimit",
           "allowedDevices",
+          "autoApproveInstalls",
           "permissions",
           "revision",
           "createdAt",
@@ -841,6 +845,9 @@
                 "type": "boolean"
               }
             }
+          },
+          "autoApproveInstalls": {
+            "type": "boolean"
           },
           "status": {
             "type": "string",

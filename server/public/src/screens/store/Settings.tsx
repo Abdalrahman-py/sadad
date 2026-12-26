@@ -110,6 +110,22 @@ export function Settings(props: { store: Store; write: boolean }) {
               />
               حساب موثّق
             </label>
+            <div className="flex flex-col gap-1">
+              <label className="flex cursor-pointer items-center gap-2.5">
+                <input
+                  type="checkbox"
+                  name="autoApproveInstalls"
+                  defaultChecked={store.autoApproveInstalls}
+                  disabled={locked}
+                  aria-describedby="auto-approve-hint"
+                  className={check}
+                />
+                اعتماد الأجهزة الجديدة تلقائيًا
+              </label>
+              <span id="auto-approve-hint" className="text-[12.5px] text-faint">
+                كل من يعرف كلمة مرور المتجر يدخل دون موافقة حتى يمتلئ حد الأجهزة.
+              </span>
+            </div>
             {store.archived ? (
               <p className="m-0 text-[13px] text-[var(--muted)]">
                 الحساب مؤرشف: ألغِ الأرشفة لتعديل الإعدادات.

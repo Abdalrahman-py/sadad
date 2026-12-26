@@ -708,6 +708,35 @@ dbTest(
   },
 );
 
+dbTest(
+  "an admin sets and reads auto-approve; a non-admin is refused",
+  async () => {
+    const store = await h.seedStore();
+    const path = `/admin/stores/${store.storeId}`;
+    const read = async () =>
+      (await (await h.send(admin.jwt, "GET", path)).json()).detail.store
+        .autoApproveInstalls;
+    assertEqual(await read(), false);
+
+    for (const role of ["support", "store"] as const) {
+      const other = await h.jwtFor(role);
+      await assertRefusal(
+        await h.send(other.jwt, "PATCH", path, { autoApproveInstalls: true }),
+        { status: 403, code: "admin_authorization_required" },
+      );
+    }
+    assertEqual(await read(), false);
+
+    const on = await h.send(admin.jwt, "PATCH", path, {
+      autoApproveInstalls: true,
+    });
+    assertEqual((await on.json()).store.autoApproveInstalls, true);
+    // A change to another setting keeps it.
+    await h.send(admin.jwt, "PATCH", path, { name: "متجر المراجعة" });
+    assertEqual(await read(), true);
+  },
+);
+
 dbTest("store detail returns when each device last connected", async () => {
   const store = await h.seedStore(3);
   const never = await addInstallation(store.storeId, "pending");
