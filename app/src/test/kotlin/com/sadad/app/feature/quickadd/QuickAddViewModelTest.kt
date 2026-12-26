@@ -27,11 +27,14 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -249,6 +252,38 @@ class QuickAddViewModelTest {
 
       assertEquals(QuickAddStep.PICKER, model.state.value.step)
       assertTrue(store.outbox.snapshot().isEmpty())
+    }
+  }
+
+  /** Ticket 252: a save counts in the person's summary at once, and «تراجع» takes it back. */
+  @Test
+  fun aSavedDebtIsInTheSummaryInsideTheWindowAndUndoTakesItBack() = runTest {
+    TestGraph.signedIn().use { fixture ->
+      val contact = fixture.settledContact("خالد")
+      val store = checkNotNull(fixture.graph.current.value)
+      suspend fun awaitNet(net: Long) =
+          withContext(Dispatchers.Default) {
+            withTimeout(5_000) {
+              while (
+                  store.database.contactSummaryDao().all().single { it.contactId == contact }.net !=
+                      net
+              ) delay(20)
+            }
+          }
+      val model = fixture.model(undoWindowMs = 60_000)
+      model.state.first { it.loaded }
+      model.pick(contact)
+      model.press("8")
+      model.press("5")
+      model.chooseNoNote()
+      model.save(context)
+      val entry = pendingEntry()
+
+      awaitNet(8_500)
+      assertTrue(store.outbox.queued().isEmpty())
+
+      assertTrue(pending.undo(entry))
+      awaitNet(0)
     }
   }
 

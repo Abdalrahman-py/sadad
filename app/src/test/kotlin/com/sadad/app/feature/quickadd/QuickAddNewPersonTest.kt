@@ -198,6 +198,36 @@ class QuickAddNewPersonTest {
     }
   }
 
+  /** Ticket 252: the store's summaries list a held new person, and «تراجع» still drops them. */
+  @Test
+  fun undoDropsANewPersonTheSummariesAlreadyList() = runBlocking {
+    withTimeout(5_000) {
+      val source = FakeSource(jobs, ledger())
+      val pending = PendingEntries(60_000)
+      val model = model(source, pending)
+      model.state.first { it.loaded }
+      model.onQueryChange("منى")
+      model.addNewPerson()
+      model.confirmNewPerson(context)
+      model.press("5")
+      model.chooseNoNote()
+      model.save(context)
+      val entry = pending.current.first { it != null }!!
+      val id = source.held.first().entityId
+      model.state.first { it.step == QuickAddStep.PICKER }
+      source.summaries.value = listOf(summaryOf(contact(id, "منى")))
+      model.onQueryChange("")
+      model.state.first { it.people.any { person -> person.id == id } }
+      // The summary rewrite after «تراجع» has not arrived yet.
+      delay(100)
+
+      assertTrue(pending.undo(entry))
+
+      model.state.first { it.people.none { person -> person.id == id } }
+      Unit
+    }
+  }
+
   @Test
   fun aTypedNameOpensTheStepWithAnEmptyPhone() = runBlocking {
     withTimeout(5_000) {

@@ -1469,6 +1469,42 @@ class LedgerRepositoryTest : LedgerTestCase() {
       }
 
   /** Waits (real time, on Default) until the summary table satisfies [predicate]. */
+  /** Ticket 252: a held Debt is shown as pending and counted, and «تراجع» takes it back. */
+  @Test
+  fun aHeldDebtIsOnThePageTheStatementAndTheSummaryUntilUndone() = runTest {
+    val repo = repository()
+    repo.load()
+    countedScope.launch { repo.followOutbox(db) }
+    val id = repo.addContact("سامي", null, null, null, null).getOrThrow()
+    awaitSummary { rows -> rows.any { it.contactId == id && it.net == 0L } }
+    val debt = debtCommand(contactId = id, amount = 8_500)
+
+    outbox.hold(listOf(debt))
+
+    awaitSummary { rows -> rows.single { it.contactId == id }.net == 8_500L }
+    val page = awaitPerson(id) { it.ledger.debts.isNotEmpty() }
+    assertTrue(page.ledger.debts.single().pending)
+    assertEquals(Cents(8_500), personLedger().wholeView().debts.single().amount)
+
+    outbox.discardHeld(listOf(debt.operationId))
+
+    awaitSummary { rows -> rows.single { it.contactId == id }.net == 0L }
+    assertTrue(awaitPerson(id) { it.ledger.debts.isEmpty() }.ledger.debts.isEmpty())
+    assertTrue(personLedger().wholeView().debts.isEmpty())
+  }
+
+  /** Ticket 252: a write check ignores held rows, which «تراجع» can still take back. */
+  @Test
+  fun aHeldPaymentDoesNotLetTheArchiveThrough() = runTest {
+    val repo = repository()
+    repo.load()
+    val id = repo.addContact("سامي", null, null, null, FirstDebt(Cents(1_000))).getOrThrow()
+    val debt = outbox.snapshot().single { it.type == CommandType.DEBT_CREATE }
+    outbox.hold(listOf(paymentCommand(debtId = debt.entityId, amount = 1_000)))
+
+    assertTrue(repo.archiveContact(id, "ترحيل").exceptionOrNull() is Refusal.Invalid)
+  }
+
   private suspend fun awaitSummary(predicate: suspend (List<ContactSummaryEntity>) -> Boolean) {
     withContext(Dispatchers.Default) {
       withTimeout(5_000) {
