@@ -101,7 +101,9 @@ private fun RefusedRow(
               },
               // Unbreakable: a wrapped line must not part the shekel from its number.
               isolated(formatShekels(entry.amount).replace(' ', '\u00A0')),
-              formatDayMonthAndOtherYear(entry.createdAt.atZone(ZoneId.systemDefault()).toLocalDate()),
+              formatDayMonthAndOtherYear(
+                  entry.createdAt.atZone(ZoneId.systemDefault()).toLocalDate()
+              ),
           ),
           color = scheme.onErrorContainer,
           style = MaterialTheme.typography.bodyLarge,
