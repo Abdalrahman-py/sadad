@@ -304,6 +304,22 @@ describe("recovery", () => {
     expect(screen.getByLabelText("الهاتف القديم")).toBeTruthy();
   });
 
+  it("counts Offsets beside the other entries", () => {
+    renderApp(recoveryModel());
+    fireEvent.change(screen.getByLabelText("الهاتف القديم"), { target: { value: REVOKED_ID } });
+    fireEvent.change(screen.getByLabelText("الهاتف المعتمد الآن"), {
+      target: { value: ACTIVE_ID },
+    });
+    fireEvent.click(button("التالي"));
+    const offset = {
+      ...JSON.parse(manifest())[0],
+      type: "debt.offset",
+      payload: { receivableDebtId: "d1", payableDebtId: "d2", amountCents: 200 },
+    };
+    type("أو الصق محتوى القائمة", JSON.stringify([offset]));
+    expect(screen.getByText("خصم من الرصيد").nextElementSibling?.textContent).toBe("1");
+  });
+
   it("does not approve a recovery before the last step", () => {
     const { controller } = renderApp(recoveryModel());
     const approve = vi.spyOn(controller, "approveRecovery").mockImplementation(() => undefined);

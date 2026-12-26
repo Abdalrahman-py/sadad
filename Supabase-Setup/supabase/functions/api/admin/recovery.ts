@@ -29,7 +29,7 @@ const approveRoute = createRoute({
   tags: ["admin"],
   security: [{ Bearer: [] }],
   description:
-    "Approves a 24-hour permit for newInstallationId (active) to resend commands that oldInstallationId (revoked, same store, older generation) created. commands are the exact contact.create, debt.create and payment.create commands the old device holds. The device sends the permitId as x-sadad-recovery. admin only.",
+    "Approves a 24-hour permit for newInstallationId (active) to resend commands that oldInstallationId (revoked, same store, older generation) created. commands are the exact contact.create, debt.create, payment.create and debt.offset commands the old device holds. The device sends the permitId as x-sadad-recovery. admin only.",
   middleware: [
     allow("admin"),
     bodyLimit({
