@@ -85,8 +85,8 @@ interface QuickAddStore {
   fun isOnline(): Boolean
 
   /**
-   * Stores [commands] held: written, but not sent or shown until [release]. False, with nothing
-   * written, when [entryId], the batch's main entity id, is already recorded.
+   * Stores [commands] held: written and shown as pending, but not sent until [release]. False, with
+   * nothing written, when [entryId], the batch's main entity id, is already recorded.
    */
   suspend fun hold(commands: List<LedgerCommand>, entryId: String): Boolean
 

@@ -99,7 +99,7 @@ as a file (`HistoryScreen`, `StatementSource`). It opens on today.
 _Avoid_: Activity, history (in prose), transactions.
 
 **Pending entry** — a Debt or Payment saved in Quick Add that is still inside its undo window. It is
-not in the Outbox yet, and Undo discards it without a trace.
+in the Outbox as held: shown and counted as pending, not sent, and Undo discards it without a trace.
 _Avoid_: draft, unsaved entry.
 
 ## Architecture

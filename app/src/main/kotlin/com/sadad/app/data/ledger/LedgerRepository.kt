@@ -471,7 +471,7 @@ class LedgerRepository(
                       if (id == contactId) row.copy(archived = false) else row
                     }
             )
-            .view(pendingCommands(rows), failedOperations(rows), session.selfInstallationId, "")
+            .view(writeCommands(rows), failedOperations(rows), session.selfInstallationId, "")
     if (visible.debts.any { it.contactId == contactId && it.remaining > Cents.ZERO })
         throw Refusal.Invalid("سدّد الرصيد قبل الحذف النهائي.")
     enqueue(
@@ -509,12 +509,16 @@ class LedgerRepository(
     val rows = outbox.snapshot()
     val state = store.loadPerson(contactId) ?: LedgerState.EMPTY
     return state.view(
-        pendingCommands(rows),
+        writeCommands(rows),
         failedOperations(rows),
         session.selfInstallationId,
         "",
     )
   }
+
+  /** What a write is checked against: never a held row, which «تراجع» can still delete. */
+  private fun writeCommands(rows: List<OutboxRow>): List<LedgerCommand> =
+      pendingCommands(rows.filter { it.state != OutboxState.HELD })
 
   /**
    * The Contact a write names, from either side of the trash; anything else is [Refusal.Unknown].

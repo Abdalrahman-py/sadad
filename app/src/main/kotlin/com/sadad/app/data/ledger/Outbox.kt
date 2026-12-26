@@ -23,8 +23,8 @@ import kotlinx.coroutines.flow.map
 /** The outbox row states; [column] is the text Room stores. */
 enum class OutboxState(val column: String) {
   /**
-   * Written by quick add's save but still inside its undo window: not sent, not projected, not
-   * counted. It becomes [QUEUED] when the window ends, or when the store next opens.
+   * Written by quick add's save but still inside its undo window: shown and counted as pending, not
+   * sent. It becomes [QUEUED] when the window ends, or when the store next opens.
    */
   HELD("held"),
   QUEUED("queued"),
@@ -91,7 +91,7 @@ class Outbox(private val dao: OutboxDao, private val dataKey: SecretKey) {
 
   /**
    * Writes every command [OutboxState.HELD], in one transaction: stored, so a process death cannot
-   * lose them, but invisible to sync and the views until [release].
+   * lose them; the views show them as pending, sync does not see them until [release].
    */
   suspend fun hold(commands: List<LedgerCommand>) {
     if (commands.isEmpty()) return
@@ -294,10 +294,14 @@ internal fun withDependents(rows: List<OutboxRow>, operationId: String): Set<Str
   return found
 }
 
-/** What `view()` projects: the unsettled commands in queue order. */
+/** What `view()` projects: the unsettled commands, held ones included, in queue order. */
 internal fun pendingCommands(rows: List<OutboxRow>): List<LedgerCommand> =
     rows
-        .filter { it.state == OutboxState.QUEUED || it.state == OutboxState.ACCEPTED }
+        .filter {
+          it.state == OutboxState.HELD ||
+              it.state == OutboxState.QUEUED ||
+              it.state == OutboxState.ACCEPTED
+        }
         .map { it.command }
 
 /** The operation ids `view()` must not project because they were rejected or cancelled. */

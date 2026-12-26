@@ -5,6 +5,7 @@ import android.os.Build
 import android.util.Log
 import android.view.accessibility.AccessibilityManager
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -13,6 +14,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -34,7 +36,7 @@ class PendingEntries(private val windowMs: () -> Long = { UNDO_WINDOW_MS }) {
       internal val contactId: String,
       internal val store: QuickAddStore,
       internal val operationIds: List<String>,
-      /** The person this entry creates; no stored row names them until it is queued. */
+      /** The person this entry creates; the summaries list them a moment after the hold. */
       internal val newPerson: QuickAddPerson? = null,
   )
 
@@ -46,6 +48,9 @@ class PendingEntries(private val windowMs: () -> Long = { UNDO_WINDOW_MS }) {
   /** Entries past their window whose rows are not queued yet: in flight, or the write failed. */
   private val releasing = MutableStateFlow<List<Entry>>(emptyList())
   private val writing = Mutex()
+
+  /** Undos whose rows are still being deleted, by Contact; guarded by [releasing]. */
+  private val discarding = mutableListOf<Pair<String, Job>>()
 
   private val mutableUndone = MutableStateFlow<Entry?>(null)
 
@@ -75,12 +80,17 @@ class PendingEntries(private val windowMs: () -> Long = { UNDO_WINDOW_MS }) {
 
   /** «تراجع»: true when [entry] was still pending and its rows are now being deleted. */
   fun undo(entry: Entry): Boolean {
-    if (!mutable.compareAndSet(entry, null)) return false
-    mutableUndone.value = entry
-    // Not cancelled with the store's jobs: a held row left behind would be queued on the next open.
-    entry.store.jobs.launch(NonCancellable) {
-      runCatching { entry.store.discard(entry.operationIds) }
+    synchronized(releasing) {
+      if (!mutable.compareAndSet(entry, null)) return false
+      // Not cancelled with the store's jobs: a held row left behind is queued on the next open.
+      val job =
+          entry.store.jobs.launch(NonCancellable) {
+            runCatching { entry.store.discard(entry.operationIds) }
+          }
+      discarding.removeAll { it.second.isCompleted }
+      discarding += entry.contactId to job
     }
+    mutableUndone.value = entry
     return true
   }
 
@@ -96,12 +106,17 @@ class PendingEntries(private val windowMs: () -> Long = { UNDO_WINDOW_MS }) {
   }
 
   /**
-   * [commitFor], returning once the ledger can show every entry of [contactId]: false when a write
-   * failed. Its rows are then still held, and the next call tries again.
+   * [commitFor], returning once the ledger shows every entry of [contactId] and no undone one:
+   * false when a write failed. Its rows are then still held, and the next call tries again.
    */
   suspend fun settle(contactId: String): Boolean {
     commitFor(contactId)
-    val mine = synchronized(releasing) { releasing.value.filter { it.contactId == contactId } }
+    val (undone, mine) =
+        synchronized(releasing) {
+          discarding.filter { it.first == contactId }.map { it.second } to
+              releasing.value.filter { it.contactId == contactId }
+        }
+    undone.joinAll()
     return mine.all { queue(it) }
   }
 

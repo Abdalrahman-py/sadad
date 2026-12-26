@@ -332,9 +332,9 @@ class OutboxTest : LedgerTestCase() {
     assertTrue(outbox.snapshot().isEmpty())
   }
 
-  /** Ticket 181: quick add holds its entry for the undo window; a held row is stored but unseen. */
+  /** Tickets 181 and 252: a held row is shown as pending but is not queued or sent. */
   @Test
-  fun aHeldRowIsStoredButNotQueuedNotSentAndNotProjected() = runTest {
+  fun aHeldRowIsStoredAndProjectedButNotQueuedNorSent() = runTest {
     val contact = contactCommand()
     val debt = debtCommand(amount = 8_500, minute = 1)
     outbox.hold(listOf(contact, debt))
@@ -343,7 +343,7 @@ class OutboxTest : LedgerTestCase() {
     assertEquals(listOf(OutboxState.HELD, OutboxState.HELD), rows.map { it.state })
     assertTrue(rows.none { it.state == OutboxState.QUEUED })
     assertTrue(outbox.queued().isEmpty())
-    assertTrue(pendingCommands(rows).isEmpty())
+    assertEquals(listOf(contact, debt), pendingCommands(rows))
   }
 
   @Test

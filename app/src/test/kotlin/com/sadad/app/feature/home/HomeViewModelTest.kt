@@ -151,6 +151,53 @@ class HomeViewModelTest {
     }
   }
 
+  /** Ticket 252: the entry counts during its undo window, «تراجع» takes it back, once after. */
+  @Test
+  fun aHeldDebtIsOnTodaysListAndInTheFiguresAndUndoTakesItBack() = runTest {
+    TestGraph.signedIn().use { fixture ->
+      val store = checkNotNull(fixture.graph.current.value)
+      // Offline, so the banner says how many rows are queued: a held one is not.
+      val model =
+          fixture.home(
+              MovableClock(Instant.now(), ZoneId.systemDefault()),
+              MutableStateFlow(SyncStatus.Offline),
+          )
+      backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { model.state.collect {} }
+      val person =
+          store.repository
+              .addContact("سامي", null, null, null, null, ContactKind.CUSTOMER)
+              .getOrThrow()
+      val held =
+          Commands.debtCreate(
+              checkNotNull(store.origin()),
+              Instant.now(),
+              person,
+              Direction.RECEIVABLE,
+              Cents(5_000),
+          )
+
+      store.outbox.hold(listOf(held))
+      val state = model.state.first { it.movements.isNotEmpty() && it.owedToStore == Cents(5_000) }
+      assertTrue(state.movements.single().pending)
+      assertEquals(Cents(5_000), state.debts)
+      assertEquals("only the person", 1, model.state.first { it.offline != null }.offline?.queued)
+
+      store.outbox.discardHeld(listOf(held.operationId))
+      model.state.first {
+        it.movements.isEmpty() && it.owedToStore == Cents.ZERO && it.debts == Cents.ZERO
+      }
+
+      store.outbox.hold(listOf(held))
+      store.outbox.release(listOf(held.operationId))
+      val after =
+          model.state.first {
+            it.offline?.queued == 2 && it.movements.isNotEmpty() && it.owedToStore == Cents(5_000)
+          }
+      assertTrue(after.movements.single().pending)
+      assertEquals(Cents(5_000), after.debts)
+    }
+  }
+
   @Test
   fun afterMidnightTheListAndFiguresStartFromNothing() = runTest {
     TestGraph.signedIn().use { fixture ->

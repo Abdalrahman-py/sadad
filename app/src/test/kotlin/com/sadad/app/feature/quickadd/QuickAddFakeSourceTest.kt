@@ -34,6 +34,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
@@ -138,6 +139,9 @@ class QuickAddFakeSourceTest {
     @Volatile var holdGate: CompletableDeferred<Unit>? = null
     @Volatile var releaseError: Exception? = null
 
+    /** Keeps an undo's delete from landing until it completes. */
+    @Volatile var discardGate: CompletableDeferred<Unit>? = null
+
     override fun origin() = Events.origin
 
     override fun isOnline() = true
@@ -163,6 +167,7 @@ class QuickAddFakeSourceTest {
     }
 
     override suspend fun discard(operationIds: List<String>) {
+      discardGate?.await()
       discards += operationIds
     }
   }
@@ -1135,9 +1140,75 @@ class QuickAddFakeSourceTest {
     }
   }
 
+  /** Ticket 252: the summary counts the held payment before the form resets; it must not twice. */
+  @Test
+  fun theBalanceOnScreenDoesNotMoveWhileASaveIsInFlight() = runBlocking {
+    withTimeout(5_000) {
+      val debt = debt(C3, C1, 10_000, "2026-09-01T00:00:00Z").copy(direction = Direction.PAYABLE)
+      val supplier =
+          summary(C1, "مخبز الأمل", net = -10_000, openReceivable = 0, atHours = 1)
+              .copy(kind = ContactKind.SUPPLIER, openPayable = 10_000)
+      val source =
+          SummarySource(
+              jobs,
+              listOf(supplier),
+              person =
+                  ledger(contact(C1, "مخبز الأمل").copy(kind = ContactKind.SUPPLIER))
+                      .copy(debts = listOf(debt)),
+          )
+      val gate = CompletableDeferred<Unit>()
+      source.store.holdGate = gate
+      val model =
+          QuickAddViewModel(source, null, true, SavedStateHandle(), PendingEntries(60_000)).also {
+            viewModels.add(it)
+          }
+      model.state.first { it.loaded }
+      model.pick(C1)
+      model.toPayment()
+      model.press("6")
+      model.press("0")
+      model.save(context)
+      model.state.first { it.saving }
+      val preview = model.preview(context)
+
+      source.summaries.value =
+          listOf(supplier.copy(name = "مخبز النور", net = -4_000, openPayable = 4_000))
+      // The rows follow the store; the entry on screen does not.
+      val during = model.state.first { it.people.any { person -> person.name == "مخبز النور" } }
+
+      assertEquals(Cents(10_000), during.overBalance)
+      assertEquals("مخبز الأمل", during.selected?.name)
+      assertEquals(preview, model.preview(context))
+      gate.complete(Unit)
+      model.state.first { it.step == QuickAddStep.PICKER }
+      Unit
+    }
+  }
+
   /**
    * The first entry's rows stay held and the second stays on screen, so one more tap saves both.
    */
+  /** Ticket 252: the ledger shows held rows, so a new save must not read them mid-undo. */
+  @Test
+  fun settleWaitsForTheUndoneRowsToBeDeleted() = runBlocking {
+    withTimeout(5_000) {
+      val pending = PendingEntries(60_000)
+      val (source, _) = savedDebt(pending)
+      val entry = pending.current.first { it != null }!!
+      val gate = CompletableDeferred<Unit>()
+      source.store.discardGate = gate
+      assertTrue(pending.undo(entry))
+
+      val settled = jobs.async { pending.settle(C1) }
+      delay(200)
+      assertFalse("the rows are still there", settled.isCompleted)
+
+      gate.complete(Unit)
+      assertTrue(settled.await())
+      assertEquals(1, source.store.discards.size)
+    }
+  }
+
   @Test
   fun aFailedReleaseDropsNeitherEntry() = runBlocking {
     withTimeout(5_000) {

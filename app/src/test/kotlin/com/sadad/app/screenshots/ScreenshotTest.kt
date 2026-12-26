@@ -256,6 +256,28 @@ open class ScreenshotTest {
     shot("68-home-today-expanded", dark)
   }
 
+  /** A Debt still inside its undo window: on today's list with the pending badge. */
+  @Test
+  fun homeWithAHeldEntry() = both { dark ->
+    val people = seeded()
+    awaiting {
+      val scope = checkNotNull(checkNotNull(fixture).graph.current.value)
+      scope.outbox.hold(
+          listOf(
+              Commands.debtCreate(
+                  checkNotNull(scope.origin()),
+                  Instant.now(),
+                  people.first(),
+                  Direction.RECEIVABLE,
+                  Cents(4_500),
+              )
+          )
+      )
+    }
+    app(Home, dark)
+    shot("93-home-held-entry", dark)
+  }
+
   @Test
   fun homeQuietDay() = both { dark ->
     quietDay()
