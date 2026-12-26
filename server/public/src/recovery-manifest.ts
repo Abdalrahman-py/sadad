@@ -163,7 +163,11 @@ export function inspectManifest(
       if (!receivable || !payable || receivable === payable) {
         block(`${at}: الخصم من الرصيد يحتاج دينين مختلفين.`);
       }
-      details.push({ at, text: `${RECOVERY_TYPES[known]}: ${money(cents)}`, sub: "ليس دفعة نقدية" });
+      details.push({
+        at,
+        text: `${RECOVERY_TYPES[known]}: ${money(cents)}`,
+        sub: "ليس دفعة نقدية",
+      });
     }
   });
   if (!read.length) block("القائمة فارغة.");
