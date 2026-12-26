@@ -1,0 +1,190 @@
+name: Build the Play bundle (e.sadad.app)
+
+# Manual, from main. Builds and verifies a signed e.sadad.app bundle and keeps it as a workflow
+# artifact. No tag and no GitHub release: installed com.sadad.app phones read releases/latest.
+# The signing and verification steps are copies of android-release.yml; change both.
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version, MAJOR.MINOR.PATCH (e.g. 1.5.0)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: play-bundle
+  cancel-in-progress: false
+
+jobs:
+  checks:
+    if: github.repository == 'Abdalrahman-py/sadad' && github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/android-ci.yml
+
+  bundle:
+    needs: checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Set signing key path
+        run: echo "SADAD_KEYSTORE_FILE=$RUNNER_TEMP/sadad-release.jks" >> "$GITHUB_ENV"
+      - name: Set up JDK 21
+        uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
+        with:
+          cache-provider: basic
+          # This runs on main, where setup-gradle writes the write-once cache that android-ci.yml
+          # owns; a cache written by this job would lack Robolectric's jars.
+          cache-read-only: true
+      - name: Derive the version code from the input
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo '::error::The version must be MAJOR.MINOR.PATCH'; exit 1; }
+          IFS=. read -r major minor patch <<< "$VERSION"
+          # The same formula as android-release.yml.
+          code=$((10#$major * 10000 + 10#$minor * 100 + 10#$patch))
+          echo "SADAD_VERSION_CODE=$code" >> "$GITHUB_ENV"
+          echo "SADAD_VERSION_NAME=$VERSION" >> "$GITHUB_ENV"
+          echo "Sadad $VERSION is versionCode $code"
+      - name: Install release verification tools
+        run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.1" "build-tools;36.0.0"'
+      - name: Require production signing credentials
+        env:
+          SADAD_KEYSTORE_BASE64: ${{ secrets.SADAD_KEYSTORE_BASE64 }}
+          SADAD_KEYSTORE_PASSWORD: ${{ secrets.SADAD_KEYSTORE_PASSWORD }}
+          SADAD_KEY_ALIAS: ${{ secrets.SADAD_KEY_ALIAS }}
+          SADAD_KEY_PASSWORD: ${{ secrets.SADAD_KEY_PASSWORD }}
+        run: |
+          for name in SADAD_KEYSTORE_BASE64 SADAD_KEYSTORE_PASSWORD SADAD_KEY_ALIAS SADAD_KEY_PASSWORD; do
+            if [[ -z "${!name}" ]]; then
+              echo "::error::Missing repository secret: $name"
+              exit 1
+            fi
+          done
+          umask 077
+          printf '%s' "$SADAD_KEYSTORE_BASE64" | base64 --decode > "$SADAD_KEYSTORE_FILE"
+      - name: Build signed release
+        env:
+          SADAD_KEYSTORE_PASSWORD: ${{ secrets.SADAD_KEYSTORE_PASSWORD }}
+          SADAD_KEY_ALIAS: ${{ secrets.SADAD_KEY_ALIAS }}
+          SADAD_KEY_PASSWORD: ${{ secrets.SADAD_KEY_PASSWORD }}
+          SADAD_SENTRY_DSN: ${{ secrets.SADAD_SENTRY_DSN }}
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+          SENTRY_ORG: ${{ secrets.SENTRY_ORG }}
+          SENTRY_PROJECT: ${{ secrets.SENTRY_PROJECT }}
+        run: |
+          # The APK is built only for the checks below; the bundle alone is uploaded.
+          ./gradlew assembleRelease bundleRelease --console=plain -PSADAD_SENTRY_DSN="$SADAD_SENTRY_DSN" \
+            -PSADAD_VERSION_CODE="$SADAD_VERSION_CODE" -PSADAD_VERSION_NAME="$SADAD_VERSION_NAME" \
+            -PSADAD_APPLICATION_ID=e.sadad.app
+      - name: Fail when R8 reports missing classes
+        run: |
+          mapping=app/build/outputs/mapping/release/mapping.txt
+          [[ -s "$mapping" ]] || { echo "::error::$mapping is missing; R8 did not run, so this gate proves nothing"; exit 1; }
+          # R8 writes missing_rules.txt only when it actually finds missing classes. Its absence is
+          # the clean result, not a moved path — checking for the file failed every good build.
+          missing=app/build/outputs/mapping/release/missing_rules.txt
+          if [[ -s "$missing" ]]; then
+            echo "::error::R8 reported missing classes; add a keep rule with a reason in app/proguard-rules.pro"
+            cat "$missing"
+            exit 1
+          fi
+          echo "R8 reported no missing classes."
+      - name: Verify Sentry mapping metadata when crash reporting is enabled
+        env:
+          SADAD_SENTRY_DSN: ${{ secrets.SADAD_SENTRY_DSN }}
+        run: |
+          if [[ -n "$SADAD_SENTRY_DSN" ]]; then
+            if ! unzip -Z1 app/build/outputs/apk/release/app-release.apk | grep -Fxq 'assets/sentry-debug-meta.properties'; then
+              echo '::error::Crash reporting is enabled, but the release APK has no Sentry mapping UUID (assets/sentry-debug-meta.properties).'
+              exit 1
+            fi
+          fi
+      - name: Verify the APK of the same build
+        run: |
+          apk=app/build/outputs/apk/release/app-release.apk
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          "$tools/apksigner" verify --verbose --print-certs "$apk" > "$RUNNER_TEMP/apk-signature.txt"
+          if grep -qi 'CN=Android Debug' "$RUNNER_TEMP/apk-signature.txt"; then
+            echo '::error::A debug signing key cannot publish a production APK'
+            exit 1
+          fi
+          "$tools/aapt" dump badging "$apk" > "$RUNNER_TEMP/apk-badging.txt"
+          grep -q "package: name='e.sadad.app'" "$RUNNER_TEMP/apk-badging.txt"
+          grep -q "versionName='$SADAD_VERSION_NAME'" "$RUNNER_TEMP/apk-badging.txt" || { echo '::error::The APK versionName is not the input version'; exit 1; }
+          grep -q "versionCode='$SADAD_VERSION_CODE'" "$RUNNER_TEMP/apk-badging.txt" || { echo "::error::The APK versionCode is not the one the version implies ($SADAD_VERSION_CODE)"; exit 1; }
+          if grep -q 'application-debuggable' "$RUNNER_TEMP/apk-badging.txt"; then
+            echo '::error::The release APK is debuggable'
+            exit 1
+          fi
+          "$tools/aapt" dump xmltree "$apk" AndroidManifest.xml > "$RUNNER_TEMP/apk-manifest.txt"
+          grep -q 'usesCleartextTraffic.*=(type 0x12)0x0' "$RUNNER_TEMP/apk-manifest.txt"
+          # Play forbids an app updating itself outside Play: the updater is team-only (ticket 172).
+          "$tools/aapt2" dump permissions "$apk" > "$RUNNER_TEMP/apk-permissions.txt"
+          if grep -q 'REQUEST_INSTALL_PACKAGES' "$RUNNER_TEMP/apk-permissions.txt"; then
+            echo '::error::The release APK declares REQUEST_INSTALL_PACKAGES'
+            exit 1
+          fi
+      - name: Download the pinned bundletool
+        run: |
+          set -euo pipefail
+          curl -fsSL -o "$RUNNER_TEMP/bundletool.jar" "https://github.com/google/bundletool/releases/download/1.18.3/bundletool-all-1.18.3.jar"
+          # The digest is the one GitHub's release asset reports for bundletool 1.18.3.
+          echo "a099cfa1543f55593bc2ed16a70a7c67fe54b1747bb7301f37fdfd6d91028e29  $RUNNER_TEMP/bundletool.jar" | sha256sum -c -
+      - name: Verify production AAB
+        run: |
+          set -euo pipefail
+          aab=app/build/outputs/bundle/release/app-release.aab
+          if [[ ! -s "$aab" ]]; then
+            echo "::error::$aab is missing; bundleRelease did not run"
+            exit 1
+          fi
+          # Signer: a production bundle must not be signed with the debug key.
+          jarsigner -verify -verbose -certs "$aab" > "$RUNNER_TEMP/aab-signature.txt"
+          if grep -qi 'CN=Android Debug' "$RUNNER_TEMP/aab-signature.txt"; then
+            echo '::error::A debug signing key cannot publish a production AAB'
+            exit 1
+          fi
+          # jarsigner -verify exits 0 on an unsigned jar, so require the signed verdict too.
+          grep -q 'jar verified' "$RUNNER_TEMP/aab-signature.txt" || {
+            echo '::error::The release AAB is not verified as signed'
+            exit 1
+          }
+          # Permission guard: the manifest inside the AAB is protobuf, so dump it with the pinned bundletool.
+          java -jar "$RUNNER_TEMP/bundletool.jar" dump manifest --bundle "$aab" > "$RUNNER_TEMP/aab-manifest.txt"
+          if grep -q 'REQUEST_INSTALL_PACKAGES' "$RUNNER_TEMP/aab-manifest.txt"; then
+            echo '::error::The release AAB declares REQUEST_INSTALL_PACKAGES'
+            exit 1
+          fi
+          # Package and version, read from the bundle itself: it is what Play receives.
+          manifest() { java -jar "$RUNNER_TEMP/bundletool.jar" dump manifest --bundle "$aab" --xpath "$1"; }
+          [[ "$(manifest /manifest/@package)" == e.sadad.app ]] || { echo '::error::The AAB is not e.sadad.app'; exit 1; }
+          [[ "$(manifest /manifest/@android:versionCode)" == "$SADAD_VERSION_CODE" ]] || { echo "::error::The AAB versionCode is not $SADAD_VERSION_CODE"; exit 1; }
+      - name: Verify the AAB's native libraries are 16 KiB page aligned
+        run: |
+          apk=app/build/outputs/apk/release/app-release.apk
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          # The AAB ships the same native libraries as the APK, so the check runs on the release APK.
+          "$tools/zipalign" -c -P 16 -v 4 "$apk"
+      - name: Upload the bundle
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Sadad-${{ inputs.version }}-play-bundle
+          path: app/build/outputs/bundle/release/app-release.aab
+          if-no-files-found: error
+      - name: Remove signing key
+        if: always()
+        run: rm -f "$SADAD_KEYSTORE_FILE"

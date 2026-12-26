@@ -237,10 +237,11 @@ sha256sum -c SHA256SUMS
 adb install -r Sadad-X.Y.Z-release.apk
 ```
 
-تم نشر `Sadad-X.Y.Z-release.aab` (في `SHA256SUMS`) بجانب الـ APK. خطوات تحميل الإصدار على
+تم نشر `Sadad-X.Y.Z-release.aab` (في `SHA256SUMS`) بجانب الـ APK. هذه الحزمة بمعرّف `com.sadad.app`
+المحجوز على Play، فلا تُرفع إليه؛ ارفع حزمة `e.sadad.app` من القسم التالي. خطوات تحميل الإصدار على
 Play Console (مالك المنتج): (1) سجّل في Play App Signing في شاشة Google Play Console وابقِ
 المفتاح الجاهز من #82 كمفتاح الرفع (أذنّ بالبصمة إن لم يكان مسجّلًا بالفعل)، (2) أنشئ إصدارًا
-جديدًا وارفع `Sadad-X.Y.Z-release.aab`، وتأكّد من أن بصمة التوقيع مطابقة للمفتاح في #82.
+جديدًا وارفع `app-release.aab` المنزّل من سير حزمة Play، وتأكّد من أن بصمة التوقيع مطابقة للمفتاح في #82.
 تحميل الأصول من الكتلة أعلاه بأداة `gh`.
 
 **تحقق المسؤول من الـ AAB:** `jarsigner -verify -verbose -certs Sadad-X.Y.Z-release.aab` (ارفض `CN=Android Debug`)،
@@ -250,6 +251,23 @@ Play Console (مالك المنتج): (1) سجّل في Play App Signing في ش
 إذا تعارضت شهادة نسخة الاختبار القديمة، لا تحذفها عميانيًا: تحقق من إرسال العمليات واحفظ نسخة استرداد
 قبل إزالتها بموافقة الإنسان؛ إزالة التطبيق تمس بياناته المحلية. التوزيع sideload (الـ APK على QA)، والـ AAB على Play Console.
 سجّل الوسم والبصمة ونتيجة الدخول على هاتف QA؛ فحوص `app/src/androidTest` لم تُنفّذ هنا وتحتاج هاتف المسؤول.
+
+## حزمة Play بمعرّف `e.sadad.app`
+
+[play-bundle.yml](../.github/workflows/play-bundle.yml) يدوي من `main` وحده، ولا ينشئ وسمًا ولا إصدار GitHub،
+فلا يصل إلى الهواتف المثبّتة. شغّله بعد انتهاء CI على `main` (تشغيلان متزامنان لفحوص `main` يلغي أحدهما الآخر):
+
+```sh
+gh workflow run play-bundle.yml -R Abdalrahman-py/sadad --ref main -f version=X.Y.Z
+gh run list --workflow play-bundle.yml -R Abdalrahman-py/sadad
+gh run download <run-id> -R Abdalrahman-py/sadad --name Sadad-X.Y.Z-play-bundle --dir <outside-repo>
+```
+
+`versionCode` يُشتق من الإصدار كما في إصدار APK، ويجب أن يزيد في كل رفع إلى Play. السير يوقّع بمفتاح الإنتاج
+ويفحص التوقيع والصلاحيات ومحاذاة 16 KiB والمعرّف `e.sadad.app`. أول تشغيل له **غير محقّق**.
+
+خاصيتا البناء: `SADAD_APPLICATION_ID` (الافتراضي `com.sadad.app`)، و`SADAD_OLD_APP=true` للاسم «سدد (القديم)»
+والأيقونة الرمادية في إصدار `com.sadad.app` لاحق؛ لا سير يمرّر الثانية بعد.
 
 ## بناء الفريق من `dev`
 
