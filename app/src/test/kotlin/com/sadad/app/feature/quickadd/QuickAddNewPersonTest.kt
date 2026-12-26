@@ -215,11 +215,9 @@ class QuickAddNewPersonTest {
       val entry = pending.current.first { it != null }!!
       val id = source.held.first().entityId
       model.state.first { it.step == QuickAddStep.PICKER }
-      source.summaries.value = listOf(summaryOf(contact(id, "منى")))
-      model.onQueryChange("")
-      model.state.first { it.people.any { person -> person.id == id } }
-      // The summary rewrite after «تراجع» has not arrived yet.
-      delay(100)
+      // A name only the summary has, so the rows below are the summaries' and not the held entry.
+      source.summaries.value = listOf(summaryOf(contact(id, "منى المحفوظة")))
+      model.state.first { it.people.any { person -> person.name == "منى المحفوظة" } }
 
       assertTrue(pending.undo(entry))
 

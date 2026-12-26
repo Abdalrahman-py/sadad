@@ -1468,7 +1468,6 @@ class LedgerRepositoryTest : LedgerTestCase() {
         )
       }
 
-  /** Waits (real time, on Default) until the summary table satisfies [predicate]. */
   /** Ticket 252: a held Debt is shown as pending and counted, and «تراجع» takes it back. */
   @Test
   fun aHeldDebtIsOnThePageTheStatementAndTheSummaryUntilUndone() = runTest {
@@ -1522,6 +1521,7 @@ class LedgerRepositoryTest : LedgerTestCase() {
     assertTrue(repo.archiveContact(id, "ترحيل").exceptionOrNull() is Refusal.Invalid)
   }
 
+  /** Waits (real time, on Default) until the summary table satisfies [predicate]. */
   private suspend fun awaitSummary(predicate: suspend (List<ContactSummaryEntity>) -> Boolean) {
     withContext(Dispatchers.Default) {
       withTimeout(5_000) {

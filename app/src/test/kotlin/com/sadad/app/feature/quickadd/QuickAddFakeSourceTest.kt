@@ -36,6 +36,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -138,6 +139,9 @@ class QuickAddFakeSourceTest {
     @Volatile var holdGate: CompletableDeferred<Unit>? = null
     @Volatile var releaseError: Exception? = null
 
+    /** Keeps an undo's delete from landing until it completes. */
+    @Volatile var discardGate: CompletableDeferred<Unit>? = null
+
     override fun origin() = Events.origin
 
     override fun isOnline() = true
@@ -163,6 +167,7 @@ class QuickAddFakeSourceTest {
     }
 
     override suspend fun discard(operationIds: List<String>) {
+      discardGate?.await()
       discards += operationIds
     }
   }
@@ -1164,11 +1169,16 @@ class QuickAddFakeSourceTest {
       model.press("0")
       model.save(context)
       model.state.first { it.saving }
+      val preview = model.preview(context)
 
-      source.summaries.value = listOf(supplier.copy(name = "مخبز النور", openPayable = 4_000))
-      val during = model.state.first { it.selected?.name == "مخبز النور" }
+      source.summaries.value =
+          listOf(supplier.copy(name = "مخبز النور", net = -4_000, openPayable = 4_000))
+      // The rows follow the store; the entry on screen does not.
+      val during = model.state.first { it.people.any { person -> person.name == "مخبز النور" } }
 
       assertEquals(Cents(10_000), during.overBalance)
+      assertEquals("مخبز الأمل", during.selected?.name)
+      assertEquals(preview, model.preview(context))
       gate.complete(Unit)
       model.state.first { it.step == QuickAddStep.PICKER }
       Unit
@@ -1178,6 +1188,27 @@ class QuickAddFakeSourceTest {
   /**
    * The first entry's rows stay held and the second stays on screen, so one more tap saves both.
    */
+  /** Ticket 252: the ledger shows held rows, so a new save must not read them mid-undo. */
+  @Test
+  fun settleWaitsForTheUndoneRowsToBeDeleted() = runBlocking {
+    withTimeout(5_000) {
+      val pending = PendingEntries(60_000)
+      val (source, _) = savedDebt(pending)
+      val entry = pending.current.first { it != null }!!
+      val gate = CompletableDeferred<Unit>()
+      source.store.discardGate = gate
+      assertTrue(pending.undo(entry))
+
+      val settled = jobs.async { pending.settle(C1) }
+      delay(200)
+      assertFalse("the rows are still there", settled.isCompleted)
+
+      gate.complete(Unit)
+      assertTrue(settled.await())
+      assertEquals(1, source.store.discards.size)
+    }
+  }
+
   @Test
   fun aFailedReleaseDropsNeitherEntry() = runBlocking {
     withTimeout(5_000) {
