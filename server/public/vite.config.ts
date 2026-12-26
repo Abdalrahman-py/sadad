@@ -45,7 +45,8 @@ export default defineConfig({
     outDir: "../../_site",
     emptyOutDir: true,
     // No data: URLs, so img-src and font-src stay 'self'.
-    assetsInlineLimit: 0,  },
+    assetsInlineLimit: 0,
+  },
   test: {
     environment: "happy-dom",
     include: ["tests/unit/**/*.test.{ts,tsx}"],
