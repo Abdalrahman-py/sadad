@@ -242,14 +242,14 @@ adb install -r Sadad-X.Y.Z-release.apk
 Play Console (مالك المنتج): (1) سجّل في Play App Signing في شاشة Google Play Console وابقِ
 المفتاح الجاهز من #82 كمفتاح الرفع (أذنّ بالبصمة إن لم يكان مسجّلًا بالفعل)، (2) أنشئ إصدارًا
 جديدًا وارفع `app-release.aab` المنزّل من سير حزمة Play، وتأكّد من أن بصمة التوقيع مطابقة للمفتاح في #82.
-تحميل الأصول من الكتلة أعلاه بأداة `gh`.
+تنزيل الحزمة بأمر `gh run download` في قسم حزمة Play أدناه.
 
 **تحقق المسؤول من الـ AAB:** `jarsigner -verify -verbose -certs Sadad-X.Y.Z-release.aab` (ارفض `CN=Android Debug`)،
-و`bundletool dump manifest --bundle Sadad-X.Y.Z-release.aab` يجب ألا يظهر `REQUEST_INSTALL_PACKAGES`.
+و`bundletool dump manifest --bundle Sadad-X.Y.Z-release.aab` يجب ألا يظهر `REQUEST_INSTALL_PACKAGES`. وينطبق الفحصان على `app-release.aab` المنزّل من سير حزمة Play.
 
 طابق بصمة SHA-256 مع بصمة keystore التي سجّلها الإنسان في #82، وارفض شهادة `CN=Android Debug`.
 إذا تعارضت شهادة نسخة الاختبار القديمة، لا تحذفها عميانيًا: تحقق من إرسال العمليات واحفظ نسخة استرداد
-قبل إزالتها بموافقة الإنسان؛ إزالة التطبيق تمس بياناته المحلية. التوزيع sideload (الـ APK على QA)، والـ AAB على Play Console.
+قبل إزالتها بموافقة الإنسان؛ إزالة التطبيق تمس بياناته المحلية. التوزيع sideload (الـ APK على QA)، وحزمة Play Console من `play-bundle.yml`.
 سجّل الوسم والبصمة ونتيجة الدخول على هاتف QA؛ فحوص `app/src/androidTest` لم تُنفّذ هنا وتحتاج هاتف المسؤول.
 
 ## حزمة Play بمعرّف `e.sadad.app`
