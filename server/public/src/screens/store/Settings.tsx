@@ -21,7 +21,7 @@ function Field(props: { id: string; label: string; hint?: string; children: Reac
 
 /**
  * الصلاحيات والحدود: every field saveSettings reads (name, username, limits, `perm` per granted
- * permission, `verified`). Support reads it disabled with no save.
+ * permission, `verified`, `autoApproveInstalls`). Support reads it disabled with no save.
  */
 export function Settings(props: { store: Store; write: boolean }) {
   const actions = useActions();
