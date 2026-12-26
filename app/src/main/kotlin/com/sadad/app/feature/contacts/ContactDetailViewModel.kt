@@ -410,6 +410,11 @@ class ContactDetailViewModel(
           listOfNotNull(zeroed(movement.id))
         } else {
           val correction = zeroed(movement.creditDebtId)
+          // Reversals sent without their correction would leave the credit standing.
+          if (movement.creditDebtId != null && correction == null) {
+            reportError(appContext.getString(R.string.contacts_delete_failed))
+            return
+          }
           val after = listOfNotNull(correction?.operationId)
           listOfNotNull(correction) +
               movement.parts.map {
