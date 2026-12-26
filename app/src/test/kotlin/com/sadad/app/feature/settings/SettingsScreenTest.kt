@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
 import com.sadad.app.R
+import com.sadad.app.data.session.MoveState
 import com.sadad.app.data.session.StoredInstallation
 import com.sadad.app.feature.auth.MainDispatcherRule
 import com.sadad.app.feature.history.HistoryTags
@@ -99,6 +100,32 @@ class SettingsScreenTest {
     show(selfUpdate = true) { _, _, _ ->
       scrollTo(hasTag(SettingsTags.UPDATE))
       compose.onNodeWithTag(SettingsTags.UPDATE).assertIsDisplayed()
+    }
+  }
+
+  @Test
+  fun aBuildThatIsNotTheOldAppOffersNoMove() {
+    show { _, _, _ ->
+      scrollTo(hasText("الحساب"))
+      compose.onNodeWithTag(SettingsTags.MOVE_START).assertDoesNotExist()
+    }
+  }
+
+  @Test
+  fun theOldAppStartsTheMoveAndCancelsIt() {
+    show(oldApp = true) { _, model, _ ->
+      scrollTo(hasTag(SettingsTags.MOVE_START))
+      compose.onNodeWithTag(SettingsTags.MOVE_START).performClick()
+      compose.waitUntil(timeoutMillis = 10_000) {
+        model.state.value.move?.state == MoveState.STARTED
+      }
+      scrollTo(hasTag(SettingsTags.MOVE_PLAY))
+      scrollTo(hasTag(SettingsTags.MOVE_FINISH))
+      scrollTo(hasTag(SettingsTags.MOVE_CANCEL))
+      compose.onNodeWithTag(SettingsTags.MOVE_CANCEL).performClick()
+      compose.waitUntil(timeoutMillis = 10_000) {
+        model.state.value.move?.state == MoveState.NOT_STARTED
+      }
     }
   }
 
@@ -505,9 +532,10 @@ class SettingsScreenTest {
       sensor: Boolean = false,
       canDelete: Boolean = true,
       selfUpdate: Boolean = true,
+      oldApp: Boolean = false,
       check: (SettingsKit, SettingsViewModel, Nav) -> Unit,
   ) {
-    runBlocking { TestGraph.signedIn() }
+    runBlocking { TestGraph.signedIn(oldApp = oldApp) }
         .use { fixture ->
           SettingsKit(fixture).use { kit ->
             if (twoStores) {
