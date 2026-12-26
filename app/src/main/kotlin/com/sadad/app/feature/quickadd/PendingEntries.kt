@@ -153,7 +153,7 @@ class PendingEntries(private val windowMs: () -> Long = { UNDO_WINDOW_MS }) {
 
   companion object {
     /** The window «تراجع» offers without TalkBack, in milliseconds. */
-    const val UNDO_WINDOW_MS = 8_000L
+    const val UNDO_WINDOW_MS = 4_000L
 
     /** The window, lengthened as the user's accessibility timeout asks (TalkBack users). */
     fun windowFor(context: Context): Long {
