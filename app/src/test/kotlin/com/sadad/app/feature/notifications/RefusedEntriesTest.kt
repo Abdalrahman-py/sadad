@@ -110,7 +110,7 @@ class RefusedEntriesTest {
 
     compose.onNodeWithText("لم تُقبل على هذا الجهاز").assertIsDisplayed()
     compose.onNodeWithText("سامي").assertIsDisplayed()
-    compose.onNodeWithText("₪ 60", substring = true).assertIsDisplayed()
+    compose.onNodeWithText("₪\u00A060", substring = true).assertIsDisplayed()
     compose.onNodeWithText("مرفوضة: الدفعة تتجاوز المتبقي على الدين.").assertIsDisplayed()
     val refused = compose.onNodeWithText("سامي").getBoundsInRoot()
     val reminder = compose.onNodeWithText("ليلى 12").getBoundsInRoot()
