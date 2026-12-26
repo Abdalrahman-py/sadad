@@ -23,6 +23,7 @@ import com.sadad.app.R
 import com.sadad.app.SadadApplication
 import com.sadad.app.data.db.LedgerStore
 import com.sadad.app.data.ledger.Outbox
+import com.sadad.app.data.ledger.OutboxState
 import com.sadad.app.data.ledger.failedOperations
 import com.sadad.app.data.ledger.pendingCommands
 import com.sadad.app.ui.components.formatCents
@@ -58,7 +59,11 @@ constructor(
                 graph.withDatabase(account.storeUserId) { database ->
                   database.withTransaction {
                     val state = LedgerStore(database).load()
-                    val rows = Outbox(database.outboxDao(), graph.dataKey.key).snapshot()
+                    // Never a held row: «تراجع» can still delete it, and a post stays posted.
+                    val rows =
+                        Outbox(database.outboxDao(), graph.dataKey.key).snapshot().filter {
+                          it.state != OutboxState.HELD
+                        }
                     state.view(
                         pendingCommands(rows),
                         failedOperations(rows),

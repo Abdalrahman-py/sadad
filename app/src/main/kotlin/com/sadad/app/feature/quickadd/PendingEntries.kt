@@ -85,7 +85,13 @@ class PendingEntries(private val windowMs: () -> Long = { UNDO_WINDOW_MS }) {
       // Not cancelled with the store's jobs: a held row left behind is queued on the next open.
       val job =
           entry.store.jobs.launch(NonCancellable) {
-            runCatching { entry.store.discard(entry.operationIds) }
+            try {
+              entry.store.discard(entry.operationIds)
+            } catch (error: CancellationException) {
+              throw error
+            } catch (error: Exception) {
+              Log.w("PendingEntries", "the undone rows stay held", error)
+            }
           }
       discarding.removeAll { it.second.isCompleted }
       discarding += entry.contactId to job

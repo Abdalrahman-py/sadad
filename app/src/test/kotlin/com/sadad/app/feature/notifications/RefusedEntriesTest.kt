@@ -24,8 +24,11 @@ import com.sadad.app.ui.WithAppSnackbar
 import com.sadad.app.ui.bellCount
 import com.sadad.app.ui.theme.SadadTheme
 import com.sadad.ledger.Cents
+import com.sadad.ledger.Commands
+import com.sadad.ledger.Direction
 import com.sadad.ledger.ReceiptStatus
 import java.io.File
+import java.time.ZonedDateTime
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -193,6 +196,34 @@ class RefusedEntriesTest {
     awaiting { bell.first { it == 1 } }
     compose.waitForIdle()
     assertEquals(1, awaiting { bell.first() })
+  }
+
+  @Test
+  fun aRefusedEntryFromAnEarlierYearShowsItsYear() {
+    val now = ZonedDateTime.now()
+    val lastYear = now.minusYears(1)
+    awaiting {
+      val scope = checkNotNull(fixture.graph.current.value)
+      val person = scope.repository.addContact("سامي", null, null, null, null).getOrThrow()
+      fixture.settleAll()
+      scope.outbox.append(
+          listOf(lastYear, now).map { at ->
+            Commands.debtCreate(
+                checkNotNull(scope.origin()),
+                at.toInstant(),
+                person,
+                Direction.RECEIVABLE,
+                Cents(1_000),
+            )
+          }
+      )
+      fixture.refuseQueued("overpayment")
+    }
+    showPage()
+    waitFor("سامي")
+
+    compose.onNodeWithText(lastYear.year.toString(), substring = true).assertExists()
+    compose.onAllNodesWithText(now.year.toString(), substring = true).assertCountEquals(0)
   }
 
   private fun rows(): Int = awaiting {

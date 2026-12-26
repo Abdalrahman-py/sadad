@@ -1009,7 +1009,14 @@ private fun contactDetailViewModel(contactId: String): ContactDetailViewModel {
   return viewModel(
       factory =
           viewModelFactory {
-            initializer { ContactDetailViewModel(graph.contactDetailSource(), contactId, context) }
+            initializer {
+              ContactDetailViewModel(
+                  graph.contactDetailSource(),
+                  contactId,
+                  context,
+                  pending = graph.pendingEntries,
+              )
+            }
           }
   )
 }

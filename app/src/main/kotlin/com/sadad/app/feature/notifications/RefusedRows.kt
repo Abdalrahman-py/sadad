@@ -25,7 +25,7 @@ import androidx.compose.ui.unit.dp
 import com.sadad.app.R
 import com.sadad.app.data.ledger.RefusedKind
 import com.sadad.app.ui.LocalAppSnackbar
-import com.sadad.app.ui.components.formatDayMonth
+import com.sadad.app.ui.components.formatDayMonthAndOtherYear
 import com.sadad.app.ui.components.formatShekels
 import com.sadad.app.ui.components.isolated
 import com.sadad.app.ui.components.segmentShape
@@ -101,7 +101,9 @@ private fun RefusedRow(
               },
               // Unbreakable: a wrapped line must not part the shekel from its number.
               isolated(formatShekels(entry.amount).replace(' ', '\u00A0')),
-              formatDayMonth(entry.createdAt.atZone(ZoneId.systemDefault()).toLocalDate()),
+              formatDayMonthAndOtherYear(
+                  entry.createdAt.atZone(ZoneId.systemDefault()).toLocalDate()
+              ),
           ),
           color = scheme.onErrorContainer,
           style = MaterialTheme.typography.bodyLarge,
