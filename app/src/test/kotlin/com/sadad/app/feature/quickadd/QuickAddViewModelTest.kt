@@ -22,6 +22,7 @@ import com.sadad.ledger.DebtOrigin
 import com.sadad.ledger.Direction
 import com.sadad.ledger.PaymentCreate
 import com.sadad.ledger.PaymentMethod
+import java.time.Instant
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -207,7 +208,7 @@ class QuickAddViewModelTest {
         fixture ->
       val store = checkNotNull(fixture.graph.quickAddSource().open())
       val entry = Commands.contactCreate(Events.origin, Events.at(0), name = "خالد")
-      store.hold(listOf(entry))
+      store.hold(listOf(entry), entry.entityId)
       asked.clear()
 
       // The crash: the store closes with the row still held and nothing released it.
@@ -468,6 +469,139 @@ class QuickAddViewModelTest {
           listOf(debt to 6_000L, debt to 4_000L, null to 11_000L),
           store.paidParts(),
       )
+    }
+  }
+
+  /** 100 owed, 60 held: what the screen says before the second save is already about 40. */
+  @Test
+  fun choosingAPersonAgainShowsWhatTheirHeldPaymentLeaves() = runTest {
+    TestGraph.signedIn().use { fixture ->
+      val contact = fixture.settledContact("خالد")
+      fixture.openDebt(contact, 10_000)
+      val model = fixture.model(undoWindowMs = 60_000)
+      model.state.first { it.loaded && it.people.isNotEmpty() }
+      model.payAndHold(contact, "60")
+
+      model.pick(contact)
+      model.toPayment()
+      model.assertFortyIsLeft()
+    }
+  }
+
+  @Test
+  fun startingFromTheContactPageShowsWhatTheirHeldPaymentLeaves() = runTest {
+    TestGraph.signedIn().use { fixture ->
+      val contact = fixture.settledContact("خالد")
+      fixture.openDebt(contact, 10_000)
+      val first = fixture.model(undoWindowMs = 60_000)
+      first.state.first { it.loaded && it.people.isNotEmpty() }
+      first.payAndHold(contact, "60")
+
+      val second =
+          QuickAddViewModel(
+                  fixture.graph.quickAddSource(),
+                  contact,
+                  true,
+                  SavedStateHandle(),
+                  pending,
+              )
+              .also { fixture.closeWithStore(it.viewModelScope) }
+      second.assertFortyIsLeft()
+    }
+  }
+
+  private suspend fun QuickAddViewModel.assertFortyIsLeft() {
+    val state = state.first { it.overBalance == Cents(4_000) }
+    assertEquals(Cents(4_000), state.selected?.net)
+    for (key in "50") press(key.toString())
+    assertEquals(
+        "يسدد الدين ₪ 40، ويصبح رصيد \u2066₪ +10\u2069",
+        preview(context),
+    )
+  }
+
+  /**
+   * After a ledger reset only the queue names a new person; their Debt must still wait for them.
+   */
+  @Test
+  fun aPersonOnlyTheQueueNamesIsReadBeforeTheFirstPage() = runTest {
+    TestGraph.signedIn().use { fixture ->
+      val store = checkNotNull(fixture.graph.current.value)
+      val added = store.repository.addContact("منى", null, null, null, null).getOrThrow()
+      store.store.reset()
+
+      val view = fixture.graph.quickAddSource().personView(added)
+      assertEquals(listOf(added), view?.contacts?.filter { it.pending }?.map { it.id })
+    }
+  }
+
+  /** A draft is dropped by this answer, from the held write until the server's page and after. */
+  @Test
+  fun anEntryIsRecordedFromItsHeldWriteOn() = runTest {
+    TestGraph.signedIn().use { fixture ->
+      val contact = fixture.settledContact("خالد")
+      val store = checkNotNull(fixture.graph.current.value)
+      val source = fixture.graph.quickAddSource()
+      val debt =
+          Commands.debtCreate(
+              checkNotNull(store.origin()),
+              Instant.now(),
+              contact,
+              Direction.RECEIVABLE,
+              Cents(4_000),
+          )
+      assertEquals(false, source.isRecorded(debt.entityId))
+
+      store.outbox.hold(listOf(debt))
+      assertEquals("held", true, source.isRecorded(debt.entityId))
+
+      store.outbox.release(listOf(debt.operationId))
+      fixture.settleAll()
+      store.outbox.compact(store.store::present)
+      assertTrue(store.outbox.snapshot().isEmpty())
+      assertEquals("confirmed", true, source.isRecorded(debt.entityId))
+      assertFalse(checkNotNull(source.open()).hold(listOf(debt), debt.entityId))
+    }
+  }
+
+  /** A repeat has its own operation id, so only the entry's id can tell it from a new entry. */
+  @Test
+  fun aHeldEntryRefusesARepeatUntilItIsRejected() = runTest {
+    TestGraph.signedIn().use { fixture ->
+      val contact = fixture.settledContact("خالد")
+      val store = checkNotNull(fixture.graph.current.value)
+      val source = fixture.graph.quickAddSource()
+      val quick = checkNotNull(source.open())
+      val entryId = java.util.UUID.randomUUID().toString()
+      fun debt() =
+          Commands.debtCreate(
+              checkNotNull(store.origin()),
+              Instant.now(),
+              contact,
+              Direction.RECEIVABLE,
+              Cents(4_000),
+              entityId = entryId,
+          )
+      val first = debt()
+
+      assertTrue(quick.hold(listOf(first), entryId))
+      assertFalse("the repeat", quick.hold(listOf(debt()), entryId))
+      assertEquals(1, store.outbox.snapshot().size)
+
+      store.outbox.release(listOf(first.operationId))
+      store.outbox.settle(
+          listOf(
+              com.sadad.app.data.ledger.receiptOf(
+                  first,
+                  com.sadad.ledger.ReceiptStatus.REJECTED,
+                  "invalid_input",
+              )
+          )
+      )
+      assertEquals("rejected", false, source.isRecorded(entryId))
+      store.outbox.dismiss(first.operationId)
+      assertEquals("dismissed", false, source.isRecorded(entryId))
+      assertTrue(quick.hold(listOf(debt()), entryId))
     }
   }
 
@@ -954,6 +1088,8 @@ class QuickAddViewModelTest {
           override val permissions = flowOf(emptyMap<String, Boolean>())
           override val blocked = flowOf(false)
 
+          override suspend fun isRecorded(entryId: String) = false
+
           override fun open(): QuickAddStore =
               object : QuickAddStore {
                 override val jobs = jobs
@@ -962,7 +1098,10 @@ class QuickAddViewModelTest {
 
                 override fun isOnline() = true
 
-                override suspend fun hold(commands: List<com.sadad.ledger.LedgerCommand>) {}
+                override suspend fun hold(
+                    commands: List<com.sadad.ledger.LedgerCommand>,
+                    entryId: String,
+                ) = true
 
                 override suspend fun release(operationIds: List<String>) {}
 
@@ -1072,7 +1211,8 @@ class QuickAddViewModelTest {
       model.pick(contact)
       model.press("5")
       model.chooseNoNote()
-      assertEquals(true, saved.get<Boolean>("quickadd:no-note"))
+      // The write to the handle can run on another thread here, so it is waited for.
+      saved.getStateFlow<Boolean?>("quickadd:no-note", null).first { it == true }
 
       val again =
           QuickAddViewModel(
@@ -1092,7 +1232,7 @@ class QuickAddViewModelTest {
       again.chooseNoNote()
       again.requestRestart()
       again.confirmRestart()
-      assertEquals(false, saved.get<Boolean>("quickadd:no-note"))
+      saved.getStateFlow<Boolean?>("quickadd:no-note", null).first { it == false }
       assertFalse(again.state.value.noNote)
     }
   }

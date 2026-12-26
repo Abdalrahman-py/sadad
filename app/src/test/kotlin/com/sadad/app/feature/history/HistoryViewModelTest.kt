@@ -23,6 +23,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -120,6 +121,24 @@ class HistoryViewModelTest {
               .movements
               .size,
       )
+    }
+  }
+
+  @Test
+  fun aClearedTypeFilterStaysClearedAfterARestore() = runTest {
+    TestGraph.signedIn().use { fixture ->
+      val saved = SavedStateHandle()
+      fun open() =
+          HistoryViewModel(
+                  fixture.graph.statementSource(),
+                  saved,
+                  clock,
+                  initialKind = MovementKind.DEBT,
+              )
+              .also { fixture.closeWithStore(it.viewModelScope) }
+      open().clearKind()
+
+      assertNull(open().state.value.kind)
     }
   }
 

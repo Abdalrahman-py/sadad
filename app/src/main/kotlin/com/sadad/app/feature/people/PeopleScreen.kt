@@ -21,8 +21,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.InputChip
-import androidx.compose.material3.InputChipDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SearchBar
@@ -63,6 +61,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.sadad.app.R
 import com.sadad.app.feature.settings.ThemePreference
 import com.sadad.app.requireGraph
+import com.sadad.app.ui.components.ActiveFilterChip
 import com.sadad.app.ui.components.CentredEmpty
 import com.sadad.app.ui.components.PersonRow as SharedPersonRow
 import com.sadad.app.ui.components.SadadButton
@@ -164,7 +163,11 @@ fun PeopleContent(
             onFilter = onFilter,
         )
         if (state.filterChoice != PeopleFilter.ALL) {
-          ActiveFilterChip(state.filterChoice, onClear = { onFilter(PeopleFilter.ALL) })
+          ActiveFilterChip(
+              filterLabel(state.filterChoice),
+              onClear = { onFilter(PeopleFilter.ALL) },
+              modifier = Modifier.testTag(PeopleTags.FILTER_CHIP),
+          )
         }
       }
       val total = state.totalLine
@@ -211,35 +214,6 @@ private fun AddPersonFab(expanded: Boolean, onClick: () -> Unit, modifier: Modif
 }
 
 /* ---------------------------------------------------------------- filter */
-
-/** Names the filter that is on, so the list is never narrowed without the user seeing why. */
-@Composable
-private fun ActiveFilterChip(filter: PeopleFilter, onClear: () -> Unit) {
-  val name = filterLabel(filter)
-  val clear = stringResource(R.string.people_filter_clear, name)
-  InputChip(
-      selected = true,
-      onClick = onClear,
-      label = { Text(name) },
-      trailingIcon = {
-        Icon(
-            painterResource(R.drawable.ic_close),
-            contentDescription = null,
-            modifier = Modifier.size(InputChipDefaults.IconSize),
-        )
-      },
-      // One button that says what it removes; the menu stays the only selectable list of filters.
-      modifier =
-          Modifier.testTag(PeopleTags.FILTER_CHIP).clearAndSetSemantics {
-            contentDescription = clear
-            role = Role.Button
-            onClick {
-              onClear()
-              true
-            }
-          },
-  )
-}
 
 /** The filter icon inside the search bar, with a dot while a filter other than «الكل» is on. */
 @Composable

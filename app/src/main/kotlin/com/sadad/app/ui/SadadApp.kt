@@ -18,7 +18,7 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.navigationBars
@@ -33,6 +33,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
@@ -40,6 +41,7 @@ import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationRail
@@ -71,6 +73,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
@@ -92,6 +95,7 @@ import androidx.navigation.toRoute
 import com.sadad.app.BuildConfig
 import com.sadad.app.LocalGraph
 import com.sadad.app.R
+import com.sadad.app.export.MovementKind
 import com.sadad.app.feature.activity.ActivityScreen
 import com.sadad.app.feature.auth.AwaitingApprovalScreen
 import com.sadad.app.feature.auth.LoginScreen
@@ -112,6 +116,7 @@ import com.sadad.app.feature.people.PeopleScreen
 import com.sadad.app.feature.people.peopleViewModel
 import com.sadad.app.feature.quickadd.PendingEntrySnackbar
 import com.sadad.app.feature.quickadd.QUICK_ADD_RESTART
+import com.sadad.app.feature.quickadd.QUICK_ADD_TYPED
 import com.sadad.app.feature.quickadd.QuickAddScreen
 import com.sadad.app.feature.recovery.RecoveryScreen
 import com.sadad.app.feature.settings.StoreScreen
@@ -184,8 +189,9 @@ fun SadadApp(
           composable<Home> {
             HomeScreen(
                 onOpenContact = { navController.navigate(ContactDetail(it)) },
-                onRecord = { navController.navigate(QuickAdd()) },
+                onRecord = navController::record,
                 onOpenYesterday = navController::openYesterday,
+                onOpenToday = navController::openToday,
             )
           }
           composable<People> {
@@ -258,8 +264,9 @@ fun SadadApp(
           }
           composable<Activity> {
             val openContact: (String) -> Unit = { navController.navigate(ContactDetail(it)) }
-            if (it.toRoute<Activity>().period == ROUTE_YESTERDAY) {
-              HistoryScreen(onOpenContact = openContact, historyViewModel = yesterdayStatement())
+            val route = it.toRoute<Activity>()
+            if (route.isVisit) {
+              HistoryScreen(onOpenContact = openContact, historyViewModel = visitStatement(route))
             } else {
               ActivityScreen(onOpenContact = openContact)
             }
@@ -594,19 +601,32 @@ private fun activeTab(destination: NavDestination?): Tab? =
       else -> Tab.HOME
     }
 
-/** «عرض الأمس». Not navigateTab: a restored Statement entry keeps its old period. */
-internal fun NavHostController.openYesterday() =
-    navigate(Activity(period = ROUTE_YESTERDAY)) {
-      popUpTo(graph.findStartDestination().id) { saveState = true }
+/** «عرض الأمس». */
+internal fun NavHostController.openYesterday() = visit(Activity(period = ROUTE_YESTERDAY))
+
+/** One of Home's day rows: today's Movements of [kind] alone. */
+internal fun NavHostController.openToday(kind: MovementKind) = visit(Activity(kind = kind.name))
+
+/** Not navigateTab: a restored Statement entry keeps its old period and type. */
+private fun NavHostController.visit(route: Activity) =
+    navigate(route) {
+      // Nothing is saved: a second tap in one transition would keep the first visit.
+      popUpTo(graph.findStartDestination().id)
       launchSingleTop = true
     }
 
-/** Whether yesterday's Statement is open, alone or under a page opened from it. */
-private fun NavHostController.holdsYesterday(): Boolean =
+private val Activity.isVisit: Boolean
+  get() = period != null || kind != null
+
+/** Whether a visit from Home is open, alone or under a page opened from it. */
+private fun NavHostController.holdsVisit(): Boolean =
+    entryOrNull<Activity>()?.toRoute<Activity>()?.isVisit == true
+
+private inline fun <reified T : Any> NavHostController.entryOrNull(): NavBackStackEntry? =
     try {
-      getBackStackEntry<Activity>().toRoute<Activity>().period == ROUTE_YESTERDAY
+      getBackStackEntry<T>()
     } catch (_: IllegalArgumentException) {
-      false // No Statement on the stack.
+      null // Not on the stack.
     }
 
 /** Switching tabs restores their state; tapping the current section returns to its root. */
@@ -619,13 +639,20 @@ private fun NavHostController.navigateTab(destination: Any) {
         Store -> Tab.STORE
         else -> null
       }
-  // Yesterday's Statement is Home's detour, not the tab's page: never kept, so the tab opens today.
-  val yesterday = holdsYesterday()
+  // A visit from Home is its detour, not the tab's page: never kept, so the tab opens today.
+  val visiting = holdsVisit()
   // Already on this tab's own page: nothing to do. Navigating again rebuilt the page under the tap.
-  if (currentDestination?.hasRoute(destination::class) == true && !yesterday) return
+  if (currentDestination?.hasRoute(destination::class) == true && !visiting) return
   val sameSection = activeTab(currentDestination) == target
+  val adding = entryOrNull<QuickAdd>()
+  if (adding != null) {
+    // Kept on its own, not under the tab it was typed over, so «+» finds it from any page.
+    // Navigation does not replace an older kept one, so it is cleared for a typed entry only.
+    if (adding.savedStateHandle.get<Boolean>(QUICK_ADD_TYPED) != false) clearBackStack<QuickAdd>()
+    popBackStack<QuickAdd>(inclusive = true, saveState = true)
+  }
   navigate(destination) {
-    popUpTo(graph.findStartDestination().id) { saveState = !sameSection && !yesterday }
+    popUpTo(graph.findStartDestination().id) { saveState = !sameSection && !visiting }
     launchSingleTop = true
     restoreState = !sameSection && destination != Home
   }
@@ -634,7 +661,7 @@ private fun NavHostController.navigateTab(destination: Any) {
 /** The bar's two top corners are rounded; the bottom stays flat on the screen edge. */
 private val BottomBarShape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
 
-/** The four tabs' row height, as the stock bar had. */
+/** The four tabs' least row height, as the stock bar had. */
 private val BottomBarHeight = 80.dp
 
 /** The raised centre button: a 64 dp green circle whose top sits 16 dp above the bar. */
@@ -660,7 +687,8 @@ internal fun SadadBottomBar(navController: NavHostController, syncDot: SyncDot) 
           modifier =
               Modifier.fillMaxWidth()
                   .windowInsetsPadding(WindowInsets.navigationBars)
-                  .height(BottomBarHeight)
+                  // A minimum: at a large font a label is taller, and a fixed bar clips its icon.
+                  .heightIn(min = BottomBarHeight)
                   .selectableGroup(),
           verticalAlignment = Alignment.CenterVertically,
       ) {
@@ -756,7 +784,11 @@ private fun NavHostController.record() {
     // Already adding an entry: the screen starts a new one, asking before typing is lost.
     entry.savedStateHandle[QUICK_ADD_RESTART] = true
   } else {
-    navigate(QuickAdd()) { launchSingleTop = true }
+    // An entry left on a tab switch opens as it was.
+    navigate(QuickAdd()) {
+      launchSingleTop = true
+      restoreState = true
+    }
   }
 }
 
@@ -773,8 +805,24 @@ private fun RowScope.TabItem(
       selected = selected,
       onClick = onClick,
       icon = { TabIcon(item, selected, dot) },
-      label = { Text(stringResource(item.label)) },
+      label = { TabLabel(item.label) },
       modifier = Modifier.semantics { contentDescription = description }.testTag(item.tag),
+  )
+}
+
+/** One line always: a word too wide for its tab (a large font) shrinks instead of breaking. */
+@Composable
+private fun TabLabel(label: Int) {
+  Text(
+      stringResource(label),
+      modifier = Modifier.padding(horizontal = 2.dp),
+      maxLines = 1,
+      softWrap = false,
+      autoSize =
+          TextAutoSize.StepBased(
+              minFontSize = 8.sp,
+              maxFontSize = LocalTextStyle.current.fontSize,
+          ),
   )
 }
 
@@ -905,21 +953,25 @@ internal fun NavHostController.openFirstDebtRecording(id: String) {
 private const val ROUTE_YESTERDAY = "yesterday"
 
 /**
- * The Statement on yesterday. A one-day custom range, because the Statement names a [Period.Day]
- * «اليوم» whatever its date.
+ * The Statement as Home asked for it: today with one type, or yesterday. Yesterday is a one-day
+ * custom range, because the Statement names a [Period.Day] «اليوم» whatever its date.
  */
 @Composable
-private fun yesterdayStatement(): HistoryViewModel {
+private fun visitStatement(route: Activity): HistoryViewModel {
   val graph = requireGraph()
   return viewModel(
       factory =
           viewModelFactory {
             initializer {
-              val yesterday = LocalDate.now().minusDays(1)
+              val today = LocalDate.now()
+              val yesterday = today.minusDays(1)
               HistoryViewModel(
                   graph.statementSource(),
                   createSavedStateHandle(),
-                  initialPeriod = Period.Custom(yesterday, yesterday),
+                  initialPeriod =
+                      if (route.period == ROUTE_YESTERDAY) Period.Custom(yesterday, yesterday)
+                      else Period.Day(today),
+                  initialKind = route.kind?.let(MovementKind::valueOf),
               )
             }
           }

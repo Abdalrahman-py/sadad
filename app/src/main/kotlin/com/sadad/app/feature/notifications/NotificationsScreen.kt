@@ -16,7 +16,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -29,7 +28,9 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.sadad.app.LocalGraph
@@ -40,6 +41,7 @@ import com.sadad.app.ui.components.EmptyState
 import com.sadad.app.ui.components.SegmentedGap
 import com.sadad.app.ui.components.SegmentedRow
 import com.sadad.app.ui.components.formatShekels
+import com.sadad.app.ui.components.isolated
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.withContext
@@ -165,16 +167,26 @@ private fun ReminderRow(
               if (event.stage == "today") R.string.reminder_when_today
               else R.string.reminder_when_tomorrow,
               event.dueDate,
-              formatShekels(event.amountCents),
+              // Unbreakable: a wrapped line must not part the shekel from its number.
+              isolated(formatShekels(event.amountCents).replace(' ', '\u00A0')),
           ),
       leading = {
         BadgedBox(badge = { if (!event.read) Badge() }) {
           Icon(painterResource(R.drawable.ic_notifications), null, Modifier.size(24.dp))
         }
       },
+      // The row does this one thing, and the snackbar offers undo.
       trailing = {
-        TextButton(onClick = onDone) { Text(stringResource(R.string.reminder_mark_done)) }
+        Text(
+            stringResource(R.string.reminder_mark_done),
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.primary,
+        )
       },
-      modifier = modifier.alpha(if (event.read) 0.6f else 1f).animateContentSize(),
+      onClick = onDone,
+      modifier =
+          modifier.alpha(if (event.read) 0.6f else 1f).animateContentSize().semantics {
+            role = Role.Button
+          },
   )
 }

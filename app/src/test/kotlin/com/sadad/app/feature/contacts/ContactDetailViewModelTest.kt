@@ -1,6 +1,9 @@
 package com.sadad.app.feature.contacts
 
 import android.content.Context
+import android.content.ContextWrapper
+import android.content.SharedPreferences
+import android.os.Looper
 import androidx.lifecycle.viewModelScope
 import androidx.test.core.app.ApplicationProvider
 import com.sadad.app.R
@@ -28,6 +31,7 @@ import com.sadad.ledger.PaymentReverse
 import java.time.YearMonth
 import java.time.ZoneId
 import java.util.UUID
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -286,6 +290,32 @@ class ContactDetailViewModelTest {
       again.state.first { it.loaded }
       assertEquals("970599123456", again.remind())
       assertNull(again.state.value.codeQuestion)
+    }
+  }
+
+  /** Debug builds end the app on a disk read from the main thread, and this page did one. */
+  @Test
+  fun thePickedCodesAreNeverReadOnTheMainThread() = runTest {
+    val openedOnMain = CopyOnWriteArrayList<Boolean>()
+    val watched =
+        object : ContextWrapper(context) {
+          override fun getSharedPreferences(name: String, mode: Int): SharedPreferences {
+            openedOnMain += Looper.myLooper() == Looper.getMainLooper()
+            return super.getSharedPreferences(name, mode)
+          }
+        }
+    TestGraph.signedIn().use { fixture ->
+      val person = contact("سامي", contactId(1), phone = "0599123456")
+      fixture.seedCommands(listOf(person))
+      val model =
+          ContactDetailViewModel(fixture.graph.contactDetailSource(), person.entityId, watched)
+              .also { fixture.closeWithStore(it.viewModelScope) }
+      model.state.first { it.loaded }
+
+      assertNull(model.remind())
+      assertEquals("970599123456", model.chooseCode("970"))
+
+      assertEquals(listOf(false, false), openedOnMain)
     }
   }
 

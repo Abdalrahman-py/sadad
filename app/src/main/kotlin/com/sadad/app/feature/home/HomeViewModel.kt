@@ -30,7 +30,7 @@ import kotlinx.coroutines.flow.update
 data class HomeOffline(val queued: Int, val leaseEndsAt: Instant?)
 
 data class HomeUiState(
-    /** The phone's calendar day the tiles and the list belong to. */
+    /** The phone's calendar day the day's rows and the list belong to. */
     val today: LocalDate,
     /** Today's customer Debts. */
     val debts: Cents = Cents.ZERO,

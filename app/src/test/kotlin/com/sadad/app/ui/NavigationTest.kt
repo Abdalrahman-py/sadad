@@ -7,10 +7,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.assertContentDescriptionContains
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
-import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
@@ -26,6 +26,7 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
+import com.sadad.app.export.MovementKind
 import com.sadad.app.feature.auth.navigateAuth
 import com.sadad.app.feature.history.HistoryScreen
 import com.sadad.app.feature.history.HistoryTags
@@ -33,6 +34,7 @@ import com.sadad.app.feature.history.HistoryViewModel
 import com.sadad.app.feature.history.Latest
 import com.sadad.app.feature.history.PeriodBounds
 import com.sadad.app.feature.history.StatementSource
+import com.sadad.app.feature.quickadd.QUICK_ADD_TYPED
 import com.sadad.app.ui.theme.SadadTheme
 import com.sadad.ledger.LedgerView
 import kotlinx.coroutines.flow.Flow
@@ -64,11 +66,12 @@ class NavigationTest {
           SadadShell(navController = nav, startDestination = Home, syncDot = SyncDot.NONE) {
             composable<Home> { Text("stub-home") }
             composable<People> { Text("stub-people") }
-            composable<Activity> {
+            composable<Activity> { entry ->
               Text("stub-activity")
               // The real Statement, with no store: its period lives in the entry's saved state.
               val history = viewModel {
-                HistoryViewModel(NoStatement, createSavedStateHandle())
+                val kind = entry.toRoute<Activity>().kind?.let(MovementKind::valueOf)
+                HistoryViewModel(NoStatement, createSavedStateHandle(), initialKind = kind)
               }
               HistoryScreen(historyViewModel = history)
             }
@@ -259,13 +262,18 @@ class NavigationTest {
   fun theStatementKeepsItsPeriodAcrossTabSwitches() {
     showShell()
     compose.onNodeWithTag(ScreenTag.NAV_ACTIVITY).performClick()
-    compose.onNodeWithTag(HistoryTags.PERIOD).assertTextContains("اليوم").performClick()
+    compose.onNodeWithTag(HistoryTags.PERIOD).assertDoesNotExist()
+    compose.onNodeWithTag(HistoryTags.FILTER).performClick()
     compose.onNodeWithTag(HistoryTags.PERIOD_MONTH).performClick()
-    compose.onNodeWithTag(HistoryTags.PERIOD).assertTextContains("هذا الشهر")
+    compose
+        .onNodeWithTag(HistoryTags.PERIOD)
+        .assertContentDescriptionContains("هذا الشهر", substring = true)
     compose.onNodeWithTag(ScreenTag.NAV_PEOPLE).performClick()
     compose.onNodeWithText("stub-people").assertIsDisplayed()
     compose.onNodeWithTag(ScreenTag.NAV_ACTIVITY).performClick()
-    compose.onNodeWithTag(HistoryTags.PERIOD).assertTextContains("هذا الشهر")
+    compose
+        .onNodeWithTag(HistoryTags.PERIOD)
+        .assertContentDescriptionContains("هذا الشهر", substring = true)
   }
 
   /** «عرض الأمس» is a visit: from any page after it, «الحركات» is today's Statement again. */
@@ -300,6 +308,102 @@ class NavigationTest {
     openYesterdayFromHome()
     compose.runOnIdle { nav.navigate(QuickAdd()) }
     tapStatement()
+    // A Home day row is a visit too: the tab afterwards shows every type.
+    compose.onNodeWithTag(ScreenTag.NAV_HOME).performClick()
+    compose.runOnIdle { nav.openToday(MovementKind.DEBT) }
+    compose.onNodeWithTag(HistoryTags.KIND).assertIsDisplayed()
+    compose.onNodeWithTag(ScreenTag.NAV_PEOPLE).performClick()
+    tapStatement()
+    compose.onNodeWithTag(HistoryTags.KIND).assertDoesNotExist()
+    // Both day rows tapped during one transition: neither visit is kept.
+    compose.onNodeWithTag(ScreenTag.NAV_HOME).performClick()
+    compose.runOnIdle {
+      nav.openToday(MovementKind.DEBT)
+      nav.openToday(MovementKind.PAYMENT)
+    }
+    compose.onNodeWithTag(ScreenTag.NAV_HOME).performClick()
+    tapStatement()
+    compose.onNodeWithTag(HistoryTags.KIND).assertDoesNotExist()
+  }
+
+  /** The typed amount lives in Quick Add's own entry, so the same entry must come back with «+». */
+  @Test
+  fun anEntryTypedOverYesterdaysStatementIsStillThereAfterATabSwitch() {
+    showShell()
+    fun typeOverYesterday(amount: String) {
+      compose.onNodeWithTag(ScreenTag.NAV_HOME).performClick()
+      compose.runOnIdle { nav.openYesterday() }
+      compose.runOnIdle { nav.navigate(QuickAdd("c1")) }
+      compose.runOnIdle { nav.currentBackStackEntry?.savedStateHandle?.set("typed", amount) }
+    }
+    fun assertRecordBringsBack(amount: String) {
+      compose.onNodeWithTag(ScreenTag.NAV_RECORD).performClick()
+      compose.onNodeWithText("stub-quick-add").assertIsDisplayed()
+      compose.runOnIdle {
+        assertEquals(amount, nav.currentBackStackEntry?.savedStateHandle?.get<String>("typed"))
+      }
+    }
+
+    typeOverYesterday("30")
+    compose.onNodeWithTag(ScreenTag.NAV_PEOPLE).performClick()
+    compose.onNodeWithTag(ScreenTag.NAV_ACTIVITY).performClick()
+    compose.onNodeWithText("stub-activity").assertIsDisplayed()
+    // Today's Statement: no chip names another period.
+    compose.onNodeWithTag(HistoryTags.PERIOD).assertDoesNotExist()
+    assertRecordBringsBack("30")
+
+    // Two left behind one after the other: the last one typed comes back.
+    typeOverYesterday("40")
+    compose.onNodeWithTag(ScreenTag.NAV_STORE).performClick()
+    typeOverYesterday("50")
+    compose.onNodeWithTag(ScreenTag.NAV_PEOPLE).performClick()
+    assertRecordBringsBack("50")
+  }
+
+  /** One unfinished entry: «+» finds it from any page, and the tab it was typed over does not. */
+  @Test
+  fun recordBringsBackTheEntryTypedOverAnotherTab() {
+    showShell()
+    for ((amount, tab, stub) in
+        listOf(
+            Triple("30", ScreenTag.NAV_PEOPLE, "stub-people"),
+            Triple("40", ScreenTag.NAV_ACTIVITY, "stub-activity"),
+        )) {
+      compose.onNodeWithTag(tab).performClick()
+      compose.runOnIdle { nav.navigate(QuickAdd("c1")) }
+      compose.runOnIdle { nav.currentBackStackEntry?.savedStateHandle?.set("typed", amount) }
+
+      compose.onNodeWithTag(ScreenTag.NAV_STORE).performClick()
+      compose.onNodeWithTag(ScreenTag.NAV_RECORD).performClick()
+      compose.onNodeWithText("stub-quick-add").assertIsDisplayed()
+      compose.runOnIdle {
+        assertEquals(amount, nav.currentBackStackEntry?.savedStateHandle?.get<String>("typed"))
+      }
+
+      compose.onNodeWithTag(tab).performClick()
+      compose.onNodeWithText(stub).assertIsDisplayed()
+      compose.onNodeWithTag(ScreenTag.NAV_RECORD).performClick()
+      compose.runOnIdle {
+        assertEquals(amount, nav.currentBackStackEntry?.savedStateHandle?.get<String>("typed"))
+      }
+    }
+  }
+
+  @Test
+  fun aBlankQuickAddNeverReplacesAParkedTypedOne() {
+    showShell()
+    fun handle() = nav.currentBackStackEntry?.savedStateHandle
+    compose.onNodeWithTag(ScreenTag.NAV_RECORD).performClick()
+    compose.runOnIdle { handle()?.set("typed", "50") }
+    compose.onNodeWithTag(ScreenTag.NAV_PEOPLE).performClick()
+
+    // «تسجيل» on a Contact, then away again with nothing typed.
+    compose.runOnIdle { nav.navigate(QuickAdd("c1")) }
+    compose.runOnIdle { handle()?.set(QUICK_ADD_TYPED, false) }
+    compose.onNodeWithTag(ScreenTag.NAV_STORE).performClick()
+
+    compose.onNodeWithTag(ScreenTag.NAV_RECORD).performClick()
+    compose.runOnIdle { assertEquals("50", handle()?.get<String>("typed")) }
   }
 
   @Test

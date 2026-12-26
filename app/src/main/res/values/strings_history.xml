@@ -23,6 +23,8 @@
     <string name="history_sheet_sort">الترتيب</string>
     <string name="history_month_net">الصافي</string>
     <string name="history_empty_title">السجل فارغ</string>
+    <string name="history_empty_debts">لا ديون</string>
+    <string name="history_empty_payments">لا دفعات</string>
     <string name="history_person_remaining">المتبقي: %1$s</string>
     <string name="history_person_last_debt">آخر دين</string>
     <string name="history_person_no_debt">لا يوجد</string>
@@ -50,4 +52,5 @@
     <string name="history_actor_device">جهاز %1$s</string>
     <string name="history_actor_unknown">هذا الجهاز</string>
     <string name="history_refused">مرفوضة: %1$s</string>
+    <string name="history_today_heading">اليوم · %1$s</string>
 </resources>

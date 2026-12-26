@@ -25,9 +25,11 @@ import androidx.compose.ui.unit.dp
 import com.sadad.app.R
 import com.sadad.app.data.ledger.RefusedKind
 import com.sadad.app.ui.LocalAppSnackbar
-import com.sadad.app.ui.components.formatDate
+import com.sadad.app.ui.components.formatDayMonth
 import com.sadad.app.ui.components.formatShekels
+import com.sadad.app.ui.components.isolated
 import com.sadad.app.ui.components.segmentShape
+import java.time.ZoneId
 
 /** «لم تُقبل على هذا الجهاز»: the refused entries, above everything else on the page. */
 internal fun LazyListScope.refusedItems(
@@ -97,8 +99,9 @@ private fun RefusedRow(
                 RefusedKind.CREDIT -> R.string.refused_credit
                 RefusedKind.PAYMENT -> R.string.refused_payment
               },
-              formatShekels(entry.amount),
-              formatDate(entry.createdAt),
+              // Unbreakable: a wrapped line must not part the shekel from its number.
+              isolated(formatShekels(entry.amount).replace(' ', '\u00A0')),
+              formatDayMonth(entry.createdAt.atZone(ZoneId.systemDefault()).toLocalDate()),
           ),
           color = scheme.onErrorContainer,
           style = MaterialTheme.typography.bodyLarge,

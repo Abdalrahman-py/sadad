@@ -10,6 +10,9 @@ import com.sadad.app.data.ledger.OutboxRow
 import com.sadad.app.data.ledger.PersonLedger
 import com.sadad.app.feature.auth.MainDispatcherRule
 import com.sadad.app.feature.contactpicker.PickedContact
+import com.sadad.app.feature.quickadd.PendingEntries
+import com.sadad.app.feature.quickadd.QuickAddStore
+import com.sadad.app.feature.quickadd.quickAddSource
 import com.sadad.app.testing.STORE_A
 import com.sadad.app.testing.TestGraph
 import com.sadad.app.testing.seedDebt
@@ -17,9 +20,12 @@ import com.sadad.app.testing.seedPayment
 import com.sadad.app.ui.UiTestApplication
 import com.sadad.ledger.Cents
 import com.sadad.ledger.CommandType
+import com.sadad.ledger.Commands
 import com.sadad.ledger.ContactCreate
 import com.sadad.ledger.ContactKind
 import com.sadad.ledger.ContactUpdate
+import com.sadad.ledger.Direction
+import java.time.Instant
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -84,6 +90,7 @@ class ContactFormViewModelTest {
   private fun TestGraph.model(
       contactId: String? = null,
       saved: SavedStateHandle = SavedStateHandle(),
+      pending: PendingEntries = PendingEntries(),
   ): ContactFormViewModel {
     val scope = checkNotNull(graph.current.value) { "the fixture has no open store" }
     return ContactFormViewModel(
@@ -93,6 +100,7 @@ class ContactFormViewModelTest {
             context,
             saved,
             contactId,
+            pending = pending,
         )
         .also { closeWithStore(it.viewModelScope) }
   }
@@ -551,6 +559,84 @@ class ContactFormViewModelTest {
       again.state.first { it.name == "سامي الجديد" }
       again.onKindChange(ContactKind.SUPPLIER)
       assertEquals(ContactKind.SUPPLIER, again.state.value.kind)
+    }
+  }
+
+  /** A Debt of 50 on [contactId] saved in Quick Add and still inside its undo window. */
+  private suspend fun TestGraph.holdDebt(contactId: String, pending: PendingEntries) {
+    val store = checkNotNull(graph.quickAddSource().open())
+    val debt =
+        Commands.debtCreate(
+            checkNotNull(store.origin()),
+            Instant.now(),
+            contactId,
+            Direction.RECEIVABLE,
+            Cents(5_000),
+        )
+    store.hold(listOf(debt), debt.entityId)
+    pending.add(store, contactId, listOf(debt.operationId), "سجّل ₪50 على سامي")
+  }
+
+  @Test
+  fun aHeldDebtLocksTheKindWhenTheFormOpens() = runTest {
+    TestGraph.signedIn().use { fixture ->
+      var existing = ""
+      fixture.seed { existing = addContact("سامي", null, null, null, null).getOrThrow() }
+      fixture.settleAll()
+      val pending = PendingEntries(60_000)
+      fixture.holdDebt(existing, pending)
+
+      val model = fixture.model(contactId = existing, pending = pending)
+      assertTrue(model.state.first { it.name == "سامي" }.kindLocked)
+    }
+  }
+
+  @Test
+  fun aDebtHeldAfterTheFormOpenedStopsAKindChangeAtSave() = runTest {
+    TestGraph.signedIn().use { fixture ->
+      var existing = ""
+      fixture.seed { existing = addContact("سامي", null, null, null, null).getOrThrow() }
+      fixture.settleAll()
+      val pending = PendingEntries(60_000)
+      val model = fixture.model(contactId = existing, pending = pending)
+      model.state.first { it.name == "سامي" }
+      model.onKindChange(ContactKind.SUPPLIER)
+      fixture.holdDebt(existing, pending)
+
+      model.save()
+      val state =
+          model.state.first { !it.busy && (it.message != null || it.savedContactId != null) }
+      assertTrue(state.kindLocked)
+      assertEquals(ContactKind.CUSTOMER, state.kind)
+      assertTrue(fixture.rows().none { it.type == CommandType.CONTACT_UPDATE })
+    }
+  }
+
+  /**
+   * The held Debt could not be queued, so the form cannot know the kind is free: nothing is sent.
+   */
+  @Test
+  fun anEditWaitsWhileTheHeldDebtCannotBeQueued() = runTest {
+    TestGraph.signedIn().use { fixture ->
+      var existing = ""
+      fixture.seed { existing = addContact("سامي", null, null, null, null).getOrThrow() }
+      fixture.settleAll()
+      val pending = PendingEntries(60_000)
+      val real = checkNotNull(fixture.graph.quickAddSource().open())
+      val broken =
+          object : QuickAddStore by real {
+            override suspend fun release(operationIds: List<String>) = error("disk full")
+          }
+      pending.add(broken, existing, listOf("op"), "سجّل ₪50 على سامي")
+
+      val model = fixture.model(contactId = existing, pending = pending)
+      model.state.first { it.name == "سامي" }
+      model.onKindChange(ContactKind.SUPPLIER)
+      model.save()
+      val state =
+          model.state.first { !it.busy && (it.message != null || it.savedContactId != null) }
+      assertEquals(context.getString(com.sadad.app.R.string.contactform_failed), state.message)
+      assertTrue(fixture.rows().none { it.type == CommandType.CONTACT_UPDATE })
     }
   }
 

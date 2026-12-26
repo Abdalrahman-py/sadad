@@ -80,6 +80,9 @@ class Outbox(private val dao: OutboxDao, private val dataKey: SecretKey) {
   /** The rows as they are now, for a write that has to check the queue before appending. */
   suspend fun snapshot(): List<OutboxRow> = dao.all().map { it.toRow() }
 
+  /** Whether a row not rejected or cancelled is for [entityId]; no payload is opened. */
+  suspend fun has(entityId: String): Boolean = dao.hasEntity(entityId)
+
   /** Writes every command in one transaction, sealed, in queue order. */
   suspend fun append(commands: List<LedgerCommand>) {
     if (commands.isEmpty()) return

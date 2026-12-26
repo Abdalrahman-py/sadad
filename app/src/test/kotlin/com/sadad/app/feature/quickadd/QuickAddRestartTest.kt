@@ -1,6 +1,7 @@
 package com.sadad.app.feature.quickadd
 
 import android.content.Context
+import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -8,18 +9,25 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NavHostController
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.test.core.app.ApplicationProvider
 import com.sadad.app.data.ledger.OutboxState
 import com.sadad.app.feature.auth.MainDispatcherRule
 import com.sadad.app.testing.TestGraph
+import com.sadad.app.ui.Home
+import com.sadad.app.ui.People
 import com.sadad.app.ui.QuickAdd
 import com.sadad.app.ui.SadadShell
 import com.sadad.app.ui.ScreenTag
+import com.sadad.app.ui.Store
 import com.sadad.app.ui.SyncDot
 import com.sadad.app.ui.UiTestApplication
 import com.sadad.app.ui.theme.SadadTheme
@@ -174,11 +182,14 @@ class QuickAddRestartTest {
                   PendingEntries(100),
               )
               .also { fixture.closeWithStore(it.viewModelScope) }
+      lateinit var nav: NavHostController
+      fun published() = nav.currentBackStackEntry?.savedStateHandle?.get<Boolean>(QUICK_ADD_TYPED)
       compose.setContent {
         SadadTheme {
           CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+            nav = rememberNavController()
             SadadShell(
-                navController = rememberNavController(),
+                navController = nav,
                 startDestination = QuickAdd(contact),
                 syncDot = SyncDot.NONE,
             ) {
@@ -197,9 +208,12 @@ class QuickAddRestartTest {
       compose.waitUntil(5_000) {
         compose.onAllNodesWithTag(QuickAddTags.KEYPAD).fetchSemanticsNodes().isNotEmpty()
       }
-      compose.onNodeWithTag(QuickAddTags.key("1")).performClick()
-      compose.onNodeWithTag(QuickAddTags.key("2")).performClick()
+      compose.runOnIdle { assertEquals(false, published()) }
+      // The keypad scrolls on Robolectric's default 320x470 dp screen.
+      compose.onNodeWithTag(QuickAddTags.key("1")).performScrollTo().performClick()
+      compose.onNodeWithTag(QuickAddTags.key("2")).performScrollTo().performClick()
       compose.runOnIdle { assertEquals("12", model.state.value.amount) }
+      compose.runOnIdle { assertEquals(true, published()) }
 
       compose.onNodeWithTag(ScreenTag.NAV_RECORD).performClick()
       compose.onNodeWithTag(QuickAddTags.RESTART).assertExists()
@@ -211,6 +225,68 @@ class QuickAddRestartTest {
       }
       compose.onNodeWithTag(QuickAddTags.RESTART).assertDoesNotExist()
       compose.runOnIdle { assertEquals("", model.state.value.amount) }
+    }
+  }
+
+  @Test
+  fun aBlankNewPersonFormNeverReplacesAParkedEntry() {
+    val fixture = runBlocking { TestGraph.signedIn() }
+    fixture.use {
+      val contact = runBlocking { fixture.settledContact("خالد") }
+      lateinit var nav: NavHostController
+      // The Quick Add on screen.
+      var shown: QuickAddViewModel? = null
+      fun model() = checkNotNull(shown)
+      compose.setContent {
+        SadadTheme {
+          CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+            nav = rememberNavController()
+            SadadShell(navController = nav, startDestination = Home, syncDot = SyncDot.NONE) {
+              composable<Home> { Text("stub-home") }
+              composable<People> { Text("stub-people") }
+              composable<Store> { Text("stub-store") }
+              composable<QuickAdd> {
+                val current = viewModel {
+                  QuickAddViewModel(
+                          fixture.graph.quickAddSource(),
+                          null,
+                          false,
+                          createSavedStateHandle(),
+                          PendingEntries(100),
+                      )
+                      .also { fixture.closeWithStore(it.viewModelScope) }
+                }
+                shown = current
+                QuickAddScreen(
+                    contactId = null,
+                    payment = false,
+                    onOpenTrash = {},
+                    viewModel = current,
+                )
+              }
+            }
+          }
+        }
+      }
+      compose.onNodeWithTag(ScreenTag.NAV_RECORD).performClick()
+      compose.waitUntil(5_000) { shown?.state?.value?.loaded == true }
+      compose.runOnIdle {
+        model().pick(contact)
+        model().press("5")
+        model().press("0")
+      }
+      compose.waitForIdle()
+      compose.onNodeWithTag(ScreenTag.NAV_PEOPLE).performClick()
+
+      val parked = model()
+      compose.runOnIdle { nav.navigate(QuickAdd()) }
+      compose.waitUntil(5_000) { model() !== parked && model().state.value.loaded }
+      compose.runOnIdle { model().addNewPerson() }
+      compose.waitForIdle()
+      compose.onNodeWithTag(ScreenTag.NAV_STORE).performClick()
+
+      compose.onNodeWithTag(ScreenTag.NAV_RECORD).performClick()
+      compose.runOnIdle { assertEquals("50", model().state.value.amount) }
     }
   }
 

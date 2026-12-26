@@ -13,6 +13,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
@@ -32,10 +33,14 @@ import com.sadad.app.feature.notifications.DueReminders
 import com.sadad.app.feature.notifications.Reminder
 import com.sadad.app.feature.notifications.refuseQueued
 import com.sadad.app.feature.people.PeopleTags
+import com.sadad.app.feature.photo.PhotoKind
+import com.sadad.app.feature.photo.PhotoStore
+import com.sadad.app.feature.quickadd.FrequentItems
 import com.sadad.app.feature.quickadd.QuickAddTags
 import com.sadad.app.feature.settings.SettingsTags
 import com.sadad.app.feature.settings.ThemePreference
 import com.sadad.app.testing.STORE_A
+import com.sadad.app.testing.STORE_B
 import com.sadad.app.testing.TestGraph
 import com.sadad.app.testing.seedContactPayment
 import com.sadad.app.testing.seedDebt
@@ -62,6 +67,7 @@ import com.sadad.ledger.PaymentMethod
 import java.io.File
 import java.time.Duration
 import java.time.Instant
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.After
@@ -71,6 +77,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -85,6 +92,8 @@ class ShotApplication : SadadApplication() {
     @Volatile var supplied: AppGraph? = null
   }
 }
+
+private const val OWNER_PHONE = "w393dp-h873dp-440dpi"
 
 /**
  * Not a check: PNGs of every screen for a person to look at, light and dark, written to the folder
@@ -260,6 +269,34 @@ open class ScreenshotTest {
     seeded()
     app(Home, dark)
     shot("70-home-today-short-phone", dark)
+  }
+
+  // Home beside the approved design: the owner's phone size, then seven digits at the largest font.
+
+  @Test
+  @Config(qualifiers = OWNER_PHONE)
+  fun homeOnTheOwnersPhone() = both { dark ->
+    seeded()
+    app(Home, dark)
+    shot("66-home-owner-phone", dark)
+  }
+
+  @Test
+  @Config(qualifiers = OWNER_PHONE)
+  fun homeLongTotalsAtTheLargestFont() = both { dark ->
+    longTotals()
+    RuntimeEnvironment.setFontScale(2f)
+    app(Home, dark)
+    shot("65-home-long-totals-largest-font", dark)
+  }
+
+  @Test
+  @Config(qualifiers = "w320dp-h640dp-xhdpi")
+  fun bottomBarAtTheLargestFont() = both { dark ->
+    seeded()
+    RuntimeEnvironment.setFontScale(2f)
+    app(Home, dark)
+    shot("64-bottom-bar-320dp-largest-font", dark)
   }
 
   @Test
@@ -590,6 +627,66 @@ open class ScreenshotTest {
   }
 
   @Test
+  fun notificationsFilled() = both { dark ->
+    seeded()
+    // One inbox per process: forgotten after, or the empty shot above would show it.
+    val reminders = DueReminders.get(ApplicationProvider.getApplicationContext<SadadApplication>())
+    fun reminder(id: String, name: String, cents: Long, stage: String, at: Long) =
+        Reminder(STORE_A, id, id, name, "المتجر", Cents(cents), "2026-12-25", stage, at)
+    awaiting {
+      reminders.record(reminder("d1", "مريم حسن", 112_000, "tomorrow", 1))
+      reminders.record(reminder("d2", "أحمد سالم", 25_050, "today", 2))
+    }
+    try {
+      app(Notifications, dark)
+      shot("84-notifications-filled", dark)
+    } finally {
+      awaiting { reminders.forget(STORE_A) }
+    }
+  }
+
+  @Test
+  @Config(qualifiers = "w360dp-h800dp-xhdpi")
+  fun debtWithTheLongestNote() = both { dark -> longestNote("85-debt-longest-note", dark) }
+
+  @Test
+  @Config(qualifiers = "w360dp-h800dp-xhdpi")
+  fun debtWithTheLongestNoteAtTheLargestFont() = both { dark ->
+    RuntimeEnvironment.setFontScale(2f)
+    longestNote("86-debt-longest-note-font-2", dark)
+  }
+
+  @Test
+  @Config(qualifiers = "w360dp-h800dp-xhdpi")
+  fun debtWithAShortNoteOnASmallPhone() = both { dark ->
+    val people = seeded()
+    app(QuickAdd(people.first()), dark)
+    type("250")
+    compose.onNode(hasTestTag(QuickAddTags.NOTE_NONE)).performClick()
+    settle()
+    shot("87-debt-small-phone", dark)
+  }
+
+  private fun longestNote(name: String, dark: Boolean) {
+    val people = seeded()
+    app(QuickAdd(people.first()), dark)
+    type("4999")
+    // The frequent items add up to a long note; a text field in a dialog never goes idle
+    // in this suite.
+    val items = FrequentItems.get(ApplicationProvider.getApplicationContext())
+    val seed = runBlocking { items.items.first() }
+    val words = List(9) { "خبز وحليب وسكر رقم ${it + 1}" }
+    runBlocking { items.save(words).join() }
+    settle()
+    for (word in words) {
+      compose.onNode(hasTestTag(QuickAddTags.noteItem(word))).performScrollTo().performClick()
+    }
+    settle()
+    shot(name, dark)
+    runBlocking { items.save(seed).join() }
+  }
+
+  @Test
   fun trash() = both { dark ->
     empty()
     app(Trash, dark)
@@ -601,6 +698,97 @@ open class ScreenshotTest {
     empty()
     app(Store, dark)
     shot("52-settings-new-store", dark)
+  }
+
+  // Today's heading and the period chip, the store tab and the trash; again on a narrow phone at
+  // the largest font.
+
+  @Test fun movementsPeriods() = both { dark -> movements("90", dark) }
+
+  @Test fun homeDayRowOpened() = both { dark -> dayRow("91", dark) }
+
+  @Test
+  @Config(qualifiers = "w320dp-h640dp-xhdpi", fontScale = 2f)
+  fun homeDayRowOpenedLargeFont() = both { dark -> dayRow("91-large", dark) }
+
+  private fun dayRow(name: String, dark: Boolean) {
+    seeded()
+    app(Home, dark)
+    compose.onNode(hasTestTag(HomeTags.DEBTS)).performScrollTo().performClick()
+    settle()
+    shot("$name-today-debts", dark)
+  }
+
+  @Test
+  @Config(qualifiers = "w320dp-h640dp-xhdpi", fontScale = 2f)
+  fun movementsPeriodsLargeFont() = both { dark -> movements("90-large", dark) }
+
+  // No profile dialog shot: with it open Robolectric never goes idle. SettingsScreenTest covers it.
+  @Test fun storeCard() = both { dark -> store("92", dark, two = true) }
+
+  @Test fun storeCardOneStore() = both { dark -> store("92-one", dark, two = false) }
+
+  @Test
+  @Config(qualifiers = "w320dp-h640dp-xhdpi", fontScale = 2f)
+  fun storeCardLargeFont() = both { dark -> store("92-large", dark, two = true) }
+
+  @Test fun trashWithItems() = both { dark -> trashItems("94", dark) }
+
+  @Test
+  @Config(qualifiers = "w320dp-h640dp-xhdpi", fontScale = 2f)
+  fun trashWithItemsLargeFont() = both { dark -> trashItems("94-large", dark) }
+
+  private fun movements(name: String, dark: Boolean) {
+    seeded()
+    app(Home, dark)
+    tab(ScreenTag.NAV_ACTIVITY)
+    shot("$name-movements-today", dark)
+    compose.onNode(hasTestTag(HistoryTags.FILTER)).performClick()
+    settle()
+    compose.onNode(hasTestTag(HistoryTags.PERIOD_WEEK)).performClick()
+    settle()
+    shot("$name-movements-week", dark)
+  }
+
+  /** The open store has a photo; [two] adds a second store, so the switch row is there too. */
+  private fun store(name: String, dark: Boolean, two: Boolean) {
+    awaiting {
+      val graph = TestGraph.signedIn().also { fixture = it }
+      graph.graph.accounts.update(STORE_A) { it.copy(storeName = "بقالة الأمل") }
+      if (two) {
+        graph.signIn(STORE_B)
+        graph.activate(STORE_B)
+        graph.graph.accounts.update(STORE_B) {
+          it.copy(storeName = "مخبز وملحمة أبو محمد الشامي", ownerName = "أبو محمد")
+        }
+      }
+      val photo = Bitmap.createBitmap(96, 96, Bitmap.Config.ARGB_8888)
+      photo.eraseColor(0xFF8D6E63.toInt())
+      PhotoStore.get(ApplicationProvider.getApplicationContext<SadadApplication>())
+          .save(if (two) STORE_B else STORE_A, PhotoKind.STORE, photo)
+    }
+    app(Store, dark)
+    shot("$name-store", dark)
+    if (two) {
+      compose.onNode(hasTestTag(SettingsTags.SWITCHER)).performClick()
+      settle()
+      shot("$name-store-switcher", dark)
+    }
+  }
+
+  private fun trashItems(name: String, dark: Boolean) {
+    awaiting {
+      val graph = TestGraph.signedIn().also { fixture = it }
+      val repository = checkNotNull(graph.graph.current.value).repository
+      for (person in listOf("مريم حسن", "عبد الرحمن محمد عبد الله الصالح")) {
+        val id = repository.addContact(person, "0599123456", null, null, null).getOrThrow()
+        graph.settleAll()
+        repository.archiveContact(id, "حذف الزبون من التطبيق").getOrThrow()
+        graph.settleAll()
+      }
+    }
+    app(Trash, dark)
+    shot("$name-trash", dark)
   }
 
   // Wide windows: a phone on its side, a 7" and a 10" tablet.
@@ -744,6 +932,18 @@ open class ScreenshotTest {
     scope.seedDebt(ids[1], ContactKind.CUSTOMER.debtDirection, Cents(25_000))
     graph.settleAll()
     ids
+  }
+
+  /** Both totals in seven digits, one with decimals. */
+  private fun longTotals() {
+    val people = seeded()
+    awaiting {
+      val graph = checkNotNull(fixture)
+      val scope = checkNotNull(graph.graph.current.value)
+      scope.seedDebt(people[1], ContactKind.CUSTOMER.debtDirection, Cents(591_163_500))
+      scope.seedDebt(people[4], ContactKind.SUPPLIER.debtDirection, Cents(787_776_400))
+      graph.settleAll()
+    }
   }
 
   // --- driving the app ---

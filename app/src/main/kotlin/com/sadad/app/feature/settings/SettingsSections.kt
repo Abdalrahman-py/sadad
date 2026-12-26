@@ -10,7 +10,6 @@ import android.widget.Toast
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,26 +19,19 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Badge
 import androidx.compose.material3.ButtonGroupDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedListItem
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.ToggleButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -51,11 +43,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -64,11 +54,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.sadad.app.BuildConfig
 import com.sadad.app.R
@@ -96,99 +86,104 @@ internal fun LazyListScope.storeCard(
     commands: StoreModule,
     storesOpen: Boolean,
     onToggleStores: () -> Unit,
-    onOpenPhoto: () -> Unit,
     onAddStore: () -> Unit,
     onPickStore: () -> Unit,
 ) {
   val open = store.accounts.firstOrNull { it.active }?.storeUserId
   item {
-    val scheme = MaterialTheme.colorScheme
-    BoardCard(radius = 16.dp) {
-      Row(
-          modifier = Modifier.fillMaxWidth().padding(16.dp),
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(12.dp),
+    // Hidden with one store: nothing to switch to, and adding a second one waits on #296. A
+    // phone that already holds two keeps it, or it could not reach the other store.
+    val switches = store.accounts.size > 1
+    val listed = if (switches && storesOpen) store.accounts.size + 1 else 0
+    val count = 1 + (if (switches) 1 else 0) + listed
+    Column(verticalArrangement = Arrangement.spacedBy(SegmentedGap)) {
+      val edit = stringResource(R.string.settings_edit_profile_description)
+      SegmentedListItem(
+          onClick = { commands.editProfile(store) },
+          shapes = rowShapes(0, count),
+          colors = rowColors(),
+          leadingContent = { StorePhoto(open) },
+          supportingContent = {
+            Text(stringResource(R.string.settings_user_line, store.userName))
+          },
+          modifier =
+              Modifier.testTag(SettingsTags.PROFILE).semantics {
+                role = Role.Button
+                onClick(label = edit) {
+                  commands.editProfile(store)
+                  true
+                }
+              },
       ) {
-        StorePhoto(open, onOpenPhoto)
-        val description = stringResource(R.string.settings_edit_profile_description)
-        Column(
-            modifier =
-                Modifier.weight(1f)
-                    .heightIn(min = 48.dp)
-                    .clip(MaterialTheme.shapes.medium)
-                    .clickable(onClickLabel = description, role = Role.Button) {
-                      commands.editProfile(store)
-                    }
-                    .semantics(mergeDescendants = true) {}
-                    .testTag(SettingsTags.PROFILE)
-                    .padding(vertical = 4.dp),
-            verticalArrangement = Arrangement.Center,
-        ) {
-          Text(
-              text =
-                  store.storeName.ifBlank {
-                    store.accounts.firstOrNull { it.active }?.username.orEmpty()
-                  },
-              color = scheme.onSurface,
-              style = MaterialTheme.typography.titleMedium,
-              maxLines = 1,
-              overflow = TextOverflow.Ellipsis,
-          )
-          Text(
-              text = stringResource(R.string.settings_user_line, store.userName),
-              color = scheme.onSurfaceVariant,
-              style = MaterialTheme.typography.bodyMedium,
-              maxLines = 1,
-              overflow = TextOverflow.Ellipsis,
-          )
-        }
-        // Hidden with one store: nothing to switch to, and adding a second one waits on #296. A
-        // phone that already holds two keeps it, or it could not reach the other store.
-        if (store.accounts.size > 1) {
-          // The board draws this 40 dp tall; the 48 dp touch target is the shell's rule.
-          Surface(
-              onClick = onToggleStores,
-              shape = MaterialTheme.shapes.medium,
-              color = scheme.surfaceVariant,
-              contentColor = linkColor(),
-              modifier = Modifier.heightIn(min = 48.dp).testTag(SettingsTags.SWITCHER),
-          ) {
-            Box(Modifier.padding(horizontal = 12.dp, vertical = 12.dp), Alignment.Center) {
-              Text(
-                  stringResource(R.string.settings_switcher),
-                  style = MaterialTheme.typography.labelLarge,
+        Text(
+            store.storeName.ifBlank {
+              store.accounts.firstOrNull { it.active }?.username.orEmpty()
+            },
+            style = MaterialTheme.typography.titleMedium,
+        )
+      }
+      if (switches) {
+        val expanded =
+            stringResource(
+                if (storesOpen) R.string.settings_stores_open else R.string.settings_stores_closed
+            )
+        SegmentedListItem(
+            onClick = onToggleStores,
+            shapes = rowShapes(1, count),
+            colors = rowColors(),
+            trailingContent = {
+              Icon(
+                  painterResource(R.drawable.ic_chevron_down_wide),
+                  contentDescription = null,
+                  modifier = Modifier.size(24.dp).rotate(if (storesOpen) 180f else 0f),
               )
-            }
-          }
+            },
+            modifier =
+                Modifier.testTag(SettingsTags.SWITCHER).semantics {
+                  role = Role.Button
+                  stateDescription = expanded
+                },
+        ) {
+          Text(stringResource(R.string.settings_switcher))
         }
       }
-      if (storesOpen) {
-        HorizontalDivider(color = scheme.outlineVariant)
-        Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-          for (saved in store.accounts) {
-            StoreRow(
-                saved,
-                onPick = {
-                  if (!saved.active) commands.switchTo(saved.storeUserId)
-                  onPickStore()
-                },
-            )
-          }
-          AddStoreRow(
-              onAddStore = {
+      if (listed > 0) {
+        store.accounts.forEachIndexed { index, saved ->
+          val name = saved.storeName.ifBlank { saved.username }
+          SegmentedListItem(
+              onClick = {
+                if (!saved.active) commands.switchTo(saved.storeUserId)
                 onPickStore()
-                onAddStore()
-              }
-          )
+              },
+              shapes = rowShapes(2 + index, count),
+              colors = rowColors(),
+              leadingContent = { Initials(name) },
+          ) {
+            Text(name)
+          }
+        }
+        SegmentedListItem(
+            onClick = {
+              onPickStore()
+              onAddStore()
+            },
+            shapes = rowShapes(count - 1, count),
+            colors = rowColors(),
+            leadingContent = {
+              Icon(painterResource(R.drawable.ic_record), contentDescription = null)
+            },
+            modifier = Modifier.testTag(SettingsTags.ADD_STORE),
+        ) {
+          Text(stringResource(R.string.settings_add_store), color = linkColor())
         }
       }
     }
   }
 }
 
-/** The store's photo, or the shop glyph when it has none; tapping it opens the photo editor. */
+/** The store's photo, or the shop glyph when it has none. Decorative: what it sits in says more. */
 @Composable
-private fun StorePhoto(storeUserId: String?, onOpenPhoto: () -> Unit) {
+internal fun StorePhoto(storeUserId: String?) {
   val scheme = MaterialTheme.colorScheme
   val context = LocalContext.current
   val photos = remember(context) { PhotoStore.get(context) }
@@ -199,109 +194,24 @@ private fun StorePhoto(storeUserId: String?, onOpenPhoto: () -> Unit) {
       withContext(Dispatchers.IO) { photos.load(id, PhotoKind.STORE) }
     }
   }
-  val description = stringResource(R.string.photo_store)
-  Surface(
-      onClick = { if (storeUserId != null) onOpenPhoto() },
-      enabled = storeUserId != null,
-      shape = MaterialTheme.shapes.medium,
-      color = scheme.primary,
-      modifier =
-          Modifier.size(48.dp)
-              .semantics { contentDescription = description }
-              .testTag(SettingsTags.PHOTO),
+  Box(
+      Modifier.size(48.dp).clip(MaterialTheme.shapes.medium).background(scheme.primary),
+      contentAlignment = Alignment.Center,
   ) {
     val image = bitmap
-    // Surface stretches its child to its own size; the Box centres the 24 dp glyph again.
-    Box(contentAlignment = Alignment.Center) {
-      if (image != null) {
-        Image(
-            bitmap = image.asImageBitmap(),
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize(),
-        )
-      } else {
-        Icon(
-            painterResource(R.drawable.ic_store),
-            contentDescription = null,
-            tint = scheme.onPrimary,
-            modifier = Modifier.size(24.dp),
-        )
-      }
-    }
-  }
-}
-
-/** One saved store in the expanded switcher: its 32 dp initials block, then its name. */
-@Composable
-private fun StoreRow(store: SavedStore, onPick: () -> Unit) {
-  val name = store.storeName.ifBlank { store.username }
-  Surface(
-      onClick = onPick,
-      shape = MaterialTheme.shapes.medium,
-      color = Color.Transparent,
-      modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
-  ) {
-    Row(
-        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-      Initials(name)
-      Text(
-          text = name,
-          color = MaterialTheme.colorScheme.onSurface,
-          style = MaterialTheme.typography.bodyLarge,
-          maxLines = 1,
-          overflow = TextOverflow.Ellipsis,
+    if (image != null) {
+      Image(
+          bitmap = image.asImageBitmap(),
+          contentDescription = null,
+          contentScale = ContentScale.Crop,
+          modifier = Modifier.fillMaxSize(),
       )
-    }
-  }
-}
-
-/** «إضافة متجر»: the board's dashed circle with a plus, then the link-coloured label. */
-@Composable
-private fun AddStoreRow(onAddStore: () -> Unit) {
-  val link = linkColor()
-  val dashed = MaterialTheme.colorScheme.onSurfaceVariant
-  Surface(
-      onClick = onAddStore,
-      shape = MaterialTheme.shapes.medium,
-      color = Color.Transparent,
-      modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag(SettingsTags.ADD_STORE),
-  ) {
-    Row(
-        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-      Box(
-          Modifier.size(32.dp).drawBehind {
-            val stroke = 1.5.dp.toPx()
-            drawCircle(
-                color = dashed,
-                radius = size.minDimension / 2 - stroke / 2,
-                style =
-                    Stroke(
-                        width = stroke,
-                        pathEffect =
-                            PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx())),
-                    ),
-            )
-          },
-          contentAlignment = Alignment.Center,
-      ) {
-        Icon(
-            painterResource(R.drawable.ic_record),
-            contentDescription = null,
-            tint = link,
-            modifier = Modifier.size(16.dp),
-        )
-      }
-      Text(
-          stringResource(R.string.settings_add_store),
-          color = link,
-          style = MaterialTheme.typography.labelLarge,
+    } else {
+      Icon(
+          painterResource(R.drawable.ic_store),
+          contentDescription = null,
+          tint = scheme.onPrimary,
+          modifier = Modifier.size(24.dp),
       )
     }
   }
@@ -319,18 +229,20 @@ internal fun LazyListScope.devicesSection(devices: DevicesSlice, navigation: Set
     val count = if (SHOW_RECOVERY) 3 else 2
     Section(stringResource(R.string.settings_devices_heading)) {
       SegmentedListItem(
+          onClick = navigation.onSyncNow,
           shapes = rowShapes(0, count),
+          modifier = Modifier.testTag(SettingsTags.SYNC_NOW).semantics { role = Role.Button },
           leadingContent = {
             Box(Modifier.size(12.dp).background(statusColor(devices), CircleShape))
           },
           supportingContent = syncDetail(devices)?.let { detail -> { Text(detail) } },
           trailingContent = {
-            TextButton(
-                onClick = navigation.onSyncNow,
-                modifier = Modifier.testTag(SettingsTags.SYNC_NOW),
-            ) {
-              Text(stringResource(R.string.settings_sync_now))
-            }
+            // The row is the button; the word says what a tap does.
+            Text(
+                stringResource(R.string.settings_sync_now),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary,
+            )
           },
           colors = rowColors(),
       ) {
@@ -619,25 +531,6 @@ internal fun LazyListScope.versionItem() {
 }
 
 // --- Building blocks -------------------------------------------------------------------------
-
-/** The store card's surface: the white lowest container, no border. */
-@Composable
-private fun BoardCard(
-    radius: Dp = 12.dp,
-    modifier: Modifier = Modifier,
-    content: @Composable ColumnScope.() -> Unit,
-) {
-  Card(
-      modifier = modifier.fillMaxWidth(),
-      shape = RoundedCornerShape(radius),
-      colors =
-          CardDefaults.cardColors(
-              containerColor = MaterialTheme.colorScheme.surfaceContainerLowest
-          ),
-  ) {
-    Column(content = content)
-  }
-}
 
 /** A section heading above its segmented group. */
 @Composable

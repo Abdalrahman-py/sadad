@@ -10,6 +10,7 @@ import com.sadad.app.data.ledger.PersonLedger
 import com.sadad.app.data.ledger.Refusal
 import com.sadad.app.data.ledger.WhatsAppPhone
 import com.sadad.app.feature.contactpicker.PickedContact
+import com.sadad.app.feature.quickadd.PendingEntries
 import com.sadad.ledger.Cents
 import com.sadad.ledger.ContactKind
 import com.sadad.ledger.ContactView
@@ -66,6 +67,7 @@ class ContactFormViewModel(
     private val saved: SavedStateHandle,
     private val contactId: String? = null,
     initialName: String = "",
+    private val pending: PendingEntries = PendingEntries(),
 ) : ViewModel() {
   private val appContext = context.applicationContext
   // The duplicate check reads Room, so one save runs at a time across the validation and the write.
@@ -97,6 +99,8 @@ class ContactFormViewModel(
     // Room holds the rows (ticket 168), so the person's own ledger flows it in; no whole store.
     viewModelScope.launch {
       val editing = contactId ?: return@launch
+      // A Debt still in its undo window locks the kind too. A failed write is retried by the save.
+      pending.settle(editing)
       val (contact, hasOpenDebt) =
           staff.observeEdited(editing).mapNotNull { it?.ledger?.contactAndDebts(editing) }.first()
       // First: no moment shows the person with the switch still free.
@@ -202,7 +206,13 @@ class ContactFormViewModel(
         val draft = validate() ?: return@launch
         mutable.update { it.copy(busy = true, message = null) }
         val editing = contactId
-        // Read again: a Debt may have opened since the form did.
+        // Read again: a Debt may have opened since the form did, or still be in its undo window.
+        if (editing != null && !pending.settle(editing)) {
+          mutable.update {
+            it.copy(busy = false, message = appContext.getString(R.string.contactform_failed))
+          }
+          return@launch
+        }
         val (contact, hasOpenDebt) =
             editing?.let { staff.observeEdited(it).first()?.ledger?.contactAndDebts(it) }
                 ?: (null to false)

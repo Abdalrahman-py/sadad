@@ -1,6 +1,7 @@
 package com.sadad.app.feature.notifications
 
 import androidx.compose.ui.test.ComposeTimeoutException
+import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -47,6 +48,34 @@ class NotificationsScreenTest {
     compose.onNodeWithText("لا توجد إشعارات استحقاق حالياً").assertIsDisplayed()
   }
 
+  /** Not isolated, the Arabic line draws the number before ₪. */
+  @Test
+  fun aReminderKeepsItsAmountLeftToRight() {
+    val reminders = DueReminders(File(temporary.root, "reminders.preferences_pb"), scope)
+    runBlocking {
+      reminders.record(
+          Reminder(
+              "store",
+              "debt",
+              "contact",
+              "سامي",
+              "المتجر",
+              Cents(123_450),
+              "2026-10-17",
+              "today",
+              1,
+          )
+      )
+    }
+    compose.setContent {
+      SadadTheme { WithAppSnackbar { NotificationsScreen(reminders, "store") } }
+    }
+    compose.waitUntil(10_000) {
+      compose.onAllNodesWithText("سامي").fetchSemanticsNodes().isNotEmpty()
+    }
+    compose.onNodeWithText("\u2066₪\u00A01,234.5\u2069", substring = true).assertIsDisplayed()
+  }
+
   @Test
   fun markDoneOffersUndoBeforeMovingTheReminderToTrash() {
     val reminders = DueReminders(File(temporary.root, "reminders.preferences_pb"), scope)
@@ -83,7 +112,8 @@ class NotificationsScreenTest {
       val tree = compose.onRoot().printToString()
       throw AssertionError("stored=$stored\n$tree\n$threads", timeout)
     }
-    compose.onNodeWithText("تحديد الإشعار كمكتمل").performClick()
+    // The whole row does its one thing, not only the word.
+    compose.onNodeWithText("سامي").assertHasClickAction().performClick()
     compose.onNodeWithText("تم حذف الإشعار ونقله إلى المحذوفات.").assertIsDisplayed()
     compose.onNodeWithText("تراجع").performClick()
     compose.onNodeWithText("سامي").assertIsDisplayed()

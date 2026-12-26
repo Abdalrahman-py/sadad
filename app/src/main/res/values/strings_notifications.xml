@@ -15,10 +15,9 @@
     <string name="reminder_undo">تراجع</string>
     <string name="refused_title">لم تُقبل على هذا الجهاز</string>
     <string name="refused_note">هذه الإدخالات غير محسوبة في أي رصيد.</string>
-    <!-- The amount and the date are isolated, so ₪ and the slashes keep their order in the line. -->
-    <string name="refused_debt">دين &#x2066;%1$s&#x2069;، &#x2066;%2$s&#x2069;</string>
-    <string name="refused_credit">رصيد من دفعة زائدة &#x2066;%1$s&#x2069;، &#x2066;%2$s&#x2069;</string>
-    <string name="refused_payment">دفعة &#x2066;%1$s&#x2069;، &#x2066;%2$s&#x2069;</string>
+    <string name="refused_debt">دين %1$s، %2$s</string>
+    <string name="refused_credit">رصيد من دفعة زائدة %1$s، %2$s</string>
+    <string name="refused_payment">دفعة %1$s، %2$s</string>
     <string name="refused_reason">مرفوضة: %1$s</string>
     <string name="refused_unsendable">لا يمكن إرسالها من هذا الجهاز.</string>
     <string name="refused_unknown_person">شخص غير موجود على هذا الجهاز</string>
