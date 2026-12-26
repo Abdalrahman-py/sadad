@@ -44,7 +44,8 @@ create table public.stores (
   allowed_devices integer not null default 1 check (allowed_devices between 1 and 50),
   permissions jsonb not null default '{}'::jsonb,
   revision bigint not null default 0,
-  created_at bigint not null default (extract(epoch from clock_timestamp()) * 1000)::bigint
+  created_at bigint not null default (extract(epoch from clock_timestamp()) * 1000)::bigint,
+  auto_approve_installs boolean not null default false
 );
 create unique index stores_username_ci on public.stores (lower(username));
 

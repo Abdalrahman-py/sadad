@@ -26,6 +26,7 @@ language sql stable security invoker set search_path = '' as $$
     'debtorLimit', s.debtor_limit,
     'allowedDevices', s.allowed_devices,
     'permissions', s.permissions,
+    'autoApproveInstalls', s.auto_approve_installs,
     'revision', s.revision,
     'createdAt', s.created_at,
     'subscriptionMode', s.subscription_mode,
@@ -61,6 +62,9 @@ begin
       when 'verified' then
         if jsonb_typeof(v) <> 'boolean' then raise exception 'invalid_input'; end if;
         s.verified := (v #>> '{}')::boolean;
+      when 'autoApproveInstalls' then
+        if jsonb_typeof(v) <> 'boolean' then raise exception 'invalid_input'; end if;
+        s.auto_approve_installs := (v #>> '{}')::boolean;
       when 'debtorLimit' then
         if jsonb_typeof(v) <> 'number' or (v #>> '{}')::numeric not between 0 and 1000000 or (v #>> '{}')::numeric % 1 <> 0 then
           raise exception 'invalid_input';
@@ -136,6 +140,7 @@ begin
     debtor_limit = s.debtor_limit,
     allowed_devices = s.allowed_devices,
     permissions = s.permissions,
+    auto_approve_installs = s.auto_approve_installs,
     subscription_mode = s.subscription_mode,
     subscription_started_at = s.subscription_started_at,
     subscription_expires_at = s.subscription_expires_at,

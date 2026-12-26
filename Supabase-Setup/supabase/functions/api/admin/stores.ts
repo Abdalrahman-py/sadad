@@ -48,6 +48,7 @@ const StoreSchema = z
     verified: z.boolean(),
     debtorLimit: z.number().int(),
     allowedDevices: z.number().int(),
+    autoApproveInstalls: z.boolean(),
     permissions: z.record(z.string(), z.boolean()),
     revision: z.number().int(),
     createdAt: z.number().int(),
@@ -122,6 +123,7 @@ const settings = {
   debtorLimit: z.number().int().min(0).max(1_000_000),
   allowedDevices: z.number().int().min(1).max(50),
   permissions: z.partialRecord(z.enum(PERMISSIONS), z.boolean()),
+  autoApproveInstalls: z.boolean(),
 };
 
 const SubscriptionDays = z.number().int().min(1).max(36500);
@@ -150,6 +152,7 @@ const UpdateStoreSchema = z
     debtorLimit: settings.debtorLimit.optional(),
     allowedDevices: settings.allowedDevices.optional(),
     permissions: settings.permissions.optional(),
+    autoApproveInstalls: settings.autoApproveInstalls.optional(),
     status: z.enum(["active", "suspended"]).optional(),
   })
   .refine((b) => Object.keys(b).length > 0)
