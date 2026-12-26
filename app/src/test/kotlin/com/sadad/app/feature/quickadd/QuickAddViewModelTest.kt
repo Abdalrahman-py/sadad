@@ -328,6 +328,11 @@ class QuickAddViewModelTest {
       store.awaitOutbox(2)
 
       val payloads = store.outbox.snapshot().map { it.command.payload() as PaymentCreate }
+      assertEquals(
+          "a payment without a credit stays independent",
+          listOf(emptyList<String>(), emptyList()),
+          store.outbox.snapshot().map { it.command.dependsOn },
+      )
       assertEquals(listOf(older, newer), payloads.map { it.debtId })
       assertEquals(listOf(Cents(10_000), Cents(2_000)), payloads.map { it.amountCents })
       assertEquals(CommandType.PAYMENT_CREATE, store.outbox.snapshot().first().type)
@@ -398,6 +403,11 @@ class QuickAddViewModelTest {
       assertEquals(Direction.PAYABLE, credit.direction)
       assertEquals(Cents(25_000), credit.amountCents)
       assertEquals(DebtOrigin.OVERPAYMENT, credit.origin)
+      assertEquals(
+          "the server must refuse the credit with its payment",
+          listOf(rows[0].operationId),
+          rows[1].command.dependsOn,
+      )
     }
   }
 
@@ -421,6 +431,83 @@ class QuickAddViewModelTest {
       val credit = rows.single().command.payload() as DebtCreate
       assertEquals(DebtOrigin.OVERPAYMENT, credit.origin)
       assertEquals("دفع عن أخيه", credit.note)
+      assertEquals("nothing to depend on", emptyList<String>(), rows.single().command.dependsOn)
+    }
+  }
+
+  @Test
+  fun anOverpaymentChainsItsPartsSoARefusedOneTakesTheCreditWithIt() = runTest {
+    TestGraph.signedIn().use { fixture ->
+      val contact = fixture.settledContact("خالد")
+      // Both Debts are still queued, so each part also waits for its own Debt.
+      val store = checkNotNull(fixture.graph.current.value)
+      store.seedDebt(contact, Direction.RECEIVABLE, Cents(10_000))
+      store.seedDebt(contact, Direction.RECEIVABLE, Cents(5_000))
+      val model = fixture.model(undoWindowMs = 50)
+      model.state.first { it.loaded && it.people.isNotEmpty() }
+      model.pick(contact)
+      model.toPayment()
+      model.state.first { it.overBalance == Cents(15_000) }
+      for (key in listOf("2", "0", "0")) model.press(key)
+
+      model.save(context)
+      store.awaitOutbox(5)
+
+      val rows = store.outbox.snapshot()
+      val (first, second, one, two, credit) = rows.map { it.operationId }
+      val dependsOn = rows.associate { it.operationId to it.command.dependsOn.toSet() }
+      assertEquals(setOf(first), dependsOn[one])
+      assertEquals(setOf(one, second), dependsOn[two])
+      assertEquals(setOf(two), dependsOn[credit])
+    }
+  }
+
+  @Test
+  fun anOverpaymentOfMoreDebtsThanTheServersDependencyCapStillChains() = runTest {
+    TestGraph.signedIn().use { fixture ->
+      val contact = java.util.UUID.nameUUIDFromBytes("many".toByteArray()).toString()
+      val debts =
+          (1..101).map { index ->
+            Events.accepted(
+                Commands.debtCreate(
+                    Events.origin,
+                    Events.at(1),
+                    contactId = contact,
+                    direction = Direction.RECEIVABLE,
+                    amount = Cents(100),
+                    entityId = java.util.UUID.randomUUID().toString(),
+                ),
+                index + 1L,
+            )
+          }
+      val person =
+          Events.accepted(
+              Commands.contactCreate(
+                  Events.origin,
+                  Events.at(0),
+                  name = "خالد",
+                  entityId = contact,
+              ),
+              1,
+          )
+      fixture.seed { applyPage(Events.page(listOf(person) + debts)) }
+      val store = checkNotNull(fixture.graph.current.value)
+      val model = fixture.model(undoWindowMs = 50)
+      model.state.first { it.loaded && it.people.isNotEmpty() }
+      model.pick(contact)
+      model.toPayment()
+      model.state.first { it.overBalance == Cents(10_100) }
+      for (key in listOf("2", "0", "0")) model.press(key)
+
+      model.save(context)
+      store.awaitOutbox(102)
+
+      val rows = store.outbox.snapshot()
+      assertEquals(CommandType.DEBT_CREATE, rows.last().type)
+      assertEquals(
+          listOf(emptyList<String>()) + rows.dropLast(1).map { listOf(it.operationId) },
+          rows.map { it.command.dependsOn },
+      )
     }
   }
 

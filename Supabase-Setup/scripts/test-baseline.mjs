@@ -919,6 +919,45 @@ try {
     }
   });
 
+  await check('A refused Payment refuses its Credit, and a spent Credit refuses the reversal', async () => {
+    await db.exec('reset role; begin');
+    try {
+      const person = command('contact.create', { kind: 'customer', name: 'عميل زيادة', phone: '' });
+      assert.equal((await apply(person)).status, 'accepted');
+      const debt = command('debt.create', { contactId: person.entityId, amountCents: 10000, direction: 'receivable' });
+      assert.equal((await apply(debt)).status, 'accepted');
+      // Two phones each record 150 on the Debt of 100: this one pays it first and keeps 50.
+      const paid = command('payment.create', { debtId: debt.entityId, amountCents: 10000, method: 'cash' });
+      assert.equal((await apply(paid)).status, 'accepted');
+      const credit = command('debt.create', { contactId: person.entityId, amountCents: 5000, direction: 'payable', origin: 'overpayment' }, { dependsOn: [paid.operationId] });
+      assert.equal((await apply(credit)).status, 'accepted');
+
+      const late = command('payment.create', { debtId: debt.entityId, amountCents: 10000, method: 'cash' });
+      assert.equal((await apply(late)).code, 'overpayment');
+      const lateCredit = command('debt.create', { contactId: person.entityId, amountCents: 5000, direction: 'payable', origin: 'overpayment' }, { dependsOn: [late.operationId] });
+      assert.equal((await apply(lateCredit)).code, 'dependency_rejected');
+
+      const next = command('debt.create', { contactId: person.entityId, amountCents: 1000, direction: 'receivable' });
+      assert.equal((await apply(next)).status, 'accepted');
+      assert.equal((await apply(command('debt.offset', { receivableDebtId: next.entityId, payableDebtId: credit.entityId, amountCents: 1000 }))).status, 'accepted');
+
+      const zero = command('debt.correct', { debtId: credit.entityId, amountCents: 0, reason: 'حذف دفعة' }, { expectedVersion: 1 });
+      assert.equal((await apply(zero)).code, 'below_paid_total');
+      const reverse = command('payment.reverse', { paymentId: paid.entityId, reason: 'حذف دفعة' }, { dependsOn: [zero.operationId] });
+      assert.equal((await apply(reverse)).code, 'dependency_rejected');
+
+      await db.exec('reset role');
+      assert.equal(await remaining(debt.entityId), 0, 'the payment still counts');
+      assert.equal(
+        (await db.query('select count(*)::int as n from public.sadid_debts where id = $1', [lateCredit.entityId])).rows[0].n,
+        0,
+        'the refused credit was never written',
+      );
+    } finally {
+      await db.exec('rollback; reset role');
+    }
+  });
+
   await check('Batch apply returns one receipt per operation and is idempotent on resend', async () => {
     const c1 = command('contact.create', { kind: 'customer', name: 'دفعة ١', phone: '' });
     const c2 = command('debt.create', { contactId: c1.entityId, amountCents: 2500, direction: 'receivable' }, { dependsOn: [c1.operationId] });
