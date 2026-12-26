@@ -121,6 +121,14 @@ class SettingsScreenTest {
       }
       scrollTo(hasTag(SettingsTags.MOVE_PLAY))
       scrollTo(hasTag(SettingsTags.MOVE_FINISH))
+      scrollTo(hasTag(SettingsTags.MOVE_FINISH))
+      compose.onNodeWithTag(SettingsTags.MOVE_FINISH).performClick()
+      compose.waitUntil(timeoutMillis = 10_000) { model.state.value.pending != null }
+      compose.onNodeWithTag(SettingsDialogTags.MOVE_CONFIRM).performClick()
+      compose.waitUntil(timeoutMillis = 10_000) {
+        model.state.value.move?.state == MoveState.FINISHED
+      }
+      compose.onNodeWithTag(SettingsTags.MOVE_FINISH).assertDoesNotExist()
       scrollTo(hasTag(SettingsTags.MOVE_CANCEL))
       compose.onNodeWithTag(SettingsTags.MOVE_CANCEL).performClick()
       compose.waitUntil(timeoutMillis = 10_000) {

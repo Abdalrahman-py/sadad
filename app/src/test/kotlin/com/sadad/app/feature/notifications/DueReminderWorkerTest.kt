@@ -150,6 +150,12 @@ class DueReminderWorkerTest {
       assertTrue(texts.any { it.contains("يستحق غداً: 50 ₪") })
       assertEquals(2, reminders.inbox(STORE_A).first().size)
       assertEquals(0, reminders.inbox(STORE_B).first().size)
+      // Cancelling the move resumes them.
+      manager.cancelAll()
+      fixture.graph.accounts.update(STORE_B) { it.copy(move = MoveState.NOT_STARTED) }
+      assertEquals(ListenableWorker.Result.success(), worker().doWork())
+      assertEquals(1, shadowOf(manager).allNotifications.size)
+      assertEquals(1, reminders.inbox(STORE_B).first().size)
       manager.cancelAll()
       assertEquals(ListenableWorker.Result.success(), worker().doWork())
       assertTrue(shadowOf(manager).allNotifications.isEmpty())
