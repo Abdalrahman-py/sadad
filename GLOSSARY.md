@@ -55,7 +55,9 @@ and the payment counts never include it. A Debt's remaining is `amount − payme
 **Installation** — a device identity scoped to project and store: a non-exportable P-256 key in the
 Android Keystore plus a stable UUID (`installations`, `Origin`). Every mobile ledger request carries a
 device signature over `ProofText`, and the installation must be enrolled and approved before it may
-write.
+write. An Installation is one app install, not a phone: a reinstall, or the same app under another
+package name, is a new Installation on the same phone. _Avoid_: phone, device (when an Installation
+is meant).
 
 **Operation** — one signed ledger command (`LedgerCommand`, built by `Commands`; stored in
 `sadid_operations` and `sadid_events`), carrying an `operationId`, an `entityId`, a `CommandType` and
