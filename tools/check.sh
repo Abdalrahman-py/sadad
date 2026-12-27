@@ -54,6 +54,14 @@ run_docs() {
       return 1
     fi
   done
+  # In app text «قيد» reads as "restriction"; an entry is «حركة» (GLOSSARY.md). «قيد الانتظار» is fine.
+  local qaid
+  qaid=$(git grep -nE "قيد|قيود" -- app/src/main | sed -E 's/قيد (الانتظار|التنفيذ|المراجعة|الإرسال)//g' | grep -E "قيد|قيود" || true)
+  if [[ -n "$qaid" ]]; then
+    echo "App text says قيد; say حركة:" >&2
+    echo "$qaid" >&2
+    return 1
+  fi
   # Keep the deployed baseline first; later schema changes ship as ordered migrations.
   migrations=$(git ls-files Supabase-Setup/supabase/migrations)
   if [[ "${migrations%%$'\n'*}" != Supabase-Setup/supabase/migrations/20261015000000_baseline.sql ]]; then
