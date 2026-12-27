@@ -104,7 +104,7 @@ class XlsxWriterDaysTest {
 
     val day = xml(entries.getValue("xl/worksheets/sheet2.xml"))
     val dayText = day.documentElement.textContent
-    assertTrue("time column", dayText.contains("09:15"))
+    assertTrue("time column", dayText.contains("9:15 ص"))
     assertTrue("contact name", dayText.contains("سامي"))
     assertTrue("debt label", dayText.contains("دين"))
     assertTrue("payment label", dayText.contains("دفعة"))

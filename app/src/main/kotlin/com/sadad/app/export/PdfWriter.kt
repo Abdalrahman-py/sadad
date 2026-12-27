@@ -10,12 +10,11 @@ import android.text.StaticLayout
 import android.text.TextDirectionHeuristics
 import android.text.TextPaint
 import android.text.TextUtils
+import com.sadad.app.ui.components.formatTime
 import com.sadad.ledger.Cents
 import java.io.OutputStream
 import java.time.LocalDate
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.util.Locale
 
 class PdfWriter(private val labels: ExportLabels) {
   private val geometry = PdfLayout()
@@ -119,7 +118,6 @@ class PdfWriter(private val labels: ExportLabels) {
           }
         }
       }
-      val time = DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT).withZone(zone)
       for (day in days) {
         val columns = geometry.dayColumns
         val rows =
@@ -127,7 +125,7 @@ class PdfWriter(private val labels: ExportLabels) {
               val isDebt = movement.kind == MovementKind.DEBT
               val cells =
                   listOf(
-                      time.format(movement.date),
+                      formatTime(movement.date, zone),
                       movement.contactName,
                       labels[movement.label],
                       (if (isDebt) movement.debt else movement.payment).decimal(),

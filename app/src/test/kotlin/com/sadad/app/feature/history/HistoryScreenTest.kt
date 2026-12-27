@@ -345,8 +345,8 @@ class HistoryScreenTest {
     // The type word is spoken, not drawn, and the time stands alone.
     compose.onAllNodesWithText("دين").assertCountEquals(0)
     compose.onAllNodesWithText("دفعة").assertCountEquals(0)
-    compose.onNodeWithText("14:05").assertIsDisplayed()
-    compose.onNodeWithText("14:06").assertIsDisplayed()
+    compose.onNodeWithText("2:05 م").assertIsDisplayed()
+    compose.onNodeWithText("2:06 م").assertIsDisplayed()
     for (id in listOf("d", "p")) {
       val node = compose.onNodeWithTag("history:movement:$id").fetchSemanticsNode()
       val texts = node.config.getOrNull(SemanticsProperties.Text)?.map { it.text }.orEmpty()

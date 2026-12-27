@@ -41,6 +41,6 @@ class LastSyncRowTest {
               .toInstant()
               .toEpochMilli()
     }
-    compose.onNodeWithText("آخر مزامنة ناجحة: 01/11/2026 · 14:35:22").assertIsDisplayed()
+    compose.onNodeWithText("آخر مزامنة ناجحة: 01/11/2026 · 2:35:22 م").assertIsDisplayed()
   }
 }
