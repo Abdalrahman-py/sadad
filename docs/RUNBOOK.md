@@ -268,7 +268,7 @@ gh run download <run-id> -R Abdalrahman-py/sadad --name Sadad-X.Y.Z-play-bundle 
 ويفحص التوقيع والصلاحيات ومحاذاة 16 KiB والمعرّف `e.sadad.app`. أول تشغيل له **غير محقّق**.
 
 خاصيتا البناء: `SADAD_APPLICATION_ID` (الافتراضي `com.sadad.app`)، و`SADAD_OLD_APP=true` للاسم «سدد (القديم)»
-والأيقونة الرمادية في إصدار `com.sadad.app` لاحق؛ لا سير يمرّر الثانية بعد.
+والأيقونة الرمادية في إصدار `com.sadad.app` لاحق؛ `android-release.yml` يمرّرها منذ v1.5.0.
 
 ### إصدار الانتقال من التطبيق القديم
 
