@@ -26,10 +26,10 @@
 | --- | --- | --- |
 | تطبيق Android (Kotlin، المرحلة 3) | `app/src/main/kotlin/com/sadad/app/` | `MainActivity`، `SadadApplication` |
 | قلب الدفتر بـKotlin (المرحلة 3) | `ledger-core/` (`com.sadad.ledger`) | `Commands`، `ProofText`، `Cents`، `LedgerState`، `PaymentAllocation` |
-| وظيفة Edge الوحيدة `api` (Hono + zod) | `functions/api/app.ts` | `createApp()`، المسارات تحت `/v1` |
-| مسارات الهاتف: التسجيل والترخيص والعمليات الموقّعة | `functions/api/mobile.ts` + `proof.ts` | `registerMobileRoutes()`، `verifyProof()` |
-| مسارات الإدارة والحساب | `functions/api/admin.ts` + `admin/` + `account.ts` | `registerAdminRoutes()`، `registerAccountRoutes()` |
-| العقد (OpenAPI ورموز الأخطاء) | `contract/` | `openapi.json` يولَّد بـ`functions/api/generate_openapi.ts` |
+| وظيفة Edge الوحيدة `api` (Hono + zod) | `Supabase-Setup/supabase/functions/api/app.ts` | `createApp()`، المسارات تحت `/v1` |
+| مسارات الهاتف: التسجيل والترخيص والعمليات الموقّعة | `Supabase-Setup/supabase/functions/api/mobile.ts` + `proof.ts` | `registerMobileRoutes()`، `verifyProof()` |
+| مسارات الإدارة والحساب | `Supabase-Setup/supabase/functions/api/admin.ts` + `admin/` + `account.ts` | `registerAdminRoutes()`، `registerAccountRoutes()` |
+| العقد (OpenAPI ورموز الأخطاء) | `contract/` | `openapi.json` يولَّد بـ`Supabase-Setup/supabase/functions/api/generate_openapi.ts` |
 | لوحة الإدارة | `server/public/src/` (`main.tsx`، `screens/`، `controller.ts`) | `App()` و`Shell()`؛ قواعد React وCSP في `docs/adr/003-dashboard-hosting.md`؛ `npm run build` داخل `server/public/` |
 | المخطط | `Supabase-Setup/supabase/schemas/*.sql` | عدّل `schemas/` وأضف ترحيلًا بعد الأساس المجمد في `migrations/`؛ شغّل فحص قاعدة البيانات بعد موافقة الإنسان |
 
@@ -41,6 +41,7 @@
 ```
 
 - `./tools/check.sh` هو البوابة الموحدة محليًا وفي CI، ويشغّل CI جميع أقسامه.
+- لانتظار فحوص PR: `./tools/ci-wait.sh <pr>` (ينتظر `ci-ok` و`scope` ويتوقف عند أي خطأ من `gh`)، ولانتظار تشغيل: `gh run watch <id> --interval 60 --exit-status`. لا تكتب حلقة انتظار من عندك. بعد اعتماد المراجعة يكفي `gh pr merge <pr> --auto --merge`.
 - مرة لكل نسخة: `git config core.hooksPath tools/git-hooks`. يفحص الخطاف تنسيق الملفات المُجهّزة قبل كل commit، بأوامر قسم `format` نفسها.
 - النشر يدوي عبر `.github/workflows/supabase-deploy.yml` (`workflow_dispatch` من `main`): يشغّل `./tools/check.sh database edge`، ثم ينتظر موافقة مراجعي بيئة `production` قبل `supabase db push` و`supabase functions deploy api`.
 - `main` خط الإصدار المستقر و`dev` خط التثبيت للفريق: كل دفعة إلى `dev` تنشر `team-latest` بحزمة `com.sadad.app.debug` موقّعة بمفتاح الفريق (`.github/workflows/team-release.yml`)؛ لا تدفع إلى `main` مباشرة.
