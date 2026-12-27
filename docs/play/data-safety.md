@@ -9,9 +9,9 @@ Every answer matches the code at the commit that adds this file; the review note
 | --- | --- |
 | Does your app collect or share any of the required user data types? | Yes |
 | Is all of the user data collected by your app encrypted in transit? | Yes |
-| Do you provide a way for users to request that their data is deleted? | Yes: email request, see the privacy page section «حذف المتجر وبياناته» (`/privacy#delete`) |
+| Do you provide a way for users to request that their data is deleted? | Yes: email request, see https://sites.google.com/view/sadad-privacy-policy/delete |
 | Account creation method | Accounts are created by the store admin outside the app (username and password) |
-| Delete account URL | `https://abdalrahman-py.github.io/sadad/privacy#delete` |
+| Delete account URL | `https://sites.google.com/view/sadad-privacy-policy/delete` |
 
 ## Data types
 
