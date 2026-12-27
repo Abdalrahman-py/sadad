@@ -1,10 +1,9 @@
 package com.sadad.app.export
 
+import com.sadad.app.ui.components.formatTime
 import java.io.FilterOutputStream
 import java.io.OutputStream
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.util.Locale
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
@@ -189,7 +188,6 @@ class XlsxWriter(private val labels: ExportLabels) {
         ),
         header = true,
     )
-    val time = DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT).withZone(zone)
     var number = 5
     for (movement in day.movements) {
       val isDebt = movement.kind == MovementKind.DEBT
@@ -197,7 +195,7 @@ class XlsxWriter(private val labels: ExportLabels) {
           number++,
           TableRow(
               listOf(
-                  time.format(movement.date),
+                  formatTime(movement.date, zone),
                   movement.contactName,
                   labels[movement.label],
                   (if (isDebt) movement.debt else movement.payment).decimal(),

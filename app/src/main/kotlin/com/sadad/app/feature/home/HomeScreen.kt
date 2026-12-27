@@ -60,9 +60,7 @@ import com.sadad.app.ui.components.segmentShape
 import com.sadad.app.ui.components.toneColor
 import com.sadad.app.ui.theme.bold
 import com.sadad.ledger.Cents
-import java.time.Instant
 import java.time.LocalDate
-import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
@@ -212,7 +210,7 @@ private fun OfflineBanner(offline: HomeOffline) {
         val until = offline.leaseEndsAt
         Text(
             if (until == null) stringResource(R.string.home_offline_body_no_time)
-            else stringResource(R.string.home_offline_body, clockTime(until.toEpochMilli())),
+            else stringResource(R.string.home_offline_body, formatTime(until)),
             style = MaterialTheme.typography.bodySmall,
         )
       }
@@ -429,13 +427,6 @@ internal fun entriesLabel(count: Int): String =
 
 /** «الاثنين 14 ديسمبر»: weekday, day and month in Arabic with Latin digits, no year. */
 internal fun dayName(day: LocalDate): String = DAY_FORMAT.format(day)
-
-/** «8:00 م»: the time the offline window closes, in the phone's zone. */
-internal fun clockTime(epochMillis: Long, zone: ZoneId = ZoneId.systemDefault()): String =
-    TIME_FORMAT.withZone(zone).format(Instant.ofEpochMilli(epochMillis))
-
-private val TIME_FORMAT: DateTimeFormatter =
-    DateTimeFormatter.ofPattern("h:mm a", Locale.forLanguageTag("ar-u-nu-latn"))
 
 private val DAY_FORMAT: DateTimeFormatter =
     DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.forLanguageTag("ar-u-nu-latn"))

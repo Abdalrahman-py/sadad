@@ -336,7 +336,10 @@ internal fun LazyListScope.devicesSection(devices: DevicesSlice, navigation: Set
             else
                 stringResource(
                     R.string.settings_sync_last,
-                    DateTimeFormatter.ofPattern("dd/MM/yyyy · HH:mm:ss", Locale.US)
+                    DateTimeFormatter.ofPattern(
+                            "dd/MM/yyyy · h:mm:ss a",
+                            Locale.forLanguageTag("ar-u-nu-latn"),
+                        )
                         .withZone(ZoneId.systemDefault())
                         .format(Instant.ofEpochMilli(lastSync)),
                 ),

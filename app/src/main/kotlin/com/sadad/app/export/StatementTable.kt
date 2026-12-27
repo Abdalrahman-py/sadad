@@ -1,5 +1,6 @@
 package com.sadad.app.export
 
+import com.sadad.app.ui.components.formatTime
 import com.sadad.ledger.Cents
 import com.sadad.ledger.Direction
 import java.math.BigDecimal
@@ -41,8 +42,7 @@ internal fun ContactStatement.tableRows(labels: ExportLabels): Sequence<TableRow
           setOf(4),
       )
   )
-  val date =
-      DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm", Locale.ROOT).withZone(ZoneId.systemDefault())
+  val date = DateTimeFormatter.ofPattern("dd/MM/yyyy", Locale.ROOT).withZone(ZoneId.systemDefault())
   for (row in rows) {
     val isDebt = row.kind == MovementKind.DEBT
     val note =
@@ -58,7 +58,7 @@ internal fun ContactStatement.tableRows(labels: ExportLabels): Sequence<TableRow
     yield(
         TableRow(
             listOf(
-                date.format(row.date),
+                "${date.format(row.date)} ${formatTime(row.date)}",
                 labels[if (isDebt) ExportLabel.DEBT else ExportLabel.PAYMENT],
                 if (isDebt) row.debt.decimal() else "",
                 if (isDebt) "" else row.payment.decimal(),

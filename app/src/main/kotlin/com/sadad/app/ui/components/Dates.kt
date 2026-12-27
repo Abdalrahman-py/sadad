@@ -7,7 +7,8 @@ import java.time.format.DateTimeFormatter
 import java.time.format.DateTimeParseException
 import java.util.Locale
 
-private val TIME_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm", Locale.US)
+private val TIME_FORMAT: DateTimeFormatter =
+    DateTimeFormatter.ofPattern("h:mm a", Locale.forLanguageTag("ar-u-nu-latn"))
 
 private val DAY_MONTH: DateTimeFormatter =
     DateTimeFormatter.ofPattern("d MMMM", Locale.forLanguageTag("ar-u-nu-latn"))
@@ -19,7 +20,7 @@ fun formatDayMonth(date: LocalDate): String = DAY_MONTH.format(date)
 fun formatDayMonthAndOtherYear(date: LocalDate, today: LocalDate = LocalDate.now()): String =
     if (date.year == today.year) formatDayMonth(date) else "${formatDayMonth(date)} ${date.year}"
 
-/** `HH:mm` with Latin digits, in the device time zone. */
+/** «2:05 م»: 12-hour time with Latin digits, in the device time zone. */
 fun formatTime(instant: Instant, zone: ZoneId = ZoneId.systemDefault()): String =
     TIME_FORMAT.withZone(zone).format(instant)
 
