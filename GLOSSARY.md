@@ -110,6 +110,27 @@ _Avoid_: Activity, history (in prose), transactions.
 in the Outbox as held: shown and counted as pending, not sent, and Undo discards it without a trace.
 _Avoid_: draft, unsaved entry.
 
+## Access (agreed 2026-12-28, not built yet)
+
+**Owner** — the one person behind a Store, identified by a phone number. One login per Store.
+_Avoid_: staff, worker, user (as a role).
+
+**Active phone** — the one phone that may record for a Store. Signing in on another phone moves this
+role to it. _Avoid_: approved device (for Store owners).
+
+**Plan** — what a Store is on: Trial, Monthly, Yearly or Lifetime. Every Store has exactly one.
+
+**Trial** — the first 14 days of a Store that signed itself up, accepted by the Owner at sign-up.
+One per phone number. It is its own Plan, never counted as a paid one.
+
+**Grace** — the 7 days after a paid Plan's period ends. Everything works and the app warns. A Trial
+has no Grace; the app warns during its last 3 days.
+
+**Expired** — after Grace, or when a Trial ends: no new entries. Reading, sync and sign-in still work.
+_Avoid_: suspended, paused (for unpaid).
+
+**Frozen** — a Store the Sadad team has stopped by hand, separate from unpaid.
+
 ## Architecture
 
 **Module** — anything with an interface and an implementation: a function, class, package, or a
