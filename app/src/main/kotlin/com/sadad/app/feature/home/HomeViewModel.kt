@@ -5,14 +5,13 @@ import androidx.lifecycle.viewModelScope
 import com.sadad.app.data.ledger.OutboxState
 import com.sadad.app.data.sync.SyncStatus
 import com.sadad.app.feature.history.HistoryMovement
+import com.sadad.app.ui.components.followDays
 import com.sadad.ledger.Cents
 import java.time.Clock
-import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -86,15 +85,7 @@ internal constructor(
   fun toggleExpanded() = expanded.update { !it }
 
   /** The screen cancels this wait when hidden and restarts it on return; it wakes at midnight. */
-  suspend fun followToday() {
-    while (true) {
-      day.value = dayNow()
-      val current = clockNow()
-      val now = current.instant().atZone(current.zone)
-      val midnight = now.toLocalDate().plusDays(1).atStartOfDay(current.zone)
-      delay(Duration.between(now, midnight).toMillis().coerceAtLeast(1_000))
-    }
-  }
+  suspend fun followToday() = followDays(::clockNow) { day.value = dayNow() }
 
   /**
    * Set by a pull, cleared when a pass ends or sync is offline. The background pass that runs every

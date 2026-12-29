@@ -46,7 +46,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
@@ -67,21 +66,20 @@ import com.sadad.app.ui.components.ButtonsRow
 import com.sadad.app.ui.components.CentredEmpty
 import com.sadad.app.ui.components.Chip
 import com.sadad.app.ui.components.ChipRow
+import com.sadad.app.ui.components.DayHeading
 import com.sadad.app.ui.components.MoneyText
 import com.sadad.app.ui.components.MovementRow
 import com.sadad.app.ui.components.SadadFieldHint
 import com.sadad.app.ui.components.SegmentedGap
+import com.sadad.app.ui.components.formatDate
 import com.sadad.app.ui.components.formatDayMonth
 import com.sadad.app.ui.components.formatShekels
 import com.sadad.app.ui.components.formatSignedAmount
 import com.sadad.app.ui.components.formatTime
 import com.sadad.app.ui.components.sadadPageBackground
-import com.sadad.app.ui.theme.bold
 import com.sadad.ledger.Cents
 import java.time.LocalDate
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.util.Locale
 
 object HistoryTags {
   const val SEARCH = "history:search"
@@ -196,7 +194,7 @@ fun HistoryContent(
         if (state.loaded && state.movements.isEmpty()) {
           // Nothing names the period at its default, so today's heading stays on an empty day.
           if (state.period == Period.Day(state.today) && state.query.isEmpty()) {
-            item(key = "day:${state.today}") { DayHeading(state.today, state.today) }
+            item(key = "day:${state.today}") { HistoryDayHeading(state.today, state.today) }
           }
           item(key = "empty") {
             // Most of the page under the filters, so the line sits near its middle, not at the top.
@@ -214,7 +212,7 @@ fun HistoryContent(
           }
         }
         for ((day, rows) in movementDays(state.movements)) {
-          item(key = "day:$day") { DayHeading(day, state.today) }
+          item(key = "day:$day") { HistoryDayHeading(day, state.today) }
           itemsIndexed(rows, key = { _, it -> "${it.kind}:${it.id}" }) { index, movement ->
             HistoryMovementRow(movement, index, rows.size, onOpenContact)
           }
@@ -239,18 +237,13 @@ fun HistoryContent(
   }
 }
 
-/** A day group's one heading line; today's says so. */
+/** Today's heading says so. */
 @Composable
-private fun DayHeading(day: LocalDate, today: LocalDate) {
-  Text(
+private fun HistoryDayHeading(day: LocalDate, today: LocalDate) {
+  DayHeading(
       if (day == today) stringResource(R.string.history_today_heading, formatDayMonth(day))
-      else DAY_FORMAT.format(day),
-      style = MaterialTheme.typography.titleMedium.bold(),
-      color = MaterialTheme.colorScheme.onSurface,
-      modifier =
-          Modifier.padding(top = 12.dp, bottom = 4.dp).testTag("history:day:$day").semantics {
-            heading()
-          },
+      else formatDate(day),
+      Modifier.testTag("history:day:$day"),
   )
 }
 
@@ -327,7 +320,7 @@ private fun HistoryFilters(
           // [periodLabel] calls every day «اليوم», so another day is named by its date.
           val period = state.period
           ActiveFilterChip(
-              if (period is Period.Day) DAY_FORMAT.format(period.date)
+              if (period is Period.Day) formatDate(period.date)
               else periodLabel(LocalContext.current, period),
               onClear = { onPreset(PeriodPreset.DAY) },
               modifier = Modifier.testTag(HistoryTags.PERIOD),
@@ -534,16 +527,14 @@ internal fun periodLabel(context: Context, period: Period): String =
       is Period.Year -> context.getString(R.string.history_period_year)
       Period.All -> context.getString(R.string.history_period_all)
       is Period.Custom ->
-          if (period.from == period.to) DAY_FORMAT.format(period.from)
+          if (period.from == period.to) formatDate(period.from)
           else
               context.getString(
                   R.string.history_period_custom_range,
-                  DAY_FORMAT.format(period.from),
-                  DAY_FORMAT.format(period.to),
+                  formatDate(period.from),
+                  formatDate(period.to),
               )
     }
-
-private val DAY_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("dd/MM/yyyy", Locale.US)
 
 @Composable
 private fun historyViewModel(): HistoryViewModel {

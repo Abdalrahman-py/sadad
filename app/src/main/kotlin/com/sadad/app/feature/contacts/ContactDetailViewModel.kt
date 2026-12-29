@@ -14,6 +14,7 @@ import com.sadad.app.export.MovementKind
 import com.sadad.app.export.StatementExport
 import com.sadad.app.export.StatementHeader
 import com.sadad.app.feature.quickadd.PendingEntries
+import com.sadad.app.ui.components.followDays
 import com.sadad.app.ui.components.formatShekels
 import com.sadad.ledger.Cents
 import com.sadad.ledger.Commands
@@ -23,9 +24,9 @@ import com.sadad.ledger.DebtView
 import com.sadad.ledger.Direction
 import com.sadad.ledger.LedgerView
 import com.sadad.ledger.PaymentMethod
+import java.time.Clock
 import java.time.Instant
-import java.time.YearMonth
-import java.time.ZoneId
+import java.time.LocalDate
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -84,12 +85,11 @@ data class ContactMovement(
     val isSettled: Boolean = false,
 )
 
-/** One timeline row as the screen shows it: a month header or a movement with its after-balance. */
-sealed interface ContactTimelineRow {
-  data class Month(val month: YearMonth) : ContactTimelineRow
+/** A movement as the timeline shows it, with the balance it left behind. */
+data class ContactRow(val movement: ContactMovement, val balanceAfter: Long)
 
-  data class Movement(val movement: ContactMovement, val balanceAfter: Long) : ContactTimelineRow
-}
+/** One day of the timeline: its heading's date and its rows. */
+data class ContactDay(val day: LocalDate, val rows: List<ContactRow>)
 
 data class ContactDetailState(
     val loaded: Boolean = false,
@@ -105,9 +105,10 @@ data class ContactDetailState(
     val balance: Cents = Cents.ZERO,
     val payable: Cents = Cents.ZERO,
     val movements: List<ContactMovement> = emptyList(),
-    /** The open rows, under their month headers; [settledTimeline] holds the rest. */
-    val timeline: List<ContactTimelineRow> = emptyList(),
-    val settledTimeline: List<ContactTimelineRow> = emptyList(),
+    /** The open rows by day; [settledTimeline] holds the rest. */
+    val timeline: List<ContactDay> = emptyList(),
+    val settledTimeline: List<ContactDay> = emptyList(),
+    val today: LocalDate = LocalDate.now(),
     val settledCount: Int = 0,
     val isSupplier: Boolean = false,
     val canRegisterPayments: Boolean = true,
@@ -165,6 +166,7 @@ class ContactDetailViewModel(
      */
     private val shareStatement: StatementShareCall = StatementExport::sharePdf,
     private val pending: PendingEntries = PendingEntries(),
+    private val clock: Clock? = null,
 ) : ViewModel() {
   private data class Dialogs(
       val settleFirst: Cents? = null,
@@ -181,6 +183,8 @@ class ContactDetailViewModel(
   )
 
   private val dialogs = MutableStateFlow(Dialogs())
+  private val today = MutableStateFlow(dayOf(clockNow().instant()))
+
   private val mutable = MutableStateFlow(ContactDetailState())
   val state: StateFlow<ContactDetailState> = mutable.asStateFlow()
 
@@ -241,6 +245,7 @@ class ContactDetailViewModel(
                     done = ui.done,
                 )
           }
+          .combine(today) { state, day -> state.copy(today = day) }
           .flowOn(Dispatchers.Default)
           .collect { mutable.value = it }
     }
@@ -682,8 +687,8 @@ class ContactDetailViewModel(
         balance = Cents(summary.openReceivable),
         payable = Cents(summary.openPayable),
         movements = ordered,
-        timeline = timelineRows(open, after),
-        settledTimeline = timelineRows(settled, after),
+        timeline = timelineDays(open, after),
+        settledTimeline = timelineDays(settled, after),
         settledCount = settled.size,
         // The saved kind, which the edit form changes: a customer's «له» credit is payable too.
         isSupplier = contact.kind == ContactKind.SUPPLIER,
@@ -700,18 +705,20 @@ class ContactDetailViewModel(
     )
   }
 
-  /** [movements] in their order, each month under its header. */
-  private fun timelineRows(movements: List<ContactMovement>, after: Map<String, Long>) = buildList {
-    var month: YearMonth? = null
-    for (movement in movements) {
-      val its = YearMonth.from(movement.createdAt.atZone(ZoneId.systemDefault()))
-      if (its != month) {
-        month = its
-        add(ContactTimelineRow.Month(its))
-      }
-      add(ContactTimelineRow.Movement(movement, after[movement.id] ?: 0L))
-    }
-  }
+  /** [movements] in their order, grouped by day. */
+  private fun timelineDays(movements: List<ContactMovement>, after: Map<String, Long>) =
+      movements
+          .groupBy { dayOf(it.createdAt) }
+          .map { (day, sameDay) ->
+            ContactDay(day, sameDay.map { ContactRow(it, after[it.id] ?: 0L) })
+          }
+
+  /** The screen cancels this wait when hidden and restarts it on return. */
+  suspend fun followToday() = followDays(::clockNow) { today.value = dayOf(clockNow().instant()) }
+
+  private fun clockNow(): Clock = clock ?: Clock.systemDefaultZone()
+
+  private fun dayOf(instant: Instant): LocalDate = instant.atZone(clockNow().zone).toLocalDate()
 
   private fun refusalText(error: Throwable): String =
       when (error) {

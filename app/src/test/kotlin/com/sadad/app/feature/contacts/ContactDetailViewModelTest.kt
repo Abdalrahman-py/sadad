@@ -32,7 +32,6 @@ import com.sadad.ledger.Direction
 import com.sadad.ledger.LedgerView
 import com.sadad.ledger.PaymentReverse
 import java.time.Instant
-import java.time.YearMonth
 import java.time.ZoneId
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
@@ -1105,7 +1104,7 @@ class ContactDetailViewModelTest {
   }
 
   @Test
-  fun theTimelineRowsCarryMonthHeadersAndBalancesAfterInBothOrders() = runTest {
+  fun theTimelineGroupsByDayWithBalancesAfter() = runTest {
     TestGraph.signedIn().use { fixture ->
       val person = contact("سامي", contactId(1), minute = 0)
       val octDebt = debt(person.entityId, 10_000, id = contactId(11), minute = 0)
@@ -1127,41 +1126,16 @@ class ContactDetailViewModelTest {
               }
       val newest = model.state.first { it.loaded && it.movements.size == 3 }
 
-      val octMonth = YearMonth.from(Events.at(0).atZone(ZoneId.systemDefault()))
-      val novMonth = YearMonth.from(Events.at(43_200).atZone(ZoneId.systemDefault()))
-      val expected =
-          mapOf(
-              octDebt.entityId to 10_000L,
-              octPayment.entityId to 6_000L,
-              novPayable.entityId to 4_000L,
-          )
+      val octDay = Events.at(0).atZone(ZoneId.systemDefault()).toLocalDate()
+      val novDay = Events.at(43_200).atZone(ZoneId.systemDefault()).toLocalDate()
 
-      assertEquals(5, newest.timeline.size)
-      assertTrue(newest.timeline[0] is ContactTimelineRow.Month)
-      assertEquals(novMonth, (newest.timeline[0] as ContactTimelineRow.Month).month)
-      assertTrue(newest.timeline[1] is ContactTimelineRow.Movement)
+      assertEquals(listOf(novDay, octDay), newest.timeline.map { it.day })
+      assertEquals(listOf(novPayable.entityId), ids(newest.timeline.take(1)))
+      assertEquals(listOf(octPayment.entityId, octDebt.entityId), ids(newest.timeline.drop(1)))
       assertEquals(
-          novPayable.entityId,
-          (newest.timeline[1] as ContactTimelineRow.Movement).movement.id,
+          listOf(4_000L, 6_000L, 10_000L),
+          newest.timeline.flatMap { it.rows }.map { it.balanceAfter },
       )
-      assertEquals(4_000L, (newest.timeline[1] as ContactTimelineRow.Movement).balanceAfter)
-      assertTrue(newest.timeline[2] is ContactTimelineRow.Month)
-      assertEquals(octMonth, (newest.timeline[2] as ContactTimelineRow.Month).month)
-      assertTrue(newest.timeline[3] is ContactTimelineRow.Movement)
-      assertEquals(
-          octPayment.entityId,
-          (newest.timeline[3] as ContactTimelineRow.Movement).movement.id,
-      )
-      assertEquals(6_000L, (newest.timeline[3] as ContactTimelineRow.Movement).balanceAfter)
-      assertTrue(newest.timeline[4] is ContactTimelineRow.Movement)
-      assertEquals(
-          octDebt.entityId,
-          (newest.timeline[4] as ContactTimelineRow.Movement).movement.id,
-      )
-      assertEquals(10_000L, (newest.timeline[4] as ContactTimelineRow.Movement).balanceAfter)
-      newest.timeline.filterIsInstance<ContactTimelineRow.Movement>().forEach { row ->
-        assertEquals(expected[row.movement.id], row.balanceAfter)
-      }
     }
   }
 
@@ -1267,7 +1241,7 @@ class ContactDetailViewModelTest {
       val state = modelFor(fixture, person.entityId).state.first { it.movements.size == 3 }
       val rows =
           (state.timeline + state.settledTimeline)
-              .filterIsInstance<ContactTimelineRow.Movement>()
+              .flatMap { it.rows }
               .associateBy { it.movement.id }
       assertEquals(Cents(3_000), rows.getValue(second.entityId).movement.left)
       assertNull(rows.getValue(first.entityId).movement.left)
@@ -1284,8 +1258,7 @@ class ContactDetailViewModelTest {
         fixture.closeWithStore(it.viewModelScope)
       }
 
-  private fun ids(rows: List<ContactTimelineRow>) =
-      rows.filterIsInstance<ContactTimelineRow.Movement>().map { it.movement.id }
+  private fun ids(days: List<ContactDay>) = days.flatMap { it.rows }.map { it.movement.id }
 
   private fun ContactDetailViewModel.deleteConfirmed(movementId: String) {
     askDeleteMovement(movementId)
