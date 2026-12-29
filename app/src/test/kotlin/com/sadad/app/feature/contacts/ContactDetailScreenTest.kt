@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.lifecycle.viewModelScope
 import androidx.test.core.app.ApplicationProvider
 import com.sadad.app.R
+import com.sadad.app.data.db.Events
 import com.sadad.app.data.ledger.ContactRecords
 import com.sadad.app.data.session.StoredInstallation
 import com.sadad.app.feature.auth.MainDispatcherRule
@@ -54,6 +55,7 @@ import com.sadad.app.ui.WithAppSnackbar
 import com.sadad.app.ui.components.HERO_FIGURE_TAG
 import com.sadad.app.ui.components.HERO_LABEL_TAG
 import com.sadad.app.ui.components.WithTopBarActions
+import com.sadad.app.ui.components.formatDayMonthAndOtherYear
 import com.sadad.app.ui.components.formatShekels
 import com.sadad.app.ui.theme.SadadTheme
 import com.sadad.ledger.Cents
@@ -61,7 +63,9 @@ import com.sadad.ledger.ContactKind
 import com.sadad.ledger.Direction
 import com.sadad.ledger.LedgerCommand
 import java.io.File
+import java.time.Clock
 import java.time.Duration
+import java.time.ZoneId
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -818,7 +822,7 @@ class ContactDetailScreenTest {
   }
 
   @Test
-  fun theMovementsHeadingSharesItsLineWithTheNewestMonth() {
+  fun aDaysHeadingStandsBetweenTheMovementsTitleAndItsRows() {
     val person = contact("سامي", contactId(1), minute = 0)
     val fixture = runBlocking {
       TestGraph.signedIn().also {
@@ -829,12 +833,43 @@ class ContactDetailScreenTest {
       val model = model(fixture, person.entityId)
       compose.setContent { SadadTheme { ContactDetailScreen(model, {}, {}, {}, {}) } }
       compose.waitUntil(10_000) { model.state.value.movements.size == 1 }
-      val month = model.state.value.timeline.first() as ContactTimelineRow.Month
-      compose.onNodeWithTag(ContactsTag.MOVEMENTS).performScrollToNode(hasText("الحركات"))
-      val heading = compose.onNodeWithText("الحركات").getUnclippedBoundsInRoot()
-      val date =
-          compose.onNodeWithText("${month.month.year}", substring = true).getUnclippedBoundsInRoot()
-      assertTrue("$heading $date", date.top < heading.bottom && heading.top < date.bottom)
+      val day = formatDayMonthAndOtherYear(model.state.value.timeline.single().day)
+      compose.onNodeWithTag(ContactsTag.MOVEMENTS).performScrollToNode(hasText(day))
+      val title = compose.onNodeWithText("الحركات").getUnclippedBoundsInRoot()
+      val heading = compose.onNodeWithText(day).getUnclippedBoundsInRoot()
+      assertTrue("$title $heading", heading.top >= title.bottom)
+    }
+  }
+
+  @Test
+  fun todayAndYesterdayAreNamedByTheClocksDay() {
+    val person = contact("سامي", contactId(1), minute = 0)
+    val fixture = runBlocking {
+      TestGraph.signedIn().also {
+        it.seedCommands(
+            listOf(
+                person,
+                debt(person.entityId, 7_000, id = contactId(11), minute = 1),
+                debt(person.entityId, 2_000, id = contactId(12), minute = 1_441),
+            )
+        )
+      }
+    }
+    fixture.use {
+      val model =
+          ContactDetailViewModel(
+                  fixture.graph.contactDetailSource(),
+                  person.entityId,
+                  context,
+                  clock = Clock.fixed(Events.at(1_441), ZoneId.systemDefault()),
+              )
+              .also { fixture.closeWithStore(it.viewModelScope) }
+      compose.setContent { SadadTheme { ContactDetailScreen(model, {}, {}, {}, {}) } }
+      compose.waitUntil(10_000) { model.state.value.movements.size == 2 }
+      for (title in listOf("اليوم", "أمس")) {
+        compose.onNodeWithTag(ContactsTag.MOVEMENTS).performScrollToNode(hasText(title))
+        compose.onNodeWithText(title).assertIsDisplayed()
+      }
     }
   }
 
