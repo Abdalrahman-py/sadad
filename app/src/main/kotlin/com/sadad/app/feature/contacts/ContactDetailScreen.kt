@@ -3,7 +3,6 @@ package com.sadad.app.feature.contacts
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,8 +18,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyItemScope
-import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -57,7 +54,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.platform.ViewConfiguration
@@ -72,6 +68,9 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
@@ -85,23 +84,17 @@ import com.sadad.app.ui.TopBarActions
 import com.sadad.app.ui.components.ConfirmDialog
 import com.sadad.app.ui.components.EmptyState
 import com.sadad.app.ui.components.HeroBox
-import com.sadad.app.ui.components.MoneyText
-import com.sadad.app.ui.components.MovementRow
 import com.sadad.app.ui.components.PersonAvatar
 import com.sadad.app.ui.components.SadadButton
 import com.sadad.app.ui.components.SadadButtonStyle
 import com.sadad.app.ui.components.SegmentedGap
 import com.sadad.app.ui.components.StickyActions
 import com.sadad.app.ui.components.balanceWord
-import com.sadad.app.ui.components.formatAmount
 import com.sadad.app.ui.components.formatCents
 import com.sadad.app.ui.components.formatShekels
-import com.sadad.app.ui.components.formatTime
 import com.sadad.app.ui.components.toneColor
 import com.sadad.app.ui.theme.SETTLED_ALPHA
 import com.sadad.ledger.Cents
-import com.sadad.ledger.PaymentMethod
-import java.time.YearMonth
 import kotlinx.coroutines.launch
 
 internal object ContactsTag {
@@ -148,6 +141,10 @@ internal fun ContactDetailScreen(
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
   LaunchedEffect(state.done) { if (state.done) onBack() }
+  val owner = LocalLifecycleOwner.current
+  LaunchedEffect(viewModel, owner) {
+    owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { viewModel.followToday() }
+  }
   ShowSnackbar(state.error, onShown = viewModel::clearError)
   UndoSnackbar(
       state.undoName?.let { stringResource(R.string.contacts_delete_undo, it) },
@@ -265,9 +262,7 @@ internal fun ContactDetailScreen(
                   onWhatsApp = onWhatsApp,
               )
             }
-            // The newest month shares the heading's line.
-            val newest = state.timeline.firstOrNull() as? ContactTimelineRow.Month
-            item(key = "timeline-head") { TimelineHead(newest?.month) }
+            item(key = "timeline-head") { TimelineHead() }
             if (state.timeline.isEmpty()) {
               item(key = "empty") {
                 if (state.settledCount == 0) {
@@ -286,10 +281,11 @@ internal fun ContactDetailScreen(
                 }
               }
             }
-            timelineItems(
-                state.timeline.drop(if (newest == null) 0 else 1),
-                keyPrefix = "",
-            ) { movement, after, index, count ->
+            timelineItems(state.timeline, state.today, keyPrefix = "") {
+                movement,
+                after,
+                index,
+                count ->
               CompositionLocalProvider(LocalViewConfiguration provides movementPressConfiguration) {
                 ContactMovementRow(
                     movement,
@@ -309,6 +305,7 @@ internal fun ContactDetailScreen(
               // Still lazy: a long history is why the section folds.
               timelineItems(
                   state.settledTimeline,
+                  state.today,
                   keyPrefix = "settled-",
                   itemModifier = {
                     Modifier.animateItem(fade, placement, fade).alpha(SETTLED_ALPHA)
@@ -628,256 +625,6 @@ private fun Hero(net: Long, supplier: Boolean) {
   )
 }
 
-@Composable
-private fun TimelineHead(month: YearMonth?) {
-  Row(
-      Modifier.fillMaxWidth().padding(vertical = 8.dp),
-      horizontalArrangement = Arrangement.spacedBy(8.dp),
-  ) {
-    Text(
-        stringResource(R.string.contacts_movements_title),
-        style = MaterialTheme.typography.titleMedium,
-        modifier = Modifier.weight(1f).alignByBaseline().semantics { heading() },
-    )
-    if (month != null) {
-      Text(
-          monthTitle(month),
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
-          style = MaterialTheme.typography.titleSmall,
-          modifier = Modifier.padding(end = 16.dp).alignByBaseline().semantics { heading() },
-      )
-    }
-  }
-}
-
-private fun monthTitle(month: YearMonth) = "${MONTHS[month.monthValue - 1]} ${month.year}"
-
-@Composable
-private fun MonthHeader(month: YearMonth) {
-  Text(
-      monthTitle(month),
-      color = MaterialTheme.colorScheme.onSurfaceVariant,
-      style = MaterialTheme.typography.titleSmall,
-      modifier =
-          Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 8.dp).semantics {
-            heading()
-          },
-  )
-}
-
-/**
- * Month headers and their segmented groups. [keyPrefix] keeps a month that shows in both the open
- * and the settled list from repeating a key.
- */
-private fun LazyListScope.timelineItems(
-    rows: List<ContactTimelineRow>,
-    keyPrefix: String,
-    itemModifier: LazyItemScope.() -> Modifier = { Modifier },
-    movementRow: @Composable (ContactMovement, balanceAfter: Long, index: Int, count: Int) -> Unit,
-) {
-  val positions = segmentPositions(rows)
-  items(
-      rows,
-      key = { row ->
-        when (row) {
-          is ContactTimelineRow.Month -> "${keyPrefix}month:${row.month}"
-          is ContactTimelineRow.Movement -> row.movement.id
-        }
-      },
-      contentType = { row ->
-        when (row) {
-          is ContactTimelineRow.Month -> "month"
-          is ContactTimelineRow.Movement -> "movement"
-        }
-      },
-  ) { row ->
-    Box(itemModifier()) {
-      when (row) {
-        is ContactTimelineRow.Month -> MonthHeader(row.month)
-        is ContactTimelineRow.Movement -> {
-          val (index, count) = positions.getValue(row.movement.id)
-          movementRow(row.movement, row.balanceAfter, index, count)
-        }
-      }
-    }
-  }
-}
-
-/** «المسددة (N)» and its arrow: opens and closes the settled rows. */
-@Composable
-private fun SettledHead(count: Int, open: Boolean, onToggle: () -> Unit) {
-  val state =
-      stringResource(if (open) R.string.contacts_settled_open else R.string.contacts_settled_closed)
-  val turn by
-      animateFloatAsState(
-          if (open) 180f else 0f,
-          MaterialTheme.motionScheme.defaultSpatialSpec(),
-          label = "settled-arrow",
-      )
-  TextButton(
-      onClick = onToggle,
-      modifier =
-          Modifier.fillMaxWidth()
-              .padding(top = 8.dp)
-              .heightIn(min = 48.dp)
-              .testTag(ContactsTag.SETTLED)
-              .semantics { stateDescription = state },
-  ) {
-    Text(
-        stringResource(R.string.contacts_settled_count, count),
-        style = MaterialTheme.typography.titleSmall,
-    )
-    Spacer(Modifier.width(8.dp))
-    Icon(
-        painterResource(R.drawable.ic_chevron_down_wide),
-        contentDescription = null,
-        modifier = Modifier.size(24.dp).rotate(turn),
-    )
-  }
-}
-
-/** Row [index] and the row count of its month's segmented group, by movement id. */
-private fun segmentPositions(rows: List<ContactTimelineRow>): Map<String, Pair<Int, Int>> {
-  val positions = HashMap<String, Pair<Int, Int>>()
-  val group = mutableListOf<String>()
-  fun close() {
-    group.forEachIndexed { index, id -> positions[id] = index to group.size }
-    group.clear()
-  }
-  rows.forEach { row ->
-    when (row) {
-      is ContactTimelineRow.Month -> close()
-      is ContactTimelineRow.Movement -> group += row.movement.id
-    }
-  }
-  close()
-  return positions
-}
-
-/**
- * One entry as row [index] of [count] in its month: the shared Movement row with the note (or the
- * type word) as its title, the time, the amount, and the balance it left behind. A two-second hold
- * offers the delete; a refused one says why when tried.
- */
-@Composable
-private fun ContactMovementRow(
-    movement: ContactMovement,
-    afterNet: Long,
-    index: Int,
-    count: Int,
-    onDelete: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-  var showDelete by rememberSaveable(movement.id) { mutableStateOf(false) }
-  val deleteLabel =
-      stringResource(
-          if (movement.kind == MovementKind.DEBT) R.string.contacts_delete_debt_action
-          else R.string.contacts_delete_payment_action
-      )
-  val scheme = MaterialTheme.colorScheme
-  val after = balanceWord(afterNet)
-  val title =
-      movement.note.ifBlank {
-        stringResource(
-            if (movement.kind == MovementKind.DEBT) R.string.quickadd_note_none
-            else R.string.contacts_kind_payment
-        )
-      }
-  val method = movement.method?.takeIf { movement.note.isBlank() }?.let { methodLabel(it) }
-  val offersDelete = movement.canDelete || movement.blockedReason != null
-  MovementRow(
-      name = title,
-      modifier = modifier,
-      kind = movement.kind,
-      amount = movement.amount,
-      time = formatTime(movement.createdAt),
-      index = index,
-      count = count,
-      pending = movement.pending,
-      supportingExtra = {
-        Column {
-          method?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-          movement.settled?.let { settled ->
-            Text(
-                stringResource(
-                    R.string.contacts_row_settled_credit,
-                    formatCents(settled),
-                    formatCents(movement.credit ?: Cents.ZERO),
-                ),
-                color = scheme.tertiary,
-                style = MaterialTheme.typography.bodySmall,
-            )
-          }
-          movement.left?.let { left ->
-            Text(
-                stringResource(
-                    R.string.contacts_row_left,
-                    formatAmount(left),
-                    formatAmount(movement.amount),
-                ),
-                style = MaterialTheme.typography.bodySmall,
-            )
-          }
-          movement.offsetted?.let { used ->
-            Text(
-                stringResource(R.string.contacts_row_offset, formatCents(used)),
-                color = scheme.tertiary,
-                style = MaterialTheme.typography.bodySmall,
-            )
-          }
-          when {
-            movement.deletePending ->
-                Text(
-                    stringResource(R.string.contacts_delete_entry_pending),
-                    style = MaterialTheme.typography.bodySmall,
-                )
-            offersDelete && showDelete ->
-                TextButton(
-                    onClick = {
-                      showDelete = false
-                      onDelete()
-                    },
-                    colors = ButtonDefaults.textButtonColors(contentColor = scheme.error),
-                ) {
-                  Text(deleteLabel)
-                }
-          }
-        }
-      },
-      trailingBelow =
-          if (movement.pending) null
-          else {
-            {
-              // The word first, so on the Arabic page it sits to the right of its figure.
-              Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(
-                    after.word,
-                    color = scheme.onSurface,
-                    style = MaterialTheme.typography.titleSmall,
-                    modifier = Modifier.alignByBaseline(),
-                )
-                after.amount?.let { figure ->
-                  // Left to right, or the Arabic page reorders ₪, the sign and the digits.
-                  MoneyText(
-                      figure,
-                      color = toneColor(after.tone),
-                      style = MaterialTheme.typography.titleSmall,
-                      modifier =
-                          Modifier.alignByBaseline().semantics {
-                            contentDescription = after.figureSpoken
-                          },
-                  )
-                }
-              }
-            }
-          },
-      // A tap only puts away the delete that the hold brought out.
-      onClick = if (showDelete) ({ showDelete = false }) else null,
-      onLongClick = if (offersDelete) ({ showDelete = true }) else null,
-      onLongClickLabel = deleteLabel.takeIf { offersDelete },
-  )
-}
-
 /**
  * «دين» filled and «دفعة» tonal in one connected button group; labels follow the side, and a locked
  * payment says who can unlock it.
@@ -973,34 +720,6 @@ private fun RecordActions(
     }
   }
 }
-
-private val MONTHS =
-    listOf(
-        "يناير",
-        "فبراير",
-        "مارس",
-        "أبريل",
-        "مايو",
-        "يونيو",
-        "يوليو",
-        "أغسطس",
-        "سبتمبر",
-        "أكتوبر",
-        "نوفمبر",
-        "ديسمبر",
-    )
-
-@Composable
-private fun methodLabel(method: PaymentMethod): String =
-    stringResource(
-        when (method) {
-          PaymentMethod.CASH -> R.string.contacts_method_cash
-          PaymentMethod.BANK -> R.string.contacts_method_bank
-          PaymentMethod.WALLET -> R.string.contacts_method_wallet
-          PaymentMethod.WALLET_JAWWAL -> R.string.contacts_method_jawwal
-          PaymentMethod.WALLET_PALPAY -> R.string.contacts_method_palpay
-        }
-    )
 
 @Composable
 private fun contactDetailViewModel(contactId: String): ContactDetailViewModel {

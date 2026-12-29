@@ -74,4 +74,6 @@
     <string name="contacts_code_title">رمز واتساب</string>
     <string name="contacts_code_offline">اتصل بالإنترنت لتغيير رمز واتساب.</string>
     <string name="contacts_code_failed">تعذّر تغيير رمز واتساب. حاول مرة أخرى.</string>
+    <string name="contacts_day_today">اليوم</string>
+    <string name="contacts_day_yesterday">أمس</string>
 </resources>
